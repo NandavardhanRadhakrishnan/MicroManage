@@ -6,7 +6,8 @@
   "agent": "claude-code",
   "native_session_id": "9508113d-7928-47a0-8e38-8a4d446bab16",
   "name": "hopback concierge: MicroManage",
-  "status": "active",
+  "status": "completed",
   "launched": true,
-  "started_at": "2026-12-20T15:01:05.4371517Z"
+  "started_at": "2026-12-20T15:01:05.4371517Z",
+  "ended_at": "2026-12-20T15:16:41.4930256Z"
 }

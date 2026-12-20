@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "revision": 21,
-  "updated_at": "2026-12-20T15:10:25.3239553Z",
+  "revision": 22,
+  "updated_at": "2026-12-20T15:18:39.679654Z",
   "updated_by": {
-    "session": "20261220T150105Z-c063c5",
+    "session": "20261220T151643Z-37cd15",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "Core and the first three views are done and committed. Before the next view, the developer wants a price fix and three quality-of-life changes: T-26 (Sonnet 5.5 cache price, one value), T-28 (resizable panes), T-27 (line detail pane) and T-29 (timeline span opens that pane), then T-17.",
+  "bottom_line": "T-26 is done: Sonnet 5.5 cache reads are now $0.10/MTok in the shipped price table, re-checked against the live pricing page on 2026-12-20; not committed yet. Next is the QoL work in the developer's order: T-28 (resizable panes), T-27 (line detail pane), T-29 (span click opens it), then T-17.",
   "recommended_next": {
-    "task_id": "T-26",
-    "reason": "Developer's order on 2026-12-20: prices first, then the QoL work (resize, line detail pane, span click), then T-17. The Sonnet 5.5 cache price is wrong today and the fix is one value."
+    "task_id": "T-28",
+    "reason": "Developer's order on 2026-12-20: resizing goes before the detail pane so the pane is resizable from the start."
   },
   "alternatives": [
     {
-      "task_id": "T-28",
-      "reason": "Next in that order. Resizing goes before the pane so the pane is resizable from the start."
+      "task_id": "T-27",
+      "reason": "Next after T-28; T-29 and later views reuse it."
     },
     {
       "task_id": "T-17",

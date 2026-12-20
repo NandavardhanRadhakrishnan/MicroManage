@@ -7,10 +7,11 @@
       "description": "Checked crates/micromanage-core/prices.toml against https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-20. Only one value is wrong: claude-sonnet-5-5 cache_read is 0.2 and must be 0.1 (0.05x of $2 input). Every other listed model matches the page, including both Haiku 5.5 tiers. Change the value, update the `note` line to say the table was checked against that page on 2026-12-20, and fix any test that relied on 0.2. A user price file replaces the shipped table completely, so a user copy made in Settings keeps 0.2: tell the developer to update theirs. Out of scope by the developer's choice (2026-12-20, 'leave it at the models u already have'): adding Fable 5.2, Mythos 5.2/5.1/5 or retired models, and pricing fast mode. Known consequences, accepted: claude-fable-5-2 matches the claude-fable-5 key by prefix and gets Fable 5 prices (live: $8/$40, cache read $0.20, writes $10/$16); responses with speed = fast are priced at standard rates (Opus 5.5 fast is $8/$40).",
       "type": "bug",
       "priority": "high",
-      "status": "planned",
+      "status": "completed",
       "rank": 1,
       "created_at": "2026-12-20T15:10:13.3374425Z",
-      "updated_at": "2026-12-20T15:10:13.3374425Z",
+      "updated_at": "2026-12-20T15:18:26.4131838Z",
+      "completed_at": "2026-12-20T15:18:26.4131838Z",
       "source_session": "20261220T150105Z-c063c5",
       "recorded_by": "claude-code",
       "origin": "user_requested"

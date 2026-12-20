@@ -177,6 +177,16 @@ mod tests {
     }
 
     #[test]
+    fn sonnet_5_5_cache_read_is_005x_input() {
+        // The pricing page prices Opus 5.5 and Sonnet 5.5 cache hits at 0.05x input.
+        let t = default_table();
+        let d = t
+            .estimate_usage("claude-sonnet-5-5", &usage(0, 0, M, 0, None))
+            .unwrap();
+        assert!(close(d, 0.1), "{d}");
+    }
+
+    #[test]
     fn one_hour_writes_use_their_rate() {
         let t = default_table();
         let d = t
