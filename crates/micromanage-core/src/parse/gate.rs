@@ -332,6 +332,10 @@ fn usage(u: &Value) -> Result<Usage, Fail> {
             .get("output_tokens_details")
             .and_then(|d| d.get("thinking_tokens"))
             .and_then(Value::as_u64),
+        cache_write_1h: u
+            .get("cache_creation")
+            .and_then(|c| c.get("ephemeral_1h_input_tokens"))
+            .and_then(Value::as_u64),
     })
 }
 

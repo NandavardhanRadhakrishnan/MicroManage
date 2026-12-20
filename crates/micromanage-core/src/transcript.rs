@@ -133,6 +133,11 @@ pub struct Usage {
     pub cache_read: u64,
     /// `cache_creation_input_tokens`.
     pub cache_write: u64,
+    /// The part of `cache_write` with a 1-hour lifetime
+    /// (`cache_creation.ephemeral_1h_input_tokens`). `None` when the line has no
+    /// breakdown.
+    #[serde(default)]
+    pub cache_write_1h: Option<u64>,
     pub output: u64,
     /// Part of `output`, never added to it. `None` when the line has no count.
     pub thinking: Option<u64>,

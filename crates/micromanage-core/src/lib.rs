@@ -10,6 +10,7 @@ pub mod discovery;
 pub mod history;
 pub mod index;
 pub mod parse;
+pub mod prices;
 pub mod run;
 pub mod search;
 pub mod source;

@@ -131,6 +131,21 @@ mod tests {
     }
 
     #[test]
+    fn one_hour_cache_writes_are_kept() {
+        let t = parsed(&session_file("s-orchestrator"));
+        let r = response_with_tool(&t, "Read");
+        assert_eq!(
+            (r.usage.cache_write, r.usage.cache_write_1h),
+            (2000, Some(0))
+        );
+        let line = r#"{"type":"assistant","uuid":"u","timestamp":"2026-11-02T09:00:00Z","version":"2","message":{"id":"m","model":"x","content":[],"usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":5}}}"#;
+        let ParseOutcome::Parsed(t) = parse_str("x".into(), line) else {
+            panic!()
+        };
+        assert_eq!(t.responses().next().unwrap().usage.cache_write_1h, None);
+    }
+
+    #[test]
     fn thinking_missing_is_none() {
         let t = parsed(&session_file("s-orchestrator"));
         assert_eq!(response_with_tool(&t, "Grep").usage.thinking, None);
