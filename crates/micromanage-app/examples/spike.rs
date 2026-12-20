@@ -1,5 +1,5 @@
-//! T-22 throwaway GPUI test. Not part of the app, and deleted once the
-//! "Stay on GPUI or switch to egui?" decision is made.
+//! GPUI performance check, first written for T-22 (decision D-10: stay on GPUI).
+//! Not part of the app. Kept to rerun after GPUI or gpui-component upgrades.
 //!
 //! Top: a canvas-painted waterfall of 3,000 bars (Ctrl+scroll zooms around the
 //! pointer, Shift+scroll pans, hover shows the bar). Bottom: a gpui-component

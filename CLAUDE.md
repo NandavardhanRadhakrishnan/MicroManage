@@ -17,6 +17,7 @@ cargo fmt --all
 bash scripts/check-deps.sh                                # core has no UI or network crates
 cargo run -p micromanage-app                              # open the app
 cargo run -p micromanage-app -- --smoke                   # open, draw two frames, quit
+cargo run -p micromanage-app --example spike [-- --bench] # GPUI performance check; rerun after GPUI upgrades
 ```
 
 CI (`.github/workflows/ci.yml`) runs fmt, clippy, tests and the dependency check on Windows, macOS and Linux.
