@@ -8,6 +8,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use micromanage_core::attribution::{run_tokens, segments, time_split};
+use micromanage_core::detect::detect;
 use micromanage_core::index::Index;
 
 fn main() {
@@ -91,4 +92,12 @@ fn main() {
         pct(other),
         t.elapsed().as_secs_f64()
     );
+
+    let mut kinds = std::collections::BTreeMap::new();
+    for s in sessions.iter().filter(|s| !s.is_unparsed()) {
+        for f in detect(s) {
+            *kinds.entry(format!("{:?}", f.kind)).or_insert(0) += 1;
+        }
+    }
+    println!("flags: {kinds:?}");
 }
