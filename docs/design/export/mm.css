@@ -38,6 +38,7 @@
 .sec{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 .box{background:var(--board);border:1px solid var(--rule)}
 .sh{display:flex;align-items:center;gap:16px;flex:none;min-height:34px;white-space:nowrap}
+.zb{display:inline-flex;align-items:center;height:24px;padding:0 10px;background:none;border:1px solid var(--ink-muted);color:var(--ink);font-family:inherit;font-size:var(--text-data);cursor:pointer;text-decoration:none}.zb.sq{width:26px;padding:0;justify-content:center}.zb:hover{background:var(--soft-hl)}.zb:disabled{color:var(--ink-muted);border-color:var(--rule);cursor:default;background:none}.zb:focus-visible{outline:2px solid var(--fill-hl);outline-offset:1px}
 .sh h2,.sh h3{color:var(--label);font-size:var(--text-data);text-transform:uppercase;letter-spacing:.06em}
 .app .bb-btn,.app .bb-tab,.app .bb-cell{text-transform:uppercase;white-space:nowrap}
 .app .bb-tabs{border-bottom:1px solid var(--rule)}.app .bb-tab-n{display:none}.app .bb-tab{font-size:var(--text-data)}

@@ -12,7 +12,7 @@ These files answer the brief in [`design-requirements.md`](design-requirements.m
 
 ## Changing a text
 
-All 241 UI texts live in `strings.yml`. No screen holds a text of its own. The file uses the rust-i18n version 2 format, the same one gpui-component uses, so it can become the app's locale file without conversion.
+All 245 UI texts live in `strings.yml`. No screen holds a text of its own. The file uses the rust-i18n version 2 format, the same one gpui-component uses, so it can become the app's locale file without conversion.
 
 - To find the key for a text, open any page in `export/` and add `?keys` to its address. Every text is replaced by its key.
 - To preview a new wording, change it in `export/strings.js` and reload the page. Then make the same change in `strings.yml`, which is the source.
@@ -28,7 +28,7 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 | Screen | Image | What to look at first | v1 goal |
 |---|---|---|---|
 | Awaiting sign-off | [01](screens/01-awaiting-sign-off.png) | The sessions to mark finished | Entry to goals 1 to 5 |
-| Run breakdown | [02](screens/02-run-breakdown.png), [dark](screens/02-run-breakdown.dark.png), [per turn](screens/02b-run-breakdown-per-turn.png) | The time split bar | 1. Run breakdown |
+| Run breakdown | [02](screens/02-run-breakdown.png), [dark](screens/02-run-breakdown.dark.png), [per turn](screens/02b-run-breakdown-per-turn.png), [fitted to a call](screens/02c-run-breakdown-zoomed.png) | The time split bar | 1. Run breakdown |
 | Agent history | [03](screens/03-agent-history.png), [dark](screens/03-agent-history.dark.png), [trend](screens/03b-agent-history-trend.png) | The selected runs | 2. History per agent type, and 3. "Why was this one different?" |
 | Delegation inspector | [04](screens/04-delegation-inspector.png) | The flagged calls | 4. Delegation inspector |
 | Before / after | [05](screens/05-before-after.png), [dark](screens/05-before-after.dark.png) | The two medians, then the diff | 5. Before/after by version |
@@ -64,7 +64,8 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 9. **Only buttons, tabs and section headings are uppercase.** Big Board sets everything in uppercase, which made dense screens harder to scan and changed case-sensitive data.
 10. **Some Big Board parts were left out.** There is no GO / NO GO prompt and no "OPR ERR" message, because the brief rules out a persona.
 11. **Heatmap cells are square.**
-12. **Some colours were added to Big Board.** The system has no diff green and no soft backgrounds, and its light theme needed brighter chart colours. [`tokens.md`](tokens.md) lists them.
+12. **The timeline can fit the selection or the whole run.** Each button shows only when it would change the view.
+13. **Some colours were added to Big Board.** The system has no diff green and no soft backgrounds, and its light theme needed brighter chart colours. [`tokens.md`](tokens.md) lists them.
 
 ## Open questions
 
@@ -75,6 +76,7 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 5. **`(` and `[` look almost the same in Big Board Mono at 12 px.** `rateLimit\(` can be read as `rateLimit\[`. The font needs rounder parentheses, or quoted text needs another monospace face.
 6. **Where do the attribute buckets come from?** "Over 4,000 chars" and "over 12 Read calls" need a fixed rule, such as quartiles of all runs, so that the same data always gives the same buckets.
 7. **Is the index written one file at a time?** The indexing screen has a Stop button, which is only useful if files already read are kept.
+8. **Should dragging along the time axis zoom into that range, and should clicking one heatmap cell select its runs?** Neither is part of the design yet. A heatmap selection is made by dragging, and clicking a cell opens the runs behind it.
 
 ## Sample data
 

@@ -185,6 +185,14 @@ run:
     en: "%{count} calls"
   whole_run:
     en: "Whole run"
+  zoom_in:
+    en: "Zoom in"
+  zoom_out:
+    en: "Zoom out"
+  fit_selection:
+    en: "Fit selection"
+  fit_run:
+    en: "Fit run"
   not_finished_bar:
     en: "Not finished. Last line at %{time}"
   unknown_title:

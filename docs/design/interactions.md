@@ -61,8 +61,9 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 | Sign-off table | Space, or click the box | Adds the session to the set for "Mark finished" |
 | Timeline | Click a bar | Outlines the call and opens its popover |
 | Timeline | Click a triangle | Shows or hides the agent's tool rows |
-| Timeline | Scroll, Ctrl+scroll | Pans, zooms around the pointer |
-| Timeline overview (long runs) | Drag the box or its edges | Moves or resizes the visible range |
+| Timeline | Click empty space in an agent's row | Selects the agent |
+| Timeline | Click empty space below the rows, or Esc | Clears the selection. The zoom stays as it is. |
+| Timeline overview | Drag the box or its edges | Moves or resizes the visible range |
 | Heatmap, trend | Drag | Selects runs. Everything else turns grey, and the panel on the right opens. |
 | Heatmap, trend | Shift+drag | Adds to the selection |
 | Heatmap, trend | Esc, or Clear | Clears the selection and closes the panel |
@@ -74,6 +75,26 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 | Table headers | Click | Sorts. A triangle marks the sorted column. |
 
 A selection is shared by the heatmap, the trend and the runs table, and it stays when the metric changes.
+
+## Zooming the timeline
+
+The controls sit at the right end of the timeline's title row. See [02](screens/02-run-breakdown.png) for the whole run and [02c](screens/02c-run-breakdown-zoomed.png) for the same run fitted to a selected call.
+
+| Control | Shortcut | Result |
+|---|---|---|
+| Fit selection | F, or double-click a bar or the empty space in an agent's row | Fits the timeline to the selected call, wait or agent |
+| Fit run | 0 | Shows the whole run again |
+| + and − | + and − | Zooms by 1.5 times. The selection stays in place if it is visible, otherwise the centre does. |
+| | Ctrl+scroll, or pinch | Zooms around the pointer |
+| | Shift+scroll, or scroll sideways | Pans through time |
+| | Scroll | Moves through the agents when they do not all fit |
+
+- "Fit selection" shows only when something is selected and the view is not already fitted to it. "Fit run" shows only when the timeline is zoomed in. − is disabled when the whole run is visible.
+- Fitting a call or a wait leaves at least a third of its length free on each side, so the neighbouring work stays visible. Fitting an agent covers its first to its last event, with 5% free on each side.
+- The fitted view then grows outwards to whole axis steps, and it never goes past the start or end of the run. The shortest view is 5 s.
+- Fitting also scrolls the selected row into view. It does not open or close any agent.
+- Zooming changes only the timeline. The time split, the tokens and every duration still describe the whole run.
+- A run opens showing the whole run. The zoom is kept when the user opens a number's lines and comes back.
 
 ## Flags
 
@@ -102,7 +123,8 @@ Use Cmd in place of Ctrl on macOS. The shortcuts panel behind "?" is not drawn.
 | Space | Select, or expand | Sign-off, search |
 | F, O | Mark finished, open anyway | Sign-off |
 | Left, Right | Collapse, expand an agent | Timeline |
-| +, −, 0 | Zoom in, zoom out, fit | Timeline |
+| F | Fit the selection | Timeline |
+| +, −, 0 | Zoom in, zoom out, fit the run | Timeline |
 | [, ] | Previous, next flag | Delegation inspector |
 | / | Edit the query | Search |
 | N, P | Next, previous match | Source view |

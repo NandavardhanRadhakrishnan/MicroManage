@@ -25,7 +25,7 @@ GPUI can fill a shape with diagonal stripes through `pattern_slash`. Check that 
 | Screen | Standard widgets | Custom-painted |
 |---|---|---|
 | 01 Awaiting sign-off | `DataTable`, `Checkbox`, `Switch`, a list for the last lines | None |
-| 02 Run breakdown | `DataTable` for tokens, `TabBar` | **Split bar**, **timeline** and its popover |
+| 02 Run breakdown | `DataTable` for tokens, `TabBar`, `Button` for the zoom controls | **Split bar**, **timeline** and its popover |
 | 03 Agent history | `DataTable` for runs, `Select`, `ToggleGroup`, `TabBar` | **Heatmap** with drag selection, **trend chart**, count bars |
 | 04 Delegation inspector | Text for brief and handback, `DataTable` for the actions, `Tag` | None |
 | 05 Before / after | `Diff` for the definition, `DataTable`, `TabBar`, `Select`, `ToggleGroup` | **Run strip plot** (one dot per run), paired bars |
@@ -77,7 +77,15 @@ The trend chart is custom because it combines two lines, run dots, commit marker
 
 **Long runs**
 
-An overview above the timeline plots calls started per 30 s for the whole run. The visible range is amber inside an outlined box. Show the overview when the timeline is zoomed in, or when the run has more than 200 calls.
+An overview above the timeline plots calls started per 30 s for the whole run. The visible range is amber inside an outlined box. Show the overview when the timeline is zoomed in, or when the run has more than 200 calls. It is 46 px high in runs with more than 200 calls and 28 px high in others.
+
+**Zoomed in**
+
+- The view is a start and a length in milliseconds. Every position comes from these two values, so fitting only sets them and repaints. [`interactions.md`](interactions.md#zooming-the-timeline) has the rules for choosing them.
+- A bar that runs past an edge is cut there. Its label is centred on the part that is visible and still gives the full duration.
+- A row with nothing in view keeps its place and stays empty, so rows do not jump while zooming.
+- The popover sits above the selected bar, or beside it when there is no room above. It must not cover the bar or an agent name.
+- The zoom buttons are 24 px high with a 1 px `ink-muted` outline and use `--text-data`.
 
 ## Heatmap
 
