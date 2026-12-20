@@ -4,24 +4,21 @@
 
 ```mermaid
 flowchart TD
-  S[01 Sign-off] -->|Mark finished| R[02 Runs]
+  S[Sign-off] -->|Mark finished| R[Runs]
   S -->|Open anyway| B[Run breakdown]
   R -->|Open run| B
   R -->|Unparsed tag| U[Unparsed reason]
   B -->|Subagent name| D[Delegation inspector]
-  D -->|Show in waterfall| B
-  B -->|Compare| C[04 Before / after]
-  A[03 Agents] -->|Open run| B
-  A -->|Definition version| C
-  C -->|Run dot or row| B
-  Q[05 Search] -->|Open run| B
+  D -->|Show in timeline| B
+  A[Agents] -->|Open run| B
+  A -->|Definition version| C[Before / after]
+  C -->|Dot| B
+  Q[Search] -->|Open run| B
   B & D & A & C & Q & S -->|Any number| V[Source view]
-  V -->|Esc| P[Previous screen, selection kept]
+  V -->|Back or Esc| P[Previous screen, selection kept]
 ```
 
 The six tabs are always visible: Sign-off, Runs, Agents, Before / after, Search, Settings. The delegation inspector belongs to Runs. The source view keeps the tab of the screen it was opened from.
-
-The path above a screen title, such as "Runs / Review the rate-limit…", is clickable at each step.
 
 ## A number opens its transcript lines
 
@@ -29,42 +26,54 @@ There is one affordance, used on every screen.
 
 | State | Appearance |
 |---|---|
-| At rest | 1 px dotted underline in `label` |
-| Hover | Filled with `label`, text in `board`. A tooltip gives the line count, for example "8 lines in 1 file". |
-| Keyboard focus | 2 px focus ring |
-| No lines behind it | No underline |
+| At rest | Plain. The largest numbers on a screen keep a dotted underline. |
+| Row hovered | Every number in the row gets a dotted underline |
+| Number hovered | Filled with `label`, text in `board`. A tooltip gives the line count. |
+| Keyboard focus | 2 px focus ring and a dotted underline |
+| No lines behind it | Never underlined |
 
 1. Click the number, or focus it and press Enter.
-2. The source view opens with the calculation on the left and the transcript on the right.
-3. The lines that were counted are highlighted, and the value is marked inside each line.
-4. Lines that were read but not added say why. For example, "same id, not added" marks the repeated `usage` on later lines with the same `message.id`.
-5. Esc returns to the previous screen with its scroll position and selection unchanged.
+2. The source view opens with the number and its parts on the left and the transcript on the right.
+3. The lines that were counted are highlighted, and the value is marked inside each line. Other lines are grey.
+4. Lines that repeat a message say "same message" and are not added.
+5. Back or Esc returns to the previous screen with its scroll position and selection unchanged.
 
 Numbers that combine several files, such as a median over 35 runs, list one row per run on the left. Selecting a row shows that run's lines on the right.
 
-Bars, heatmap cells, histogram bars and trend points behave the same way: a click opens the lines or runs behind them.
+Bars, heatmap cells, histogram bars and dots behave the same way. A click opens the lines or runs behind them.
+
+## What is hidden, and how to reach it
+
+| Screen | Behind a click |
+|---|---|
+| Run breakdown | Tool rows open with the triangle. Tokens per turn is the second tab, for the agent selected in the timeline. |
+| Run breakdown | Details of a call appear in a small popover when its bar is selected |
+| Agent history | Trend is the second tab. The four most different attributes show first, then "Show 5 more". |
+| Before / after | Time and tool calls are tabs beside tokens. "Show runs" lists the runs with an unknown version. |
+| Delegation inspector | The other call behind a flag appears in the bar at the bottom when the flag is selected |
+| Search | Fields other than the first three start closed |
 
 ## Selection
 
 | Where | Action | Result |
 |---|---|---|
-| Sign-off table | Click a row | Shows its subagents and last lines below |
+| Sign-off table | Click a row | Shows its subagents and last lines on the right |
 | Sign-off table | Space, or click the box | Adds the session to the set for "Mark finished" |
-| Waterfall | Click a bar | Fills "Selected call". The same call is outlined in the agent row and the tool row. |
-| Waterfall | Click a triangle | Shows or hides the agent's tool rows |
-| Waterfall | Scroll, Ctrl+scroll | Pans, zooms around the pointer |
-| Waterfall overview (long runs) | Drag the box or its handles | Moves or resizes the visible range |
-| Heatmap | Drag | Selects whole cells. The "In selection vs rest" panel opens. |
-| Heatmap | Shift+drag | Adds to the selection |
-| Heatmap | Esc, or Clear | Clears the selection and closes the panel |
-| In selection vs rest | Click a count | Lists the runs behind that count |
-| Delegation flags | Click a flag | Shows both calls below. "View both calls" opens the two sets of lines side by side. |
-| Delegation flag filters | Toggle a box | Shows or hides that kind of flag. The calls stay. |
+| Timeline | Click a bar | Outlines the call and opens its popover |
+| Timeline | Click a triangle | Shows or hides the agent's tool rows |
+| Timeline | Scroll, Ctrl+scroll | Pans, zooms around the pointer |
+| Timeline overview (long runs) | Drag the box or its edges | Moves or resizes the visible range |
+| Heatmap, trend | Drag | Selects runs. Everything else turns grey, and the panel on the right opens. |
+| Heatmap, trend | Shift+drag | Adds to the selection |
+| Heatmap, trend | Esc, or Clear | Clears the selection and closes the panel |
+| Agent history panel | Click a count | Lists the runs behind that count |
+| Delegation flags | Click a flag | Explains it in the bottom bar. "View both calls" opens the two sets of lines side by side. |
+| Flag counts above the actions | Click | Shows or hides that kind of flag. The calls stay. |
 | Search fields | Click a value | Adds `field:value` to the query. Alt+click adds `NOT field:value`. |
 | Search histogram | Drag | Narrows the time range |
 | Table headers | Click | Sorts. A triangle marks the sorted column. |
 
-A heatmap selection also marks the same runs in the trend chart and the runs table. The selection stays when the metric changes between duration and tokens.
+A selection is shared by the heatmap, the trend and the runs table, and it stays when the metric changes.
 
 ## Flags
 
@@ -80,7 +89,7 @@ Repeated work also covers spawning the same agent type again for the same work. 
 
 ## Shortcuts
 
-Use Cmd in place of Ctrl on macOS.
+Use Cmd in place of Ctrl on macOS. The shortcuts panel behind "?" is not drawn.
 
 | Key | Action | Where |
 |---|---|---|
@@ -92,18 +101,15 @@ Use Cmd in place of Ctrl on macOS.
 | J, K | Next, previous row | Tables, calls, search results |
 | Space | Select, or expand | Sign-off, search |
 | F, O | Mark finished, open anyway | Sign-off |
-| Left, Right | Collapse, expand an agent | Waterfall |
-| +, −, 0 | Zoom in, zoom out, fit | Waterfall |
+| Left, Right | Collapse, expand an agent | Timeline |
+| +, −, 0 | Zoom in, zoom out, fit | Timeline |
 | [, ] | Previous, next flag | Delegation inspector |
 | / | Edit the query | Search |
 | N, P | Next, previous match | Source view |
-| W, C | Wrap lines, copy path and lines | Source view |
+| C | Copy path and lines | Source view |
 
 Single-letter keys do nothing while a text field has focus.
 
 ## At 1280×800
 
-- Side panels get narrower, and every panel that no longer fits scrolls on its own.
-- The agent history table keeps its column widths and scrolls sideways. Started stays fixed on the left.
-- The Runs table drops the Branch column.
-- The status bar drops "Last scan". The unparsed and unknown-version counts always stay.
+Side columns get narrower, and any section that no longer fits scrolls on its own. No column is dropped, and the unparsed and unknown-version counts stay visible.

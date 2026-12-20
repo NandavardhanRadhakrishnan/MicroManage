@@ -1,0 +1,521 @@
+# Every text in the MicroManage UI. Change the text here, never in a screen.
+# Format: rust-i18n version 2, the same as gpui-component. %{name} is filled in by the app.
+_version: 2
+
+app:
+  name:
+    en: "MicroManage"
+
+keys:
+  find:
+    en: "Ctrl K"
+  help:
+    en: "?"
+
+nav:
+  signoff:
+    en: "Sign-off"
+  runs:
+    en: "Runs"
+  agents:
+    en: "Agents"
+  compare:
+    en: "Before / after"
+  search:
+    en: "Search"
+  settings:
+    en: "Settings"
+  find:
+    en: "Find"
+
+status:
+  unparsed:
+    en: "%{count} unparsed"
+  unknown_version:
+    en: "%{count} unknown version"
+  shortcuts:
+    en: "Shortcuts"
+  indexing:
+    en: "Indexing %{done} of %{total} files"
+
+time:
+  model:
+    en: "Model"
+  tools:
+    en: "Tools"
+  waiting:
+    en: "Waiting"
+  other:
+    en: "Other"
+  wall:
+    en: "Wall time"
+  percent:
+    en: "%{value}%"
+
+tokens:
+  total:
+    en: "Tokens"
+  input:
+    en: "Input"
+  cache_read:
+    en: "Cache read"
+  cache_write:
+    en: "Cache write"
+  output:
+    en: "Output"
+  thinking:
+    en: "Thinking"
+  estimate:
+    en: "est. $"
+
+common:
+  unparsed_version:
+    en: "unparsed (version %{version})"
+  unknown_version:
+    en: "unknown version"
+  not_counted:
+    en: "Not counted"
+  view_transcript:
+    en: "View transcript"
+  open_lines:
+    en: "Open lines"
+  open_run:
+    en: "Open run"
+  agent:
+    en: "Agent"
+  started:
+    en: "Started"
+  project:
+    en: "Project"
+  model:
+    en: "Model"
+  all_projects:
+    en: "All projects"
+  run_count:
+    en: "%{count} runs"
+
+signoff:
+  title:
+    en: "Awaiting sign-off"
+  help:
+    en: "Mark a session finished to analyse it. The app never guesses."
+  first_prompt:
+    en: "First prompt"
+  last_line:
+    en: "Last line written"
+  subagents:
+    en: "Subagents"
+  no_subagents:
+    en: "none"
+  without_subagents:
+    en: "Sessions without subagents"
+  shown:
+    en: "Shown"
+  hidden:
+    en: "Hidden"
+  open_anyway:
+    en: "Open anyway"
+  mark_finished:
+    en: "Mark %{count} finished"
+  mark_finished_one:
+    en: "Mark finished"
+  select:
+    en: "Select"
+  details_lines:
+    en: "%{count} lines"
+  details_started:
+    en: "Started %{time}"
+  finished:
+    en: "finished"
+  not_finished:
+    en: "not finished"
+  last_lines:
+    en: "Last lines"
+  nosub_title:
+    en: "No subagents"
+  nosub_body:
+    en: "A run is a session that spawned at least one subagent. You can still open this one, but it is left out of Runs and agent history."
+
+runs:
+  title:
+    en: "Runs"
+  summary:
+    en: "%{parsed} parsed, %{unparsed} unparsed"
+  where_time_went:
+    en: "Where the time went"
+  unparsed_title:
+    en: "This run could not be read"
+  unparsed_body:
+    en: "Line %{line} has no %{field}. Claude Code %{version} wrote this session, and the parser covers %{supported}. Nothing from this run is counted."
+  unparsed_line:
+    en: "Line %{line}"
+  unparsed_expected:
+    en: "Expected in %{supported}"
+  copy_reason:
+    en: "Copy reason"
+
+run:
+  title:
+    en: "Run breakdown"
+  timeline:
+    en: "Timeline"
+  waiting_on_user:
+    en: "Waiting on user %{time}"
+  waiting_on_permission:
+    en: "Waiting on permission %{time}"
+  waiting_on_coordinator:
+    en: "Waiting on coordinator %{time}"
+  waiting_on_subagent:
+    en: "Waiting on subagent %{time}"
+  tab_per_agent:
+    en: "Tokens per agent"
+  tab_per_turn:
+    en: "Tokens per turn"
+  per_turn_agent:
+    en: "Turns of %{agent}"
+  all_agents:
+    en: "All agents"
+  turn:
+    en: "Turn"
+  no_calls:
+    en: "none"
+  call_after_permission:
+    en: "%{time} after a %{wait} permission wait"
+  calls:
+    en: "%{count} calls"
+  whole_run:
+    en: "Whole run"
+  not_finished_bar:
+    en: "Not finished. Last line at %{time}"
+  unknown_title:
+    en: "%{agent} has an unknown version"
+  unknown_body:
+    en: "This run started before %{file} was first committed (%{commit}, %{date}). It counts in agent history and is left out of before / after."
+  unfinished_title:
+    en: "%{agent} has not finished"
+  unfinished_body:
+    en: "There is no handback, and the transcript stops at line %{line}. The figures cover only what was written. This agent is left out of agent history."
+  levels:
+    en: "%{count} levels deep"
+  spawn_path:
+    en: "Spawn path"
+
+agents:
+  title:
+    en: "Agent history"
+  median:
+    en: "Median %{time}"
+  p90:
+    en: "p90 %{time}"
+  metric_time:
+    en: "Wall time"
+  metric_tokens:
+    en: "Tokens"
+  chart_heatmap:
+    en: "Heatmap"
+  chart_trend:
+    en: "Trend"
+  weekly_median:
+    en: "Weekly median"
+  weekly_p90:
+    en: "Weekly p90"
+  in_selection:
+    en: "In selection"
+  selected:
+    en: "%{count} runs selected"
+  clear:
+    en: "Clear"
+  more_common:
+    en: "More common in the selection"
+  of_selected:
+    en: "%{count} of %{total}"
+  of_rest:
+    en: "%{count} of %{total} rest"
+  show_more:
+    en: "Show %{count} more"
+  show_fewer:
+    en: "Show fewer"
+  attr_model:
+    en: "Model"
+  attr_brief:
+    en: "Brief length"
+  attr_claude_md:
+    en: "CLAUDE.md"
+  attr_definition:
+    en: "Definition"
+  attr_nested:
+    en: "Nested subagents"
+  attr_claude_code:
+    en: "Claude Code"
+  attr_reads:
+    en: "Read calls"
+  attr_webfetch:
+    en: "WebFetch calls"
+  attr_project:
+    en: "Project"
+  value_over_chars:
+    en: "over %{count} chars"
+  value_over:
+    en: "over %{count}"
+  value_at_least_one:
+    en: "1 or more"
+  minutes:
+    en: "%{count} min"
+  definition:
+    en: "Definition"
+  tool_mix:
+    en: "Tool calls"
+
+delegation:
+  title:
+    en: "Delegation inspector"
+  brief:
+    en: "Brief"
+  actions:
+    en: "Actions"
+  handback:
+    en: "Handback"
+  follow_up:
+    en: "Follow-up at %{time}"
+  second_handback:
+    en: "Second handback at %{time}"
+  flag_rediscovery:
+    en: "Rediscovery"
+  flag_sibling:
+    en: "Sibling overlap"
+  flag_repeated:
+    en: "Repeated work"
+  event_handback:
+    en: "Handback to orchestrator"
+  event_message:
+    en: "Message from orchestrator"
+  evidence_repeated:
+    en: "%{child} made this call at %{child_time}. %{parent} made it again at %{parent_time}, %{gap} after the handback."
+  view_both:
+    en: "View both calls"
+  show_in_timeline:
+    en: "Show in timeline"
+
+compare:
+  title:
+    en: "Before / after"
+  by_definition:
+    en: "Agent definition"
+  by_claude_md:
+    en: "CLAUDE.md"
+  from_to:
+    en: "to"
+  wall_of_runs:
+    en: "Wall time of each run"
+  median:
+    en: "Median"
+  p90:
+    en: "p90"
+  diff_title:
+    en: "What changed in the definition"
+  lines_added:
+    en: "+%{count}"
+  lines_removed:
+    en: "−%{count}"
+  tab_tokens:
+    en: "Tokens"
+  tab_time:
+    en: "Time"
+  tab_tools:
+    en: "Tool calls"
+  median_per_run:
+    en: "Median per run"
+  mean_per_run:
+    en: "Mean per run"
+  difference:
+    en: "Difference"
+  unknown:
+    en: "%{count} runs have an unknown version and are in neither group."
+  show_runs:
+    en: "Show runs"
+  hide_runs:
+    en: "Hide runs"
+
+search:
+  title:
+    en: "Search"
+  query:
+    en: "Query"
+  button:
+    en: "Search"
+  range_week:
+    en: "Last 7 days"
+  range_8_weeks:
+    en: "Last 8 weeks"
+  range_all:
+    en: "All time"
+  matches:
+    en: "%{events} events in %{runs} runs"
+  fields:
+    en: "Filter by field"
+  time:
+    en: "Time"
+  agent:
+    en: "Agent"
+  duration:
+    en: "Duration"
+
+source:
+  title:
+    en: "Source view"
+  what:
+    en: "Output tokens, %{agent}"
+  rule:
+    en: "Claude Code repeats usage on every line of a message. The app counts each message once: %{counted} of %{lines} lines."
+  turn:
+    en: "Turn"
+  lines:
+    en: "Lines"
+  line_range:
+    en: "%{from} to %{to}"
+  output:
+    en: "Output"
+  next_match:
+    en: "Next match"
+  copy_path:
+    en: "Copy path"
+  back:
+    en: "Back"
+  only_counted:
+    en: "Only counted lines"
+  counted:
+    en: "counted"
+  repeated:
+    en: "same message"
+  kind_brief:
+    en: "brief"
+  kind_message:
+    en: "message"
+  kind_result:
+    en: "tool result"
+  end_of_file:
+    en: "End of file"
+
+settings:
+  title:
+    en: "Settings"
+  transcripts:
+    en: "Transcripts"
+  folder:
+    en: "Transcript folder"
+  folder_help:
+    en: "%{projects} projects, %{files} files. CLAUDE_CONFIG_DIR is used instead when it is set."
+  choose:
+    en: "Choose"
+  index:
+    en: "Index"
+  index_help:
+    en: "%{size}. Last scan %{time}. You can rebuild it at any time."
+  rebuild:
+    en: "Rebuild index"
+  prices:
+    en: "Prices"
+  prices_help:
+    en: "US dollars per million tokens. Used only for the est. $ columns."
+  add_model:
+    en: "Add model"
+  restore:
+    en: "Restore defaults"
+  display:
+    en: "Display"
+  theme:
+    en: "Theme"
+  theme_system:
+    en: "System"
+  theme_light:
+    en: "Light"
+  theme_dark:
+    en: "Dark"
+
+empty:
+  title:
+    en: "No transcripts in this folder"
+  body:
+    en: "Claude Code writes a transcript each time you use it. Choose another folder if yours are somewhere else."
+  searched:
+    en: "Folder searched"
+  choose:
+    en: "Choose folder"
+  again:
+    en: "Search again"
+
+indexing:
+  title:
+    en: "Reading your transcripts"
+  body:
+    en: "This happens once. Later opens only read files that changed."
+  files:
+    en: "Files read"
+  progress:
+    en: "%{done} of %{total} files"
+  size:
+    en: "%{done} of %{total} MB"
+  runs_found:
+    en: "%{count} runs found"
+  stop:
+    en: "Stop"
+
+reference:
+  title:
+    en: "Colour, text and shared parts"
+  time:
+    en: "Time categories"
+  meaning:
+    en: "What each colour means"
+  text:
+    en: "Text styles"
+  numbers:
+    en: "Numbers open their source"
+  tags:
+    en: "Tags"
+  diff:
+    en: "Definition diff"
+  surfaces:
+    en: "Surfaces and text"
+  token:
+    en: "Token"
+  light:
+    en: "Light"
+  dark:
+    en: "Dark"
+  used_for:
+    en: "Used for"
+  sample:
+    en: "Sample"
+  at_rest:
+    en: "At rest"
+  row_hover:
+    en: "Row hovered"
+  hover:
+    en: "Hover"
+  focus:
+    en: "Focus"
+  size:
+    en: "Size / line"
+  use_selection:
+    en: "Selection"
+  use_unknown:
+    en: "Selected row, unknown"
+  use_action:
+    en: "Button, current tab"
+  use_heading:
+    en: "Section headings"
+  use_added:
+    en: "Added line"
+  use_removed:
+    en: "Removed line"
+  use_board:
+    en: "Background"
+  use_ground:
+    en: "Bars at top and bottom"
+  use_rule:
+    en: "Lines"
+  use_ink:
+    en: "Text and numbers"
+  use_muted:
+    en: "Secondary text"

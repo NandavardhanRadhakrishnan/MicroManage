@@ -1,93 +1,117 @@
 # Tokens
 
-Names and values come from the Big Board design system. The picture is [`screens/00-shared-parts.png`](screens/00-shared-parts.png).
+"Big Board" tokens come from the design system. "Added" tokens belong to MicroManage and are defined at the top of `export/mm.css`. The picture is [`screens/00-shared-parts.png`](screens/00-shared-parts.png).
 
-## Time categories
+## Time categories (added)
 
-These are fixed. No other mark on a run uses `trace-magenta`.
+These are fixed. `ink-muted` is the one Big Board token.
 
 | Category | Token | Light | Dark | Bar |
 |---|---|---|---|---|
-| Model | `trace` | `#b72d16` | `#ff5533` | Solid, 8 px tall, centred in the row |
-| Tools | `trace-white` | `#232524` | `#ece7dd` | Solid, 14 px tall. 10 px in a tool row. |
-| Waiting | `trace-magenta` | `#952b8d` | `#e47fdc` | 1 px outline, 14 px tall, 1.5 px stripes at 135° every 6 px |
-| Other | `ink-muted` | `#57534c` | `#a69f94` | 1 px outline, 14 px tall, no fill, at least 4 px wide |
+| Model | `fill-model` | `#dc4a2a` | `#ff5533` | Solid, 10 px tall, centred in the row |
+| Tools | `fill-tool` | `#0b6b7d` | `#8fe0ec` | Solid, 18 px tall. 12 px in a tool row. |
+| Waiting | `fill-wait` on `soft-wait` | `#c765be` | `#e47fdc` | 1 px outline, 18 px tall, 2 px stripes at 135° every 7 px |
+| Other | `ink-muted` | `#57534c` | `#a69f94` | 1 px outline, 18 px tall, no fill, at least 4 px wide |
 
-In the split strip all four are 22 px tall. In a table cell they are 9 px tall.
+The split bar at the top of a run is 34 px tall. Bars in a table are 12 px tall. Text about a category uses the darker Big Board colour: `trace` for model, `trace-cyan` for tools, `trace-magenta` for waiting.
 
-Model, tools and waiting were checked as a set for colour-blind separation. The closest pair scores ΔE 17.6 in light and 20.7 in dark, where 8 is the usual minimum.
+Model, tools and waiting were checked as a set for colour-blind separation. The closest pair scores ΔE 11.3 in light and 12.1 in dark, where 8 is the usual minimum.
 
-## Colours
+## Meaning
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| `ground` | `#e6e4dd` | `#050606` | Window behind the panels |
-| `board` | `#f5f3ec` | `#0b0d0d` | Panels, tables, charts |
-| `panel` | `#d3d6d1` | `#161a19` | Selected and hovered rows, added diff lines, agent rows at 55% over `board` |
-| `frame` | `#8f9692` | `#3a403e` | Panel outlines, row rules. Decorative. |
-| `grid` | `#e7c1b6` | `#5c1a10` | Chart grid. Decorative. |
-| `grid-major` | `#c97a64` | `#a32e1b` | Axis lines, rule under table headers |
-| `ink` | `#1b1d1c` | `#ece7dd` | Text, numbers, chart marks |
-| `ink-muted` | `#57534c` | `#a69f94` | Field names, notes, the "rest" group |
-| `label` | `#a3391b` | `#ff8a5c` | Titles, column heads, axis labels, number underlines |
-| `readout` | `#874700` | `#ffb347` | The highlight: selection and difference. Also the focus ring. |
-| `trace-cyan` | `#1c6a76` | `#a6e6ef` | Text quoted from a transcript |
-| `trace` | `#b72d16` | `#ff5533` | Main button, current tab, checked boxes |
-| `on-trace` | `#ffffff` | `#0b0d0d` | Text on the main button |
-| `ink-disabled` | `#9a958c` | `#5d5850` | Disabled controls |
+| `fill-hl` | `#c67200` | `#ffb347` | Added. Selected cells, dots and bars, matched text, outline of unknown states |
+| `soft-hl` | `#f4e3c4` | `#33260f` | Added. Selected row, background of unknown states |
+| `readout` | `#874700` | `#ffb347` | Big Board. Amber text, focus ring |
+| `trace` | `#b72d16` | `#ff5533` | Big Board. Main button, current tab, sign-off count |
+| `label` | `#a3391b` | `#ff8a5c` | Big Board. Section headings, hovered number |
 
-Text contrast is at least 4.5:1 for every text token on `board`, `panel` and `ground`, with one exception: `trace-cyan` on `panel` in light is 4.2:1, so highlighted transcript lines use `ink`.
+## Diff (added)
 
-## Heatmap ramp
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `add-bg` | `#d9edd4` | `#10291a` | Added line |
+| `add-text` | `#1a6330` | `#8fe3a5` | Text of an added line |
+| `add-word` | `#a8d9a6` | `#1f5a35` | Added words inside a line |
+| `del-bg` | `#f8dcd4` | `#351410` | Removed line |
+| `del-text` | `#a3230f` | `#ff9c88` | Text of a removed line |
+| `del-word` | `#f5c0b5` | `#6d2418` | Removed words inside a line |
 
-The ramp mixes `ink` over `board`. The count is printed in every cell.
+The + and − signs stay, so the diff also reads without colour.
 
-| Runs in cell | Mix | Light | Dark | Count colour |
+## Flags
+
+| Flag | Text | Background | Light background | Dark background |
 |---|---|---|---|---|
-| 0 | none | `#f5f3ec` | `#0b0d0d` | no text |
-| 1 | 18% | `#ceccc7` | `#343432` | `ink` |
-| 2 | 36% | `#a7a6a1` | `#5c5b58` | `ink` |
-| 3 | 72% | `#585956` | `#adaaa3` | `board` |
-| 4 or more | 100% | `#1b1d1c` | `#ece7dd` | `board` |
+| Rediscovery | `readout` | `soft-hl` | `#f4e3c4` | `#33260f` |
+| Sibling overlap | `trace-cyan` | `soft-tool` | `#d3e5e6` | `#12292d` |
+| Repeated work | `trace-magenta` | `soft-wait` | `#f0dcec` | `#2f1a2d` |
 
-With a larger dataset, scale the steps to the highest count and print the new ranges in the legend.
+## Transcript text
 
-## Type
+| Part | Token | Light | Dark |
+|---|---|---|---|
+| Key | `trace-cyan` | `#1c6a76` | `#a6e6ef` |
+| String | `readout` | `#874700` | `#ffb347` |
+| Number, true, false, null | `trace-magenta` | `#952b8d` | `#e47fdc` |
+| Punctuation | `ink-muted` | `#57534c` | `#a69f94` |
 
-There is one typeface, Big Board Mono (SIL Open Font License), in one weight. The font file is in `export/ds/big-board/fonts/`.
+## Surfaces and text
 
-| Style | Size / line | Case |
-|---|---|---|
-| Screen title | 14 / 20 px | As written |
-| Panel title | 12 / 16 px, +0.06 em | Uppercase |
-| Split readout | 14 / 16 px | Digits |
-| Field names and buttons | 11 to 12 / 16 px | Uppercase |
-| Table text | 11 / 16 px | Data as written, labels uppercase |
-| Axis label | 11 / 14 px | Uppercase |
-| Quoted transcript text | 12 / 18 px | As written |
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `board` | `#f5f3ec` | `#0b0d0d` | Big Board. Background |
+| `ground` | `#e6e4dd` | `#050606` | Big Board. Top and bottom bars, hovered row |
+| `rule` | `#dcd9cf` | `#212625` | Added. Table and grid lines |
+| `ink` | `#1b1d1c` | `#ece7dd` | Big Board. Text and numbers |
+| `ink-muted` | `#57534c` | `#a69f94` | Big Board. Secondary text, unselected dots and bars |
+| `on-trace` | `#ffffff` | `#0b0d0d` | Big Board. Text on the main button |
 
-Durations are always `HH:MM:SS`, or `MM:SS` in narrow columns. Numbers align right.
+## Heatmap
 
-## Spacing and shape
-
-| Token | Value | Used for |
-|---|---|---|
-| `space-1` | 4 px | Between stacked labels |
-| `space-2` | 8 px | Between panels, table cell sides |
-| `space-3` | 12 px | Panel padding |
-| `space-4` | 16 px | Window side padding |
-| `space-6` | 24 px | Between navigation tabs |
-| `radius-0` | 0 | Every corner |
-
-| Fixed size | Value |
+| Cell | Fill |
 |---|---|
-| Navigation bar | 40 px |
-| Context bar | 50 px |
-| Panel header | 30 px |
-| Waterfall row | 18 px |
-| Waterfall name column | 328 px, or 360 px for deep or long runs |
-| Waterfall indent | 14 px per level |
-| Table row | 23 px |
-| Status bar | 24 px |
-| Panel outline | 0.75 px |
+| Empty | `ink` at 4% over `board` |
+| 1 run | `ink` at 16% |
+| 2 runs | `ink` at 30% |
+| 3 or more | `ink` at 62% |
+| Selected | `fill-hl` |
+
+The count is printed in every cell that has runs. Before anything is selected, cells use the same steps in `fill-hl` instead of `ink`. That state is not drawn.
+
+## Text styles
+
+Every text uses one of these styles. No size is set anywhere else. The face is Big Board Mono in one weight (SIL Open Font License), in `export/ds/big-board/fonts/`.
+
+| Token | Size / line | Used for |
+|---|---|---|
+| `text-hero` | 40 / 44 px | The one main number on a screen |
+| `text-number` | 20 / 26 px | Category times, medians |
+| `text-title` | 20 / 26 px | Screen title |
+| `text-heading` | 14 / 21 px | Headings inside a panel, the query |
+| `text-body` | 13 / 21 px | Reading text, names, large tables |
+| `text-data` | 12 / 18 px | Tables, transcript text, section headings |
+| `text-caption` | 11 / 15 px | Column heads, axis labels, tags |
+
+Buttons, tabs and section headings are uppercase. `strings.yml` holds them in sentence case, and the style changes the case.
+
+Durations are `MM:SS`, or `HH:MM:SS` from one hour. Numbers align right.
+
+## Spacing
+
+| Where | Value |
+|---|---|
+| Window side padding | 24 px |
+| Between sections | 16 to 20 px |
+| Between columns | 24 to 32 px |
+| Table cell sides | 10 px |
+| Top bar, bottom bar | 44 px, 30 px |
+| Timeline agent row, tool row | 30 px, 22 px |
+| Timeline name column | 250 px, or 290 px for deep runs |
+| Timeline indent | 16 px per level |
+| Table row | 31 px, or 37 px in large tables |
+| Corners | Square |
 | Focus ring | 2 px, offset 2 px |
+
+Sections are separated by space and a single line. They have no boxes around them.
