@@ -11,6 +11,7 @@ pub mod history;
 pub mod index;
 pub mod parse;
 pub mod run;
+pub mod search;
 pub mod source;
 pub mod time;
 pub mod transcript;

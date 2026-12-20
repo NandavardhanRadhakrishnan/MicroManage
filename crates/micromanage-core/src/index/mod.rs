@@ -5,6 +5,7 @@
 //! own transaction, so Stop or a crash keeps the files already done (D-8).
 //! Sign-off state lives here too and survives a schema rebuild.
 
+mod events;
 mod schema;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -87,7 +88,7 @@ pub fn default_index_path(cache_dir: &Path) -> PathBuf {
 }
 
 pub struct Index {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 impl Index {
@@ -142,6 +143,7 @@ impl Index {
             for p in &gone {
                 tx.execute("DELETE FROM files WHERE path = ?1", [p])?;
                 tx.execute("DELETE FROM messages WHERE path = ?1", [p])?;
+                tx.execute("DELETE FROM events WHERE path = ?1", [p])?;
             }
             tx.commit()?;
             report.removed = gone.len();
@@ -181,6 +183,9 @@ impl Index {
         if !report.stopped && changed.is_empty() {
             progress(Progress { done: total, total });
         }
+        if report.parsed > 0 || report.removed > 0 {
+            self.rebuild_copies()?;
+        }
         Ok(report)
     }
 
@@ -205,7 +210,9 @@ impl Index {
             ],
         )?;
         tx.execute("DELETE FROM messages WHERE path = ?1", [&row.path])?;
+        tx.execute("DELETE FROM events WHERE path = ?1", [&row.path])?;
         if let ParseOutcome::Parsed(t) = outcome {
+            events::write(&tx, row, t)?;
             let mut ins = tx.prepare(
                 "INSERT OR IGNORE INTO messages (message_id, path, first_ts, file_end)
                  VALUES (?1, ?2, ?3, ?4)",
@@ -312,6 +319,23 @@ impl Index {
         Ok(sessions)
     }
 
+    /// Lists every (message, file) pair that another file owns. Search leaves
+    /// these copies out.
+    fn rebuild_copies(&mut self) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM copies", [])?;
+        tx.execute(
+            "INSERT INTO copies (message_id, path)
+             SELECT message_id, path FROM messages m
+             WHERE EXISTS (
+               SELECT 1 FROM messages o WHERE o.message_id = m.message_id
+                 AND (o.first_ts, o.file_end, o.path) < (m.first_ts, m.file_end, m.path))",
+            [],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// message id -> the file that owns it: the earliest line, then the file that
     /// ends first, then the smaller path. Same rule as within a session.
     fn message_owners(&self) -> Result<HashMap<String, Arc<str>>> {
@@ -382,14 +406,14 @@ impl Index {
 
 /// One transcript file as discovered.
 #[derive(Debug, Clone)]
-struct FileRow {
-    path: String,
-    project: String,
-    session_id: String,
-    agent_id: Option<String>,
-    meta_path: Option<String>,
-    size: u64,
-    mtime_ms: i64,
+pub(crate) struct FileRow {
+    pub(crate) path: String,
+    pub(crate) project: String,
+    pub(crate) session_id: String,
+    pub(crate) agent_id: Option<String>,
+    pub(crate) meta_path: Option<String>,
+    pub(crate) size: u64,
+    pub(crate) mtime_ms: i64,
 }
 
 fn list_files(projects: &[Project]) -> Vec<FileRow> {

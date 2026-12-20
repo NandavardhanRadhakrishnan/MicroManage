@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension};
 
 /// Bump when the stored shape changes. Everything but `signoff` is rebuilt.
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 const DERIVED: &str = "
 CREATE TABLE files (
@@ -26,11 +26,37 @@ CREATE TABLE messages (
     file_end    INTEGER NOT NULL,
     PRIMARY KEY (message_id, path)
 );
+CREATE TABLE copies (
+    message_id  TEXT NOT NULL,
+    path        TEXT NOT NULL,
+    PRIMARY KEY (message_id, path)
+);
+CREATE TABLE events (
+    id          INTEGER PRIMARY KEY,
+    path        TEXT NOT NULL,
+    line        INTEGER NOT NULL,
+    session_id  TEXT NOT NULL,
+    agent_id    TEXT,
+    agent_type  TEXT NOT NULL,
+    project     TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    tool        TEXT,
+    target      TEXT,
+    model       TEXT,
+    origin      TEXT,
+    ts          INTEGER NOT NULL,
+    text        TEXT,
+    message_id  TEXT
+);
+CREATE INDEX events_path ON events(path);
+CREATE INDEX events_ts ON events(ts);
 ";
 
 const DROP_DERIVED: &str = "
 DROP TABLE IF EXISTS files;
 DROP TABLE IF EXISTS messages;
+DROP TABLE IF EXISTS copies;
+DROP TABLE IF EXISTS events;
 ";
 
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {

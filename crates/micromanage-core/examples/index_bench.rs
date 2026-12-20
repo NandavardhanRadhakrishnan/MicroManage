@@ -100,4 +100,23 @@ fn main() {
         }
     }
     println!("flags: {kinds:?}");
+
+    let t = Instant::now();
+    let q = micromanage_core::search::parse_query("tool:Read").expect("query");
+    let r = index.search(&q, None, 100, 0).expect("search");
+    let h = index.histogram(&q, None, 60).expect("histogram");
+    let f = index
+        .field_counts(
+            &micromanage_core::search::Query::default(),
+            micromanage_core::search::Field::Tool,
+            10,
+        )
+        .expect("field counts");
+    println!(
+        "search tool:Read: {} matches, {} histogram slices, top tool {:?}, in {:.3} s",
+        r.total,
+        h.len(),
+        f.first(),
+        t.elapsed().as_secs_f64()
+    );
 }
