@@ -1,0 +1,17 @@
+//! MicroManage core: discovery, parsing, indexing and metrics.
+//!
+//! This crate has no UI and no network dependency. Every number it produces
+//! can be traced back to the transcript lines it came from.
+
+/// The version of this crate.
+pub fn version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn version_is_crate_version() {
+        assert_eq!(super::version(), env!("CARGO_PKG_VERSION"));
+    }
+}

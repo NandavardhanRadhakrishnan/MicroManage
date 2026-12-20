@@ -4,7 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Pre-code. Scope is agreed in `docs/superpowers/specs/2026-12-20-micromanage-design.md`, which is the source of truth for goals, non-goals and the verified transcript format. The next step is an implementation plan, not code. No build or test commands exist yet; add them here once the Cargo workspace is scaffolded.
+The Cargo workspace is scaffolded. Scope is in `docs/superpowers/specs/2026-12-20-micromanage-design.md`, which is the source of truth for goals, non-goals and the verified transcript format. The build order for core is `docs/superpowers/plans/2026-12-20-micromanage-core.md`.
+
+## Commands
+
+```
+cargo build --workspace                                   # first app build takes ~7 min (GPUI)
+cargo test --workspace                                    # all tests
+cargo test -p micromanage-core                            # core only, fast
+cargo clippy --workspace --all-targets -- -D warnings     # CI fails on any warning
+cargo fmt --all
+bash scripts/check-deps.sh                                # core has no UI or network crates
+cargo run -p micromanage-app                              # open the app
+cargo run -p micromanage-app -- --smoke                   # open, draw two frames, quit
+```
+
+CI (`.github/workflows/ci.yml`) runs fmt, clippy, tests and the dependency check on Windows, macOS and Linux.
+
+UI text comes from `docs/design/strings.yml`, loaded by `rust_i18n::i18n!` in `micromanage-app`. Never hard-code UI text.
 
 ## What this is
 
@@ -33,3 +50,9 @@ A Cargo workspace with two crates. Keep this boundary strict:
 - `api-request` lines carry request `params` but not the system prompt or messages. The system prompt is only recoverable from `.claude/agents/<type>.md` in the user's project git history.
 - Take the model from each `assistant` message, not from `pickedEffortModel` in the meta file. They can differ.
 - Tests use fixture transcripts copied into the repo. Never read the real `~/.claude` from tests.
+
+<!-- hopback:begin -->
+## Hopback
+
+This project uses Hopback for project continuity. Read `.hopback/HOPBACK.md` at the start of a session and follow it: record project-level changes with the `hopback` command, and when the developer asks to park, follow its parking procedure.
+<!-- hopback:end -->

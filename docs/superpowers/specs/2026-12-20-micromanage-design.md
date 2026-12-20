@@ -92,9 +92,9 @@ Goals 3–5 set MicroManage apart. Goals 1, 2 and 6 are the basics people expect
 
 ## Time attribution (initial definitions; refine during the build)
 
-- **Tool time:** the `tool_use` timestamp to the matching `tool_result` timestamp.
+- **Tool time:** the `tool_use` timestamp to the matching `tool_result` timestamp. A foreground `Agent`/`Task` call is the exception: its time is **waiting on subagent**, not tool time (decision D-4).
 - **Model time:** the last inbound line (user or tool_result) to the next `assistant` line.
-- **Waiting:** the gap after a `SubagentHandback` or the end of a turn, up to the next inbound message. It's labelled "coordinator" or "user" where the transcript makes that clear. Permission waits come from the `permissionDecision` field.
+- **Waiting** has four kinds: **user**, **coordinator**, **permission prompt** and **subagent** (decision D-3). It is the gap after a `SubagentHandback` or the end of a turn, up to the next inbound message, labelled "coordinator" or "user" where the transcript makes that clear. An orchestrator that ends its turn while a background subagent works, and is woken by that subagent's completion notice, is waiting on subagent. Permission waits come from the `permissionDecision` field.
 - **Other:** whatever is left, shown and never hidden.
 - **Why waiting matters:** in a typical background subagent that hands back to its coordinator, most of the wall-clock time can be waiting rather than work (one sampled run was ~85% waiting). The breakdown must make this obvious.
 
