@@ -118,6 +118,72 @@
       "updated_at": "2026-12-20T14:49:42.5925384Z",
       "source_session": "20261220T141013Z-d98e52",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-10",
+      "type": "request",
+      "text": "when ever u show a jsonl line it is just a part of the truncated line, instead parse is show it as a side pane with information that is useful to the user, same jist as something like elk or hyperdx where u can see span log/trace details",
+      "about": [
+        "T-15",
+        "T-16"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-27"
+      ],
+      "created_at": "2026-12-20T15:06:59.9883732Z",
+      "updated_at": "2026-12-20T15:10:13.3374425Z",
+      "source_session": "20261220T150105Z-c063c5",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-11",
+      "type": "request",
+      "text": "u cant resize panes within the window so i cant reduce the height of timeline or bring up the left labels etc. the ui has clear separators we need to add resize handling",
+      "about": [
+        "T-15",
+        "T-16"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-28"
+      ],
+      "created_at": "2026-12-20T15:06:59.9883732Z",
+      "updated_at": "2026-12-20T15:10:13.3374425Z",
+      "source_session": "20261220T150105Z-c063c5",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-12",
+      "type": "request",
+      "text": "when clicking on a span in timeline show the same pane built in 1",
+      "about": [
+        "T-16"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-29"
+      ],
+      "created_at": "2026-12-20T15:06:59.9883732Z",
+      "updated_at": "2026-12-20T15:10:13.3374425Z",
+      "source_session": "20261220T150105Z-c063c5",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-13",
+      "type": "request",
+      "text": "check the prices against each model and update if incorrect",
+      "about": [
+        "T-14"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-26"
+      ],
+      "created_at": "2026-12-20T15:06:59.9883732Z",
+      "updated_at": "2026-12-20T15:10:13.3374425Z",
+      "source_session": "20261220T150105Z-c063c5",
+      "recorded_by": "claude-code"
     }
   ]
 }

@@ -1,22 +1,26 @@
 {
   "schema_version": 1,
-  "revision": 19,
-  "updated_at": "2026-12-20T15:03:20.9157904Z",
+  "revision": 21,
+  "updated_at": "2026-12-20T15:10:25.3239553Z",
   "updated_by": {
     "session": "20261220T150105Z-c063c5",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "Core and the first three views (shell, sign-off and runs, run breakdown) are done and committed. Next is T-17, the agent history and heatmap view, chosen by the developer. Four views and packaging remain.",
+  "bottom_line": "Core and the first three views are done and committed. Before the next view, the developer wants a price fix and three quality-of-life changes: T-26 (Sonnet 5.5 cache price, one value), T-28 (resizable panes), T-27 (line detail pane) and T-29 (timeline span opens that pane), then T-17.",
   "recommended_next": {
-    "task_id": "T-17",
-    "reason": "The developer chose it on 2026-12-20: it is next in backlog order and covers the repeated-runs half of the product. Build from docs/design screens 03 and 03b and the widgets.md 'Heatmap' and 'Trend chart' sections."
+    "task_id": "T-26",
+    "reason": "Developer's order on 2026-12-20: prices first, then the QoL work (resize, line detail pane, span click), then T-17. The Sonnet 5.5 cache price is wrong today and the fix is one value."
   },
   "alternatives": [
     {
-      "task_id": "T-18",
-      "reason": "The concierge's recommendation: shows the detectors that are already built and closes the subagent-name dead end on the run timeline; smaller than T-17."
+      "task_id": "T-28",
+      "reason": "Next in that order. Resizing goes before the pane so the pane is resizable from the start."
+    },
+    {
+      "task_id": "T-17",
+      "reason": "The view chosen earlier, now after the QoL work."
     }
   ]
 }
