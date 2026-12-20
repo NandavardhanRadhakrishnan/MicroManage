@@ -9,6 +9,7 @@ pub mod detect;
 pub mod discovery;
 pub mod history;
 pub mod index;
+pub mod overview;
 pub mod parse;
 pub mod prices;
 pub mod run;

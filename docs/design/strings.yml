@@ -529,3 +529,11 @@ reference:
     en: "Text and numbers"
   use_muted:
     en: "Secondary text"
+
+error:
+  no_cache:
+    en: "This computer has no cache folder, so there is nowhere to keep the index."
+  index:
+    en: "The index could not be read: %{detail}"
+  signoff:
+    en: "The sign-off could not be saved: %{detail}"

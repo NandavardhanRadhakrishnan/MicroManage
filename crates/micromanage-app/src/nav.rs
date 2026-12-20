@@ -1,0 +1,107 @@
+//! Navigation. Any view can open a page; the shell listens and shows it.
+
+use gpui::{App, AppContext, Entity, EventEmitter, Global};
+use micromanage_core::source::Source;
+
+/// The six tabs, in order. Ctrl+1 to Ctrl+6 open them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Signoff,
+    Runs,
+    Agents,
+    Compare,
+    Search,
+    Settings,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 6] = [
+        Tab::Signoff,
+        Tab::Runs,
+        Tab::Agents,
+        Tab::Compare,
+        Tab::Search,
+        Tab::Settings,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Tab::Signoff => "nav.signoff",
+            Tab::Runs => "nav.runs",
+            Tab::Agents => "nav.agents",
+            Tab::Compare => "nav.compare",
+            Tab::Search => "nav.search",
+            Tab::Settings => "nav.settings",
+        }
+    }
+
+    /// The title of the tab's screen.
+    pub fn title_key(self) -> &'static str {
+        match self {
+            Tab::Signoff => "signoff.title",
+            Tab::Runs => "runs.title",
+            Tab::Agents => "agents.title",
+            Tab::Compare => "compare.title",
+            Tab::Search => "search.title",
+            Tab::Settings => "settings.title",
+        }
+    }
+}
+
+/// What the source view opens: a number and the lines behind it.
+#[derive(Debug, Clone)]
+pub struct SourceRequest {
+    /// What the number is, such as "Wall time".
+    pub what: String,
+    /// Whose number it is, such as a run's first prompt or an agent's name.
+    pub subject: String,
+    /// The number as it was shown.
+    pub value: String,
+    pub sources: Vec<Source>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Page {
+    Tab(Tab),
+    /// A run breakdown, by session id. Drawn by T-16.
+    Run {
+        #[allow(dead_code, reason = "the run breakdown, T-16")]
+        session_id: String,
+        title: String,
+    },
+    Source(Box<SourceRequest>),
+}
+
+pub enum NavEvent {
+    Go(Page),
+    Back,
+}
+
+pub struct Nav;
+
+impl EventEmitter<NavEvent> for Nav {}
+
+struct NavGlobal(Entity<Nav>);
+
+impl Global for NavGlobal {}
+
+pub fn init(cx: &mut App) -> Entity<Nav> {
+    let nav = cx.new(|_| Nav);
+    cx.set_global(NavGlobal(nav.clone()));
+    nav
+}
+
+pub fn go(page: Page, cx: &mut App) {
+    let nav = cx.global::<NavGlobal>().0.clone();
+    nav.update(cx, |_, cx| cx.emit(NavEvent::Go(page)));
+}
+
+pub fn back(cx: &mut App) {
+    let nav = cx.global::<NavGlobal>().0.clone();
+    nav.update(cx, |_, cx| cx.emit(NavEvent::Back));
+}
+
+/// Opens the source view for a number.
+pub fn open_source(req: SourceRequest, cx: &mut App) {
+    go(Page::Source(Box::new(req)), cx);
+}

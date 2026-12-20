@@ -1,30 +1,24 @@
 //! MicroManage desktop app. It renders what `micromanage-core` produces and
 //! computes no metrics of its own.
 
-use gpui::{
-    App, AppContext, Bounds, Context, IntoElement, ParentElement, Render, Styled, Window,
-    WindowBounds, WindowOptions, div, px, size,
-};
-use gpui_component::{ActiveTheme, Root, StyledExt, label::Label};
+mod format;
+mod nav;
+mod runs;
+mod shell;
+mod signoff;
+mod source_view;
+mod store;
+mod theme;
+mod widgets;
+
+use std::borrow::Cow;
+
+use gpui::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_component::Root;
 use rust_i18n::t;
 
 // Every UI text comes from the design's locale file. No screen holds a text of its own.
 rust_i18n::i18n!("../../docs/design", fallback = "en");
-
-struct Shell;
-
-impl Render for Shell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .v_flex()
-            .size_full()
-            .items_center()
-            .justify_center()
-            .bg(cx.theme().background)
-            .child(Label::new(t!("app.name").to_string()))
-            .child(Label::new(t!("empty.title").to_string()))
-    }
-}
 
 fn main() {
     // `--smoke` opens the window, waits for two frames and quits. Used to check
@@ -39,20 +33,30 @@ fn main() {
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
-            let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+            let fonts = theme::FONTS.iter().map(|f| Cow::Borrowed(*f)).collect();
+            if let Err(e) = cx.text_system().add_fonts(fonts) {
+                eprintln!("fonts: {e}");
+            }
+            theme::apply(None, cx);
+            shell::bind_keys(cx);
+            let nav = nav::init(cx);
+            let store = cx.new(store::Store::new);
+            let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    window_min_size: Some(size(px(1280.), px(800.))),
                     ..Default::default()
                 },
                 move |window, cx| {
                     window.set_window_title(&t!("app.name"));
+                    theme::apply(Some(window), cx);
                     if smoke {
                         window.on_next_frame(|window, _| {
                             window.on_next_frame(|window, _| window.remove_window());
                         });
                     }
-                    let view = cx.new(|_| Shell);
+                    let view = cx.new(|cx| shell::Shell::new(store, nav, window, cx));
                     cx.new(|cx| Root::new(view, window, cx))
                 },
             )
@@ -68,5 +72,34 @@ mod tests {
     fn texts_come_from_the_design_locale_file() {
         assert_eq!(t!("app.name"), "MicroManage");
         assert_eq!(t!("empty.title"), "No transcripts in this folder");
+    }
+
+    #[test]
+    fn every_key_the_app_uses_exists() {
+        // A missing key comes back as the key itself.
+        let src = [
+            include_str!("shell.rs"),
+            include_str!("signoff.rs"),
+            include_str!("runs.rs"),
+            include_str!("source_view.rs"),
+            include_str!("widgets.rs"),
+            include_str!("nav.rs"),
+        ]
+        .concat();
+        let mut missing = Vec::new();
+        for (i, _) in src.match_indices('"') {
+            let rest = &src[i + 1..];
+            let Some(end) = rest.find('"') else { continue };
+            let key = &rest[..end];
+            let looks_like_key = key.contains('.')
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_')
+                && key.split('.').count() == 2;
+            if looks_like_key && t!(key) == key {
+                missing.push(key.to_string());
+            }
+        }
+        assert!(missing.is_empty(), "missing keys: {missing:?}");
     }
 }
