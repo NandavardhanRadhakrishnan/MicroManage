@@ -5,6 +5,7 @@
 
 pub mod discovery;
 pub mod parse;
+pub mod run;
 pub mod source;
 pub mod time;
 pub mod transcript;
