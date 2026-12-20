@@ -6,6 +6,7 @@
 pub mod attribution;
 pub mod detect;
 pub mod discovery;
+pub mod history;
 pub mod index;
 pub mod parse;
 pub mod run;
