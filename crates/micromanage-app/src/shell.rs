@@ -12,6 +12,7 @@ use rust_i18n::t;
 use crate::find::{Closed, FindView};
 use crate::format;
 use crate::nav::{Nav, NavEvent, Page, Tab};
+use crate::run_view::RunView;
 use crate::runs::RunsView;
 use crate::settings_view::SettingsView;
 use crate::signoff::SignoffView;
@@ -42,7 +43,12 @@ actions!(
         NextRow,
         PrevRow,
         FindUp,
-        FindDown
+        FindDown,
+        FitRun,
+        ZoomIn,
+        ZoomOut,
+        Collapse,
+        Expand
     ]
 );
 
@@ -91,13 +97,20 @@ pub fn bind_keys(cx: &mut App) {
         ),
         KeyBinding::new("j", NextRow, Some(NOT_TYPING)),
         KeyBinding::new("k", PrevRow, Some(NOT_TYPING)),
+        KeyBinding::new("0", FitRun, Some(NOT_TYPING)),
+        KeyBinding::new("+", ZoomIn, Some(NOT_TYPING)),
+        KeyBinding::new("=", ZoomIn, Some(NOT_TYPING)),
+        KeyBinding::new("shift-=", ZoomIn, Some(NOT_TYPING)),
+        KeyBinding::new("-", ZoomOut, Some(NOT_TYPING)),
+        KeyBinding::new("left", Collapse, Some(NOT_TYPING)),
+        KeyBinding::new("right", Expand, Some(NOT_TYPING)),
         KeyBinding::new("up", FindUp, Some("MicroManageFind")),
         KeyBinding::new("down", FindDown, Some("MicroManageFind")),
     ]);
 }
 
 enum Shown {
-    Run { title: String },
+    Run(Entity<RunView>),
     Source(Entity<SourceView>),
 }
 
@@ -164,7 +177,11 @@ impl Shell {
                 self.tab = tab;
                 self.stack.clear();
             }
-            Page::Run { title, .. } => self.stack.push(Shown::Run { title }),
+            Page::Run { session_id, title } => {
+                let store = self.store.clone();
+                let v = cx.new(|cx| RunView::new(store, session_id, title, cx));
+                self.stack.push(Shown::Run(v));
+            }
             Page::Source(req) => {
                 let v = cx.new(|_| SourceView::new(*req));
                 self.stack.push(Shown::Source(v));
@@ -177,6 +194,10 @@ impl Shell {
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.take().is_some() || std::mem::take(&mut self.help) {
             window.focus(&self.focus, cx);
+        } else if let Some(r) = self.run()
+            && r.update(cx, |r, cx| r.clear_selection(cx))
+        {
+            // Esc clears the timeline's selection before it goes back.
         } else {
             self.stack.pop();
         }
@@ -249,12 +270,18 @@ impl Shell {
                 (k("keys.mark"), k("shortcuts.mark")),
                 (k("keys.open"), k("shortcuts.open_anyway")),
             ],
+            (Some(Shown::Run(_)), _) => vec![
+                (k("keys.fit"), k("shortcuts.fit")),
+                (k("keys.zoom"), k("shortcuts.zoom")),
+                (k("keys.expand"), k("shortcuts.expand")),
+            ],
             (None, Tab::Runs) => vec![(k("keys.rows"), k("shortcuts.rows"))],
             _ => Vec::new(),
         };
         if !here.is_empty() {
             let title = match (self.stack.last(), self.tab) {
                 (Some(Shown::Source(_)), _) => t!("source.title"),
+                (Some(Shown::Run(_)), _) => t!("run.title"),
                 (_, tab) => t!(tab.title_key()),
             };
             rows.push(
@@ -279,6 +306,14 @@ impl Shell {
 
     fn on_signoff(&self) -> bool {
         self.stack.is_empty() && self.tab == Tab::Signoff
+    }
+
+    /// The run breakdown, when it is the page on screen.
+    fn run(&self) -> Option<Entity<RunView>> {
+        match self.stack.last() {
+            Some(Shown::Run(v)) => Some(v.clone()),
+            _ => None,
+        }
     }
 
     fn source(&self) -> Option<Entity<SourceView>> {
@@ -544,38 +579,9 @@ impl Shell {
         if let Some(state) = self.render_state(cx) {
             return state;
         }
-        let t = tokens(cx);
         match self.stack.last() {
             Some(Shown::Source(v)) => return v.clone().into_any_element(),
-            Some(Shown::Run { title }) => {
-                // The run breakdown itself is drawn by T-16.
-                return div()
-                    .flex()
-                    .items_start()
-                    .gap(px(12.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .child(div().text(Text::Title).child(t!("run.title").to_string()))
-                            .child(
-                                div()
-                                    .text(Text::Data)
-                                    .text_color(t.ink_muted)
-                                    .child(title.clone()),
-                            ),
-                    )
-                    .child(button(
-                        "run-back",
-                        t!("source.back"),
-                        ButtonKind::Primary,
-                        true,
-                        t,
-                        |_, _, cx| crate::nav::back(cx),
-                    ))
-                    .into_any_element();
-            }
+            Some(Shown::Run(v)) => return v.clone().into_any_element(),
             None => {}
         }
         match self.tab {
@@ -647,7 +653,10 @@ impl Render for Shell {
                 }
             }))
             .on_action(cx.listener(|v, _: &MarkFinished, _, cx| {
-                if v.on_signoff() {
+                // F fits the timeline's selection on a run breakdown.
+                if let Some(r) = v.run() {
+                    r.update(cx, |r, cx| r.fit_selection(cx));
+                } else if v.on_signoff() {
                     v.signoff.update(cx, |s, cx| s.mark_finished(cx));
                 }
             }))
@@ -656,6 +665,31 @@ impl Render for Shell {
                     v.signoff.update(cx, |s, cx| s.open_selected(cx));
                 } else if v.stack.is_empty() && v.tab == Tab::Runs {
                     v.runs.update(cx, |s, cx| s.open_selected(cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &FitRun, _, cx| {
+                if let Some(r) = v.run() {
+                    r.update(cx, |r, cx| r.fit_run(cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &ZoomIn, _, cx| {
+                if let Some(r) = v.run() {
+                    r.update(cx, |r, cx| r.zoom_by(1.0 / crate::timeline::ZOOM_STEP, cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &ZoomOut, _, cx| {
+                if let Some(r) = v.run() {
+                    r.update(cx, |r, cx| r.zoom_by(crate::timeline::ZOOM_STEP, cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &Collapse, _, cx| {
+                if let Some(r) = v.run() {
+                    r.update(cx, |r, cx| r.set_open(false, cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &Expand, _, cx| {
+                if let Some(r) = v.run() {
+                    r.update(cx, |r, cx| r.set_open(true, cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &ToggleCheck, _, cx| {

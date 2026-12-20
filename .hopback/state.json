@@ -1,16 +1,22 @@
 {
   "schema_version": 1,
-  "revision": 15,
-  "updated_at": "2026-12-20T13:43:08.182081Z",
+  "revision": 19,
+  "updated_at": "2026-12-20T15:03:20.9157904Z",
   "updated_by": {
-    "session": "20261220T123903Z-a15fcd",
+    "session": "20261220T150105Z-c063c5",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "The app shell is finished: T-15 and T-23 are done, committed and pushed, and CI was green on all three platforms for T-15. Next is the run breakdown waterfall, T-16.",
+  "bottom_line": "Core and the first three views (shell, sign-off and runs, run breakdown) are done and committed. Next is T-17, the agent history and heatmap view, chosen by the developer. Four views and packaging remain.",
   "recommended_next": {
-    "task_id": "T-16",
-    "reason": "Developer's order after T-23; Open run still leads to a placeholder."
-  }
+    "task_id": "T-17",
+    "reason": "The developer chose it on 2026-12-20: it is next in backlog order and covers the repeated-runs half of the product. Build from docs/design screens 03 and 03b and the widgets.md 'Heatmap' and 'Trend chart' sections."
+  },
+  "alternatives": [
+    {
+      "task_id": "T-18",
+      "reason": "The concierge's recommendation: shows the detectors that are already built and closes the subagent-name dead end on the run timeline; smaller than T-17."
+    }
+  ]
 }

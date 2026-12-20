@@ -75,9 +75,8 @@ pub const MARK_TOKENS: &[&str] = &[
 #[derive(Debug, Clone)]
 pub enum Page {
     Tab(Tab),
-    /// A run breakdown, by session id. Drawn by T-16.
+    /// A run breakdown, by session id.
     Run {
-        #[allow(dead_code, reason = "the run breakdown, T-16")]
         session_id: String,
         title: String,
     },

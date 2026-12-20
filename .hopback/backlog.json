@@ -25,14 +25,15 @@
       "description": "Canvas-painted waterfall of orchestrator, subagents and tool calls on one timeline, with time categories (fixed colours and shapes per tokens.md) and per-agent/per-turn tokens. Fit-to-selection / fit-to-run buttons, plus drag along the time axis to zoom (D-9). Per docs/design screens 02, 02b, 02c and the long-run/deep-nesting states.",
       "type": "feature",
       "priority": "medium",
-      "status": "planned",
+      "status": "completed",
       "rank": 2,
       "depends_on": [
         "T-15",
         "T-8"
       ],
       "created_at": "2026-12-20T08:13:11.8305179Z",
-      "updated_at": "2026-12-20T09:41:29.8454512Z",
+      "updated_at": "2026-12-20T14:34:32.2179117Z",
+      "completed_at": "2026-12-20T14:34:32.2179117Z",
       "source_session": "20261220T081047Z-729e53",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -348,7 +349,7 @@
     {
       "id": "T-18",
       "title": "Delegation inspector view",
-      "description": "Brief | actions | handback side by side for any subagent, detector flags, parent follow-up corrections shown as evidence. Per the design in T-1.",
+      "description": "Brief | actions | handback side by side for any subagent, detector flags, parent follow-up corrections shown as evidence. Per the design in T-1. Also: clicking a subagent's name on the run breakdown timeline (T-16) opens its delegation inspector; it only selects the agent today (RunView render_row, the run-name element). The inspector's 'Show in timeline' goes back to the run with that agent selected.",
       "type": "feature",
       "priority": "medium",
       "status": "planned",
@@ -358,7 +359,7 @@
         "T-9"
       ],
       "created_at": "2026-12-20T08:13:11.8305179Z",
-      "updated_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T14:57:20.676727Z",
       "source_session": "20261220T081047Z-729e53",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -419,6 +420,40 @@
       "source_session": "20261220T081047Z-729e53",
       "recorded_by": "claude-code",
       "origin": "user_requested"
+    },
+    {
+      "id": "T-24",
+      "title": "Sign-off list: long last lines push 'Open anyway' off-screen",
+      "description": "Pre-existing bug in the awaiting sign-off list (T-15): when a session's last line is long, the row grows and the 'Open anyway' action is pushed off-screen. Truncate or wrap the last-line text so the action stays visible.",
+      "type": "bug",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 24,
+      "depends_on": [
+        "T-15"
+      ],
+      "created_at": "2026-12-20T15:03:11.75543Z",
+      "updated_at": "2026-12-20T15:03:11.75543Z",
+      "source_session": "20261220T150105Z-c063c5",
+      "recorded_by": "claude-code",
+      "origin": "agent_suggested"
+    },
+    {
+      "id": "T-25",
+      "title": "J/K to step through calls on the run timeline",
+      "description": "On the run breakdown (T-16), J and K move the selection to the next and previous call, keeping it in view, and the shortcuts panel lists them. Keys and text come from strings.yml.",
+      "type": "improvement",
+      "priority": "low",
+      "status": "planned",
+      "rank": 25,
+      "depends_on": [
+        "T-16"
+      ],
+      "created_at": "2026-12-20T15:03:11.75543Z",
+      "updated_at": "2026-12-20T15:03:11.75543Z",
+      "source_session": "20261220T150105Z-c063c5",
+      "recorded_by": "claude-code",
+      "origin": "agent_suggested"
     }
   ]
 }

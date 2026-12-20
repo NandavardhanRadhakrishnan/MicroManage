@@ -76,6 +76,48 @@
       "updated_at": "2026-12-20T12:38:00.1376959Z",
       "source_session": "20261220T122306Z-68f280",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-7",
+      "type": "request",
+      "text": "Within the run view, the Tokens per agent and Tokens per turn tables under the timeline don't sort by column",
+      "about": [
+        "T-16"
+      ],
+      "status": "accepted",
+      "note": "Both token tables sort on every column: off, descending, ascending, as in the Runs table. Ties keep spawn or turn order; All agents stays last; agent indent is dropped while sorted. Part of T-16, not committed yet.",
+      "created_at": "2026-12-20T14:40:37.2931602Z",
+      "updated_at": "2026-12-20T14:43:31.9122203Z",
+      "source_session": "20261220T141013Z-d98e52",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-8",
+      "type": "question",
+      "text": "Within tokens per agent, does the orchestrator's tokens add up all the subagents it spawned?",
+      "about": [
+        "T-16"
+      ],
+      "status": "answered",
+      "answer": "No. Each row counts only that agent's own API responses (deduped by message.id; copies owned by another file add nothing). Subagent tokens are not rolled into the parent. The All agents row is the sum of every row, e.g. 12,100 + 6,712 + 4,832 = 23,644 in s-orchestrator.",
+      "created_at": "2026-12-20T14:46:06.9252333Z",
+      "updated_at": "2026-12-20T14:46:06.9252333Z",
+      "source_session": "20261220T141013Z-d98e52",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-9",
+      "type": "bug",
+      "text": "About 40 subagents all take about the same number of tokens, some 10x less; no way only the orchestrator consumed that much (78,269,142 in Tokens per agent)",
+      "about": [
+        "T-16"
+      ],
+      "status": "dismissed",
+      "note": "Checked against the real transcript a170b2b6 with an independent script: the top-level file alone sums to 78,269,142 (no sidechain lines, no message ids shared with the 39 subagent files, which total 119,177,389). 76.4M is cache read: 220 API calls re-sending a context that grew from 50,575 to 656,059 tokens (median 370k). Not a bug.",
+      "created_at": "2026-12-20T14:49:42.5925384Z",
+      "updated_at": "2026-12-20T14:49:42.5925384Z",
+      "source_session": "20261220T141013Z-d98e52",
+      "recorded_by": "claude-code"
     }
   ]
 }

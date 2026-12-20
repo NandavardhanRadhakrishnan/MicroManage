@@ -119,6 +119,11 @@ pub struct Turn {
     /// without one.
     pub opened_by: Option<Origin>,
     pub tokens: Traced<Tokens>,
+    /// The tools called in the turn, in call order. Copies add none.
+    pub tools: Vec<String>,
+    /// Positions in the transcript's `events` of the turn's responses that
+    /// count, so a caller can price them.
+    pub responses: Vec<usize>,
 }
 
 const SPAWN_TOOLS: &[&str] = &["Agent", "Task"];
@@ -358,7 +363,7 @@ pub fn run_tokens(session: &Session) -> Traced<Tokens> {
 pub fn turn_tokens(session: &Session, agent: usize) -> Vec<Turn> {
     let a = &session.agents[agent];
     let mut turns: Vec<Turn> = Vec::new();
-    for e in &a.transcript.events {
+    for (ix, e) in a.transcript.events.iter().enumerate() {
         let start = e.timestamps().into_iter().min().unwrap_or_default();
         let opens = match e {
             Event::User(m) => Some(Some(m.origin.clone())),
@@ -371,11 +376,19 @@ pub fn turn_tokens(session: &Session, agent: usize) -> Vec<Turn> {
                 start,
                 opened_by,
                 tokens: Traced::new(Tokens::default(), Vec::new()),
+                tools: Vec::new(),
+                responses: Vec::new(),
             });
         }
         if let Event::Response(r) = e {
             let turn = turns.last_mut().expect("a turn was opened above");
-            let add = response_tokens(r, a.copies.contains(&r.message_id));
+            let is_copy = a.copies.contains(&r.message_id);
+            if !is_copy {
+                turn.tools
+                    .extend(r.tool_uses.iter().map(|u| u.name.clone()));
+                turn.responses.push(ix);
+            }
+            let add = response_tokens(r, is_copy);
             turn.tokens = Traced::sum([
                 std::mem::replace(&mut turn.tokens, Traced::new(Tokens::default(), vec![])),
                 add,

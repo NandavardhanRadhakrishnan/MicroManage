@@ -27,6 +27,12 @@ keys:
     en: "N"
   copy:
     en: "C"
+  fit:
+    en: "F"
+  zoom:
+    en: "+ − 0"
+  expand:
+    en: "Left Right"
 
 nav:
   signoff:
@@ -223,6 +229,20 @@ run:
     en: "%{count} levels deep"
   spawn_path:
     en: "Spawn path"
+  loading:
+    en: "Reading the run"
+  missing:
+    en: "This run is no longer in the index. Read the transcripts again from the Runs tab."
+  unparsed:
+    en: "This run is unparsed, so nothing in it is counted."
+  call_error:
+    en: "returned an error"
+  no_result:
+    en: "no result"
+  more_calls:
+    en: "and %{count} more"
+  thinking_missing:
+    en: "missing"
 
 agents:
   title:
@@ -581,6 +601,12 @@ shortcuts:
     en: "Next match"
   copy:
     en: "Copy path and lines"
+  fit:
+    en: "Fit the selection"
+  zoom:
+    en: "Zoom in, zoom out, fit the run"
+  expand:
+    en: "Collapse, expand an agent"
 
 find:
   placeholder:

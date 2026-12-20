@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "20261220T141013Z-d98e52",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "01d384c3-aac9-46a8-817d-e1ee861b7d53",
+  "name": "hopback build: T-16 Run breakdown waterfall view",
+  "objective_task_id": "T-16",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-20T14:10:13.4624694Z",
+  "ended_at": "2026-12-20T15:01:04.1406835Z",
+  "parked_at": "2026-12-20T14:58:27.7758942Z",
+  "handoff": "sessions/20261220T141013Z-d98e52.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-20T14:34:32.3275183Z",
+      "file": "sessions/20261220T141013Z-d98e52.checkpoint-1.md"
+    }
+  ]
+}

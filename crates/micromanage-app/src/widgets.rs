@@ -242,7 +242,7 @@ pub fn split_bar(split: &TimeSplit, scale_ms: i64, height: f32, t: &Tokens) -> i
     .h(px(height))
 }
 
-fn paint_part(i: usize, r: Bounds<Pixels>, t: &Tokens, window: &mut Window) {
+pub fn paint_part(i: usize, r: Bounds<Pixels>, t: &Tokens, window: &mut Window) {
     match i {
         0 => window.paint_quad(fill(r, t.fill_model)),
         1 => window.paint_quad(fill(r, t.fill_tool)),
@@ -255,12 +255,15 @@ fn paint_part(i: usize, r: Bounds<Pixels>, t: &Tokens, window: &mut Window) {
     }
 }
 
+/// The 12 px square for time category `i`: model, tools, waiting, other.
+pub fn swatch(i: usize, t: &Tokens) -> impl IntoElement {
+    let t = *t;
+    canvas(|_, _, _| (), move |b, _, w, _| paint_part(i, b, &t, w)).size(px(12.))
+}
+
 /// The legend for the four time categories.
 pub fn legend(t: &Tokens) -> impl IntoElement {
-    let swatch = |i: usize| {
-        let t = *t;
-        canvas(|_, _, _| (), move |b, _, w, _| paint_part(i, b, &t, w)).size(px(12.))
-    };
+    let swatch = |i: usize| swatch(i, t);
     let keys = ["time.model", "time.tools", "time.waiting", "time.other"];
     div()
         .flex()

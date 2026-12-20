@@ -250,6 +250,11 @@ impl Store {
         .detach();
     }
 
+    /// The index, for screens that read one session on their own.
+    pub fn index(&self) -> Option<Arc<Mutex<Index>>> {
+        self.index.clone()
+    }
+
     /// Ends indexing after the file being written (D-8). Files already read
     /// are kept.
     pub fn stop(&self) {

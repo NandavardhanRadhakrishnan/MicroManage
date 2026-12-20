@@ -12,7 +12,7 @@ These files answer the brief in [`design-requirements.md`](design-requirements.m
 
 ## Changing a text
 
-All 272 UI texts live in `strings.yml`. No screen holds a text of its own. The file uses the rust-i18n version 2 format, the same one gpui-component uses, so it can become the app's locale file without conversion.
+All 285 UI texts live in `strings.yml`. No screen holds a text of its own. The file uses the rust-i18n version 2 format, the same one gpui-component uses, so it can become the app's locale file without conversion.
 
 - To find the key for a text, open any page in `export/` and add `?keys` to its address. Every text is replaced by its key.
 - To preview a new wording, change it in `export/strings.js` and reload the page. Then make the same change in `strings.yml`, which is the source.

@@ -4,6 +4,7 @@
 mod find;
 mod format;
 mod nav;
+mod run_view;
 mod runs;
 mod settings;
 mod settings_view;
@@ -12,6 +13,7 @@ mod signoff;
 mod source_view;
 mod store;
 mod theme;
+mod timeline;
 mod widgets;
 
 use std::borrow::Cow;

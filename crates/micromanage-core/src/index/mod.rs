@@ -228,12 +228,23 @@ impl Index {
 
     /// Every indexed session, assembled, sorted by session id.
     pub fn sessions(&self) -> Result<Vec<Session>> {
+        self.load(None)
+    }
+
+    /// One session, assembled, or `None` when it is not indexed. A session id
+    /// found in two projects gives the first by project slug.
+    pub fn session(&self, session_id: &str) -> Result<Option<Session>> {
+        Ok(self.load(Some(session_id))?.into_iter().next())
+    }
+
+    fn load(&self, only: Option<&str>) -> Result<Vec<Session>> {
         let rows: Vec<(FileRow, String)> = {
             let mut q = self.conn.prepare(
                 "SELECT path, project, session_id, agent_id, meta_path, size, mtime_ms, outcome
-                 FROM files ORDER BY project, session_id, path",
+                 FROM files WHERE ?1 IS NULL OR session_id = ?1
+                 ORDER BY project, session_id, path",
             )?;
-            q.query_map([], |r| {
+            q.query_map([only], |r| {
                 Ok((
                     FileRow {
                         path: r.get(0)?,
