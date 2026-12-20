@@ -1,0 +1,423 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "T-23",
+      "title": "Finish the T-15 shell leftovers",
+      "description": "What T-15 left out: check the light theme (only dark was looked at); column sorting with the triangle (interactions.md); Ctrl+K find and the '?' shortcuts panel (both hidden for now); keyboard focus ring on numbers with Enter to open; mark the counted value inside each highlighted source-view line; 'Choose folder' on the empty screen; a readable project name instead of the folder slug (-work-alpha) in the Project columns.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "in_progress",
+      "rank": 1,
+      "depends_on": [
+        "T-15"
+      ],
+      "created_at": "2026-12-20T13:07:49.8990042Z",
+      "updated_at": "2026-12-20T13:09:29.93794Z",
+      "source_session": "20261220T123903Z-a15fcd",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-16",
+      "title": "Run breakdown waterfall view",
+      "description": "Canvas-painted waterfall of orchestrator, subagents and tool calls on one timeline, with time categories (fixed colours and shapes per tokens.md) and per-agent/per-turn tokens. Fit-to-selection / fit-to-run buttons, plus drag along the time axis to zoom (D-9). Per docs/design screens 02, 02b, 02c and the long-run/deep-nesting states.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 2,
+      "depends_on": [
+        "T-15",
+        "T-8"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-1",
+      "title": "Design the UI in Claude Design (developer's task)",
+      "description": "Owned by the developer, not an agent, done in Claude Design. The brief to give Claude Design is committed at docs/design/design-requirements.md: screens, states, ground rules and the handoff. HANDOFF: commit everything under docs/design/: design-requirements.md (the brief, already there), README.md (screen -\u003e image -\u003e v1 goal index, design decisions, open questions), screens/NN-name.png (light, plus .dark.png at least for waterfall and heatmap), states/name.png (empty, indexing, unparsed, unknown version, unfinished subagent, no-subagent session, very long run, deep nesting), tokens.md (colours light/dark, time-category colours, type, spacing, radii), interactions.md (navigation, selection, drill-down to source lines, shortcuts), widgets.md (gpui-component widget vs custom paint per screen), export/ (Claude Design export, reference only). DONE WHEN: each of the six v1 goals has a screen, every state is drawn, the three .md specs exist, all committed. AFTER: an agent reviews docs/design against the spec. It records gaps as decisions. If the design needs data core doesn't produce, it records that as feedback or an architecture change affecting T-6 to T-13. Then it clears T-15 to start.",
+      "type": "research",
+      "priority": "high",
+      "status": "completed",
+      "rank": 3,
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T09:37:31.3913877Z",
+      "completed_at": "2026-12-20T09:37:31.3913877Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-2",
+      "title": "Scaffold Cargo workspace and CI",
+      "description": "Start by writing the implementation plan (superpowers:writing-plans), no code yet. Read in order: docs/superpowers/specs/2026-12-20-micromanage-design.md (source of truth), docs/design/README.md, tokens.md, interactions.md, widgets.md, then the images in docs/design/screens and docs/design/states. Rules from the design handoff: docs/design/strings.yml (rust-i18n v2 format) is the app's locale file, so no hard-coded UI text. docs/design/export is reference only and must never be shipped or ported. All metrics stay in micromanage-core, and micromanage-app only renders. The design's open questions are settled in decisions D-2 to D-9. Fold D-3 and D-4 (the 'waiting on subagent' category) into the spec's time attribution section while planning. Then scaffold: workspace with micromanage-core (no UI deps) and micromanage-app (GPUI + upstream gpui-component, rust-i18n). CI on Windows, macOS, Linux. Add build/test commands to CLAUDE.md. Consider a check that core has no UI dependency and nothing pulls in networking.",
+      "type": "feature",
+      "priority": "high",
+      "status": "completed",
+      "rank": 4,
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:08:31.72346Z",
+      "completed_at": "2026-12-20T10:08:31.72346Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-22",
+      "title": "GPUI test: canvas waterfall and DataTable on Windows",
+      "description": "Short throwaway test in micromanage-app before real UI work. Paint a waterfall with a few thousand bars on canvas (pan/zoom, hover), and render a gpui-component DataTable with ~10k virtualised rows. Check it builds and runs on Windows first (developer's platform), then macOS/Linux in CI. Note compile times and any API churn or gaps in upstream gpui-component. Outcome: record a decision 'stay on GPUI or switch to egui' with evidence. If the result changes what the design can assume, flag T-1 for review.",
+      "type": "experiment",
+      "priority": "high",
+      "status": "completed",
+      "rank": 5,
+      "depends_on": [
+        "T-2"
+      ],
+      "created_at": "2026-12-20T08:19:40.9271851Z",
+      "updated_at": "2026-12-20T10:18:04.9766741Z",
+      "completed_at": "2026-12-20T10:18:04.9766741Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "agent_suggested"
+    },
+    {
+      "id": "T-3",
+      "title": "Fixture transcript set",
+      "description": "Anonymised or synthetic transcripts committed to the repo (never read ~/.claude in tests). Cover: orchestrator spawning subagents via Agent and older Task tool name; .meta.json files; assistant responses split across lines with repeated usage (dedupe trap); SubagentHandback; coordinator follow-up messages; permissionDecision waits; worktree project slugs; a session with no subagents; an unknown/changed format version; rediscovery, sibling overlap and repeated-work cases for detectors.",
+      "type": "feature",
+      "priority": "high",
+      "status": "completed",
+      "rank": 6,
+      "depends_on": [
+        "T-2"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:16:32.1466481Z",
+      "completed_at": "2026-12-20T10:16:32.1466481Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-4",
+      "title": "Transcript discovery",
+      "description": "Locate projects dir (respect CLAUDE_CONFIG_DIR), enumerate \u003csessionId\u003e.jsonl and \u003csessionId\u003e/subagents/agent-\u003cid\u003e.jsonl + .meta.json. Group worktree projects (\u003cproject\u003e--claude-worktrees-\u003cbranch\u003e) under parent with branch as attribute.",
+      "type": "feature",
+      "priority": "high",
+      "status": "completed",
+      "rank": 7,
+      "depends_on": [
+        "T-2",
+        "T-3"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:17:31.2819821Z",
+      "completed_at": "2026-12-20T10:17:31.2819821Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-5",
+      "title": "JSONL parser with format gating and line references",
+      "description": "serde types for user/assistant/attachment/api-request lines, parallel with rayon. Dedupe usage by message.id. Model taken from each assistant message, not pickedEffortModel. Thinking tokens come from usage.output_tokens_details.thinking_tokens. They are a subset of output, and a missing field means missing, not 0 (D-5). Unknown or changed format marks the run 'unparsed (version X)' with reason, never partially counted. Every parsed fact keeps file + line reference so all numbers are traceable.",
+      "type": "feature",
+      "priority": "high",
+      "status": "completed",
+      "rank": 8,
+      "depends_on": [
+        "T-3"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:22:04.0240949Z",
+      "completed_at": "2026-12-20T10:22:04.0240949Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-6",
+      "title": "Run assembly and sign-off state",
+      "description": "Link subagents to parent spawn tool_use via toolUseId; extract brief (child's first user line), handback, coordinator messages. A run is a top-level session with \u003e=1 subagent (others hidden behind toggle). Subagent finished = meta finished:true. Top-level sessions wait in 'awaiting sign-off' until the user marks them finished; never inferred from idle time.",
+      "type": "feature",
+      "priority": "high",
+      "status": "completed",
+      "rank": 9,
+      "depends_on": [
+        "T-4",
+        "T-5"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:24:28.2013816Z",
+      "completed_at": "2026-12-20T10:24:28.2013816Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-7",
+      "title": "SQLite index, incremental",
+      "description": "rusqlite bundled, in OS cache dir. Incremental rebuild from file size + mtime. Each transcript file is indexed in its own transaction so Stop or a crash keeps progress (D-8). Persist sign-off state. Target: first index of hundreds of MB in seconds, later opens instant. Schema is left to the builder.",
+      "type": "feature",
+      "priority": "high",
+      "status": "completed",
+      "rank": 10,
+      "depends_on": [
+        "T-6"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:31:12.0589335Z",
+      "completed_at": "2026-12-20T10:31:12.0589335Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-8",
+      "title": "Time and token attribution",
+      "description": "Time split into model, tools (per tool), waiting and other (always shown). Waiting kinds: user, coordinator, permission prompt, and subagent (D-3). Time inside a foreground Agent/Task call is 'waiting on subagent', not tool time (D-4). Other definitions per spec, refine during build. Tokens per agent and per turn: input, cache read, cache write, output, with thinking shown as a part of output (D-5). Waiting must be prominent (a sampled run was ~85% waiting).",
+      "type": "feature",
+      "priority": "high",
+      "status": "completed",
+      "rank": 11,
+      "depends_on": [
+        "T-6"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:33:55.3273345Z",
+      "completed_at": "2026-12-20T10:33:55.3273345Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-9",
+      "title": "Delegation detectors",
+      "description": "Exact-match detectors: rediscovery (child repeats parent's pre-spawn read/search/fetch with same tool + target), sibling overlap (same-parent subagents with identical calls or same files), repeated/discarded work (parent redoes child's calls after handback, or respawns same agent type for same work). Do NOT flag 'instructions too broad' or 'misunderstood'.",
+      "type": "feature",
+      "priority": "high",
+      "status": "completed",
+      "rank": 12,
+      "depends_on": [
+        "T-6"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:36:03.5266215Z",
+      "completed_at": "2026-12-20T10:36:03.5266215Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-10",
+      "title": "Git version matching for agent definitions and CLAUDE.md",
+      "description": "Match each run to the commit of .claude/agents/\u003ctype\u003e.md and CLAUDE.md in effect at run time (commit times vs run timestamps). Unmatched = 'unknown version', never guessed. If the file has uncommitted changes now, runs after its last commit are 'unknown version' (D-2). Expose that matching is by commit time so the UI can say so. Local git only, no network.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "completed",
+      "rank": 13,
+      "depends_on": [
+        "T-6"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:37:29.5898917Z",
+      "completed_at": "2026-12-20T10:37:29.5898917Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-11",
+      "title": "Agent-type history and before/after aggregates (core)",
+      "description": "Per agentType (orchestrator grouped per project): duration, tokens, tool mix, trend over time. Before/after comparison by definition version as plain numbers. No scoring or 'improved' verdicts.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "completed",
+      "rank": 14,
+      "depends_on": [
+        "T-7",
+        "T-8",
+        "T-10"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:39:18.4361559Z",
+      "completed_at": "2026-12-20T10:39:18.4361559Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-12",
+      "title": "Event Deltas computation (core)",
+      "description": "Given a selection of runs, show which attributes (model, definition version, tool counts, brief length, project) are over-represented vs the rest. Pure counting. Numeric attributes are bucketed by quartiles over all runs in view (selection plus rest), and the cut points are returned so the UI can show them (D-7). Ranking is left to the builder.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "completed",
+      "rank": 15,
+      "depends_on": [
+        "T-7",
+        "T-8"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:40:45.0148345Z",
+      "completed_at": "2026-12-20T10:40:45.0148345Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-13",
+      "title": "Search engine (core)",
+      "description": "Query language over indexed events, histogram of events over time, field value counts for sidebar, row expansion back to transcript lines.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "completed",
+      "rank": 16,
+      "depends_on": [
+        "T-7"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:45:12.0540733Z",
+      "completed_at": "2026-12-20T10:45:12.0540733Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-14",
+      "title": "User-editable price table for dollar estimates",
+      "description": "Tokens first; dollars are a secondary column labelled as an estimate, from a price table shipped with the app that the user can edit.",
+      "type": "feature",
+      "priority": "low",
+      "status": "completed",
+      "rank": 17,
+      "depends_on": [
+        "T-8"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T10:55:20.0680074Z",
+      "completed_at": "2026-12-20T10:55:20.0680074Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-15",
+      "title": "App shell, navigation and awaiting sign-off list",
+      "description": "GPUI app following docs/design (README, tokens, interactions, widgets). All UI text comes from docs/design/strings.yml via rust-i18n. Never port docs/design/export HTML. Bundle Big Board Mono for chrome plus a second OFL code font for transcript text, paths and queries (D-6). Renders core output only, computes no metrics. Includes the Runs list (design decision 3), the sign-off list, the bottom bar with unparsed/unknown counts, and the shared 'jump to transcript lines' source view used by every number.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "completed",
+      "rank": 18,
+      "depends_on": [
+        "T-1",
+        "T-7",
+        "T-22"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T13:07:49.8990042Z",
+      "completed_at": "2026-12-20T13:07:49.8990042Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-17",
+      "title": "Agent history, heatmap and Event Deltas view",
+      "description": "Runs of one agent type side by side, plus a square-cell duration/token heatmap. Drag makes a selection that drives Event Deltas, and clicking a cell opens its runs (D-9). Show the quartile cut points (D-7). Per docs/design screens 03 and 03b.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 19,
+      "depends_on": [
+        "T-15",
+        "T-11",
+        "T-12"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-18",
+      "title": "Delegation inspector view",
+      "description": "Brief | actions | handback side by side for any subagent, detector flags, parent follow-up corrections shown as evidence. Per the design in T-1.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 20,
+      "depends_on": [
+        "T-15",
+        "T-9"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T08:13:11.8305179Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-19",
+      "title": "Before/after by version view",
+      "description": "Compare runs across agent definition / CLAUDE.md versions as plain numbers, showing 'unknown version' runs explicitly. Per the design in T-1.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 21,
+      "depends_on": [
+        "T-15",
+        "T-11"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T08:13:11.8305179Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-20",
+      "title": "Search (Discover) view",
+      "description": "Query bar, event histogram, field sidebar with value counts, expandable rows linking to transcript lines. Per the design in T-1.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 22,
+      "depends_on": [
+        "T-15",
+        "T-13"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T08:13:11.8305179Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-21",
+      "title": "Release packaging",
+      "description": "Single binary for Windows, macOS, Linux via GitHub releases and cargo install.",
+      "type": "feature",
+      "priority": "low",
+      "status": "planned",
+      "rank": 23,
+      "depends_on": [
+        "T-16",
+        "T-17",
+        "T-18",
+        "T-19",
+        "T-20"
+      ],
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T08:13:11.8305179Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    }
+  ]
+}

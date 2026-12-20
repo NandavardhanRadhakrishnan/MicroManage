@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "20261220T123903Z-a15fcd",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "8bd33823-6f96-408b-9107-73b609ea1ee6",
+  "name": "hopback build: T-15 App shell, navigation and awaiting sign-",
+  "objective_task_id": "T-15",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-20T12:39:03.6864766Z",
+  "parked_at": "2026-12-20T13:08:10.9462518Z",
+  "handoff": "sessions/20261220T123903Z-a15fcd.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-20T13:02:10.5698018Z",
+      "file": "sessions/20261220T123903Z-a15fcd.checkpoint-1.md"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "F-1",
+      "type": "question",
+      "text": "do we have delivribles for T1",
+      "about": [
+        "T-1"
+      ],
+      "status": "accepted",
+      "answer": "Only loosely: T-1 said 'the design saved into the repo (e.g. docs/design/)'. Proposed a concrete deliverables list (screens, states, interactions, tokens, component mapping, exported into docs/design/) for the developer to confirm.",
+      "note": "Deliverables and handoff defined and written into T-1's description; brief for Claude Design drafted.",
+      "created_at": "2026-12-20T08:15:53.6383174Z",
+      "updated_at": "2026-12-20T08:17:53.924239Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-2",
+      "type": "request",
+      "text": "i want to run all the tasks one after other i will be afk",
+      "status": "accepted",
+      "note": "Concierge can't build. Unattended run order set in state: T-2, T-22, T-3 to T-14, stop before T-15 until the developer settles GPUI vs egui from T-22's evidence.",
+      "created_at": "2026-12-20T09:42:45.7335584Z",
+      "updated_at": "2026-12-20T09:42:45.7335584Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-3",
+      "type": "question",
+      "text": "which tasks were completed and also what state are we in, can i run the app to check a agent log ?",
+      "status": "answered",
+      "answer": "T-2, T-22 and T-3 to T-14 are done on main (not pushed). The app only opens an empty window: no screens exist yet (T-15 onwards), and they wait on the open GPUI-vs-egui decision. Core can already analyse real transcripts, but only through dev examples (scan, index_bench) that print totals across all sessions, not one agent's log.",
+      "created_at": "2026-12-20T12:24:16.1431783Z",
+      "updated_at": "2026-12-20T12:24:16.1431783Z",
+      "source_session": "20261220T122306Z-68f280",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-4",
+      "type": "question",
+      "text": "ok cools why are we on the decision of gpui or egui ?",
+      "status": "answered",
+      "answer": "The spec chose GPUI with egui as the named fallback if GPUI's 0.x churn got painful. T-22 tested GPUI before any UI work and the developer asked for the result to be left as an open decision. The test passed on Windows; recommendation is to stay on GPUI.",
+      "created_at": "2026-12-20T12:25:55.4761367Z",
+      "updated_at": "2026-12-20T12:25:55.4761367Z",
+      "source_session": "20261220T122306Z-68f280",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-5",
+      "type": "question",
+      "text": "my god that was so smooth idts any web tech can be like this. what do u mean by api churn, also i was only able to zoom the timeline and scroll thee table anything else i shoudl test",
+      "about": [
+        "T-22"
+      ],
+      "status": "answered",
+      "answer": "API churn: gpui is 0.x, so names and signatures change between releases (ScrollWheelEvent/on_scroll_wheel already renamed to ScrollEvent/on_scroll within 0.3; gpui-component pins gpui =0.3.0), meaning upgrades cost small rewrites. Further manual tests: Shift+wheel pan, hover outline, dragging the table scrollbar, column resize, window resize/maximise while zoomed.",
+      "created_at": "2026-12-20T12:30:37.0342933Z",
+      "updated_at": "2026-12-20T12:30:37.0342933Z",
+      "source_session": "20261220T122306Z-68f280",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-6",
+      "type": "request",
+      "text": "lets keep the spike. and wrap up this session",
+      "about": [
+        "T-22"
+      ],
+      "status": "accepted",
+      "note": "Spike kept as a GPUI performance check (commit 1a04932); listed in CLAUDE.md commands.",
+      "created_at": "2026-12-20T12:38:00.1376959Z",
+      "updated_at": "2026-12-20T12:38:00.1376959Z",
+      "source_session": "20261220T122306Z-68f280",
+      "recorded_by": "claude-code"
+    }
+  ]
+}

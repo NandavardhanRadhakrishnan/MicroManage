@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "revision": 13,
+  "updated_at": "2026-12-20T13:09:29.8538995Z",
+  "updated_by": {
+    "session": "20261220T123903Z-a15fcd",
+    "agent": "claude-code"
+  },
+  "project_status": "active",
+  "mode": "between_features",
+  "bottom_line": "The app now opens to a working sign-off list, Runs list and source view on top of the finished core (T-15, pushed to main as 4c1bd9f together with the 20 earlier commits). Its leftovers are T-23. Next is the run breakdown waterfall, T-16.",
+  "recommended_next": {
+    "task_id": "T-23",
+    "reason": "Developer's order: T-15 leftovers first"
+  },
+  "alternatives": [
+    {
+      "task_id": "T-16",
+      "reason": "next after T-23, by the developer's order"
+    }
+  ]
+}

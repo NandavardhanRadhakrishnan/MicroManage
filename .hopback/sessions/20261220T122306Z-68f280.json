@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "20261220T122306Z-68f280",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "fe98a038-39c4-4d4b-8d71-9897941e765a",
+  "name": "hopback build (reopened)",
+  "objective_task_id": "T-2",
+  "status": "parked",
+  "launched": true,
+  "resumed_from": "20261220T094323Z-da91b1",
+  "started_at": "2026-12-20T12:23:06.0632441Z",
+  "ended_at": "2026-12-20T12:38:53.0510055Z",
+  "parked_at": "2026-12-20T12:38:00.5995094Z",
+  "handoff": "sessions/20261220T122306Z-68f280.md"
+}

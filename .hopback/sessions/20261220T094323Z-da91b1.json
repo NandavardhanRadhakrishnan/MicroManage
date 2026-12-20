@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "20261220T094323Z-da91b1",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "fe98a038-39c4-4d4b-8d71-9897941e765a",
+  "name": "hopback build: T-2 Scaffold Cargo workspace and CI",
+  "objective_task_id": "T-2",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-20T09:43:23.1789903Z",
+  "ended_at": "2026-12-20T10:58:36.7673669Z",
+  "parked_at": "2026-12-20T10:55:20.6571927Z",
+  "handoff": "sessions/20261220T094323Z-da91b1.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-20T10:08:31.827645Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-20T10:18:28.546317Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-2.md"
+    },
+    {
+      "at": "2026-12-20T10:24:46.1736167Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-3.md"
+    },
+    {
+      "at": "2026-12-20T10:31:12.461932Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-4.md"
+    },
+    {
+      "at": "2026-12-20T10:33:55.7325114Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-5.md"
+    },
+    {
+      "at": "2026-12-20T10:36:03.9264684Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-6.md"
+    },
+    {
+      "at": "2026-12-20T10:37:29.9967913Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-7.md"
+    },
+    {
+      "at": "2026-12-20T10:39:18.8429244Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-8.md"
+    },
+    {
+      "at": "2026-12-20T10:40:45.427768Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-9.md"
+    },
+    {
+      "at": "2026-12-20T10:45:12.5213415Z",
+      "file": "sessions/20261220T094323Z-da91b1.checkpoint-10.md"
+    }
+  ]
+}

@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "D-1",
+      "title": "Who designs the UI, and when",
+      "status": "decided",
+      "context": "Spec left screen layout and navigation to the builder.",
+      "decision": "The developer designs the UI in Claude Design (T-1). All UI tasks wait on it. Core tasks go ahead in parallel because core has no UI dependency.",
+      "rationale": "Developer's call. The core/app crate split means design and core work don't block each other.",
+      "created_at": "2026-12-20T08:13:11.8305179Z",
+      "decided_at": "2026-12-20T08:13:11.8305179Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-2",
+      "title": "Design Q1: uncommitted definition edits and version matching",
+      "status": "decided",
+      "context": "docs/design/README.md open question 1. Runs are matched to commits by time, so a run made against uncommitted edits looks like the previous commit.",
+      "options": [
+        {
+          "name": "Note + dirty check",
+          "tradeoffs": "Catches the current uncommitted case; past edits committed later stay undetectable"
+        },
+        {
+          "name": "Note only",
+          "tradeoffs": "Simplest; today's uncommitted runs look known"
+        }
+      ],
+      "decision": "Before/after says 'versions matched by commit time'. If the definition file (or CLAUDE.md) has uncommitted changes now, runs after its last commit touching it are 'unknown version'. The note says that past edits committed later can't be detected.",
+      "rationale": "Developer chose it. Never guess a version where the evidence says it might be wrong.",
+      "created_at": "2026-12-20T09:41:29.8454512Z",
+      "decided_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-3",
+      "title": "Design Q2: orchestrator waiting for a background subagent",
+      "status": "decided",
+      "context": "docs/design/README.md open question 2. The spec lists waiting on the user, the coordinator, or a permission prompt only.",
+      "options": [
+        {
+          "name": "Waiting on subagent",
+          "tradeoffs": "New fourth waiting kind; spec needs a small addition"
+        },
+        {
+          "name": "Other",
+          "tradeoffs": "Keeps spec as is; hides main orchestrator cost"
+        }
+      ],
+      "decision": "Add 'Waiting on subagent' as a fourth waiting kind, as the design shows.",
+      "rationale": "Developer chose it. It is the main thing an orchestrator spends time on.",
+      "created_at": "2026-12-20T09:41:29.8454512Z",
+      "decided_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-4",
+      "title": "Design Q3: foreground Agent call time",
+      "status": "decided",
+      "context": "docs/design/README.md open question 3. The spec's definition counts tool_use to tool_result as tool time, so a parent shows a long Agent tool bar while its child works.",
+      "options": [
+        {
+          "name": "Waiting on subagent",
+          "tradeoffs": "Foreground and background read the same; 'tools' means real tool work"
+        },
+        {
+          "name": "Tool time",
+          "tradeoffs": "Matches the spec as written; inflates tool time"
+        }
+      ],
+      "decision": "Time inside a foreground Agent/Task call counts as 'Waiting on subagent', not tool time. Supersedes the spec's tool-time definition for Agent/Task calls.",
+      "rationale": "Developer chose it, for consistency with D-3.",
+      "created_at": "2026-12-20T09:41:29.8454512Z",
+      "decided_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-5",
+      "title": "Design Q4: separate thinking token count",
+      "status": "decided",
+      "context": "docs/design/README.md open question 4. The design treats thinking as part of output.",
+      "decision": "Transcripts do carry usage.output_tokens_details.thinking_tokens. It is a subset of output_tokens (never exceeded it in ~6,000 sampled responses). Show thinking as a part of output, never added to the total. Some lines lack the field: show it as missing, not 0.",
+      "rationale": "Checked against local transcripts on 2026-12-20. Matches the design.",
+      "created_at": "2026-12-20T09:41:29.8454512Z",
+      "decided_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-6",
+      "title": "Design Q5: monospace face for data",
+      "status": "decided",
+      "context": "docs/design/README.md open question 5. '(' and '[' look alike in Big Board Mono at 12 px.",
+      "options": [
+        {
+          "name": "Second mono for data",
+          "tradeoffs": "Two faces to bundle"
+        },
+        {
+          "name": "Patch Big Board Mono",
+          "tradeoffs": "Maintain a font fork"
+        },
+        {
+          "name": "Keep",
+          "tradeoffs": "Ambiguous characters"
+        }
+      ],
+      "decision": "Keep Big Board Mono for UI chrome. Bundle a second open-licence code font (for example JetBrains Mono, OFL) for transcript text, paths and queries.",
+      "rationale": "Developer chose it. Telling characters apart matters in data.",
+      "created_at": "2026-12-20T09:41:29.8454512Z",
+      "decided_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-7",
+      "title": "Design Q6: attribute buckets for 'why was this one different?'",
+      "status": "decided",
+      "context": "docs/design/README.md open question 6. Buckets like 'brief over 4,000 chars' need a fixed rule.",
+      "options": [
+        {
+          "name": "Quartiles of runs in view",
+          "tradeoffs": "Adapts to the data; cut points must be shown"
+        },
+        {
+          "name": "Fixed thresholds in settings",
+          "tradeoffs": "Predictable; arbitrary defaults"
+        }
+      ],
+      "decision": "Numeric attributes are bucketed by quartiles over all runs being compared (selection plus rest). Cut points are shown on screen.",
+      "rationale": "Developer chose it. Deterministic: same data, same buckets.",
+      "created_at": "2026-12-20T09:41:29.8454512Z",
+      "decided_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-8",
+      "title": "Design Q7: index written per file",
+      "status": "decided",
+      "context": "docs/design/README.md open question 7. The indexing screen has a Stop button.",
+      "options": [
+        {
+          "name": "Per file",
+          "tradeoffs": "Stop or a crash keeps finished files"
+        },
+        {
+          "name": "One go, drop Stop",
+          "tradeoffs": "Simpler, loses progress"
+        }
+      ],
+      "decision": "Each transcript file is indexed in its own transaction. Stop or a crash keeps finished files, and the next open resumes.",
+      "rationale": "Developer chose it. Fits the size + mtime incremental index.",
+      "created_at": "2026-12-20T09:41:29.8454512Z",
+      "decided_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-9",
+      "title": "Design Q8: timeline drag and heatmap cell click",
+      "status": "decided",
+      "context": "docs/design/README.md open question 8.",
+      "decision": "Dragging along the run timeline's time axis zooms into that range (alongside the fit buttons). Clicking one heatmap cell opens the runs behind it, and dragging makes a selection, as designed.",
+      "rationale": "Developer chose both.",
+      "created_at": "2026-12-20T09:41:29.8454512Z",
+      "decided_at": "2026-12-20T09:41:29.8454512Z",
+      "source_session": "20261220T081047Z-729e53",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-10",
+      "title": "Stay on GPUI or switch to egui?",
+      "status": "decided",
+      "context": "T-22 GPUI test on Windows 10 (examples/spike.rs, commit 64e9353; run: cargo run -p micromanage-app --example spike [-- --bench]). WORKS: builds and runs (D3D11 renderer). Canvas waterfall, 3,000 bars: paint CPU time median 0.09 ms, p90 0.63 ms, max 1.9 ms over 299 zoom/pan frames (debug build). Ctrl+wheel zoom around the pointer and wheel scrolling worked with real input, and the window stayed responsive. gpui-component DataTable with 10,000 virtualised rows scrolls fine. Every widget in docs/design/widgets.md exists in gpui-component 1.0 (TitleBar, TabBar Underline, StatusBar, DataTable, Select, ToggleGroup, RadioGroup, Kbd, Tag, Progress, Diff, BarChart, LineChart, Input, NumberInput, virtual list). pattern_slash(color, width, interval) gives hatching; its angle is fixed, so the 135 degree direction in tokens.md may need hand-painted stripes. COSTS: clean debug build of the app 431 s, release 303 s, incremental about 10 to 12 s; release binary 18 MB; 453 crates. API churn already within gpui 0.3: ScrollWheelEvent and on_scroll_wheel are deprecated in favour of ScrollEvent and on_scroll; gpui-component pins gpui =0.3.0 exactly; the README examples use the gpui_kit umbrella crate, while the plain crates need gpui_platform for the Application. NETWORK: the tree has gpui_http_client (trait and types), http, url and smol/async-net, but no HTTP client, TLS or tokio. The app never sets a client. NOT CHECKED: macOS and Linux (CI has not run, nothing pushed), frame time on the GPU, HiDPI, and egui itself (no comparison build). Nothing found changes what the design (T-1) can assume. Core does not depend on this decision.",
+      "options": [
+        {
+          "name": "Stay on GPUI",
+          "tradeoffs": "Works on Windows with every designed widget present and fast canvas paint; slow clean builds (~7 min), 0.x API churn and exact version pins."
+        },
+        {
+          "name": "Switch to egui",
+          "tradeoffs": "Faster builds and a steadier API; no UI code to throw away yet. But no ready DataTable/Diff/TabBar to match the design, more custom painting, and it looks like a dev tool."
+        }
+      ],
+      "decision": "Stay on GPUI with upstream gpui-component.",
+      "rationale": "Developer's call after trying the T-22 test window: zoom, pan, hover, table scroll and resize all felt smooth. Every widget the design needs exists. Accepted costs: slow clean builds and 0.x API churn; core does not depend on the UI, so a later switch would touch no numbers.",
+      "created_at": "2026-12-20T10:18:04.9166409Z",
+      "decided_at": "2026-12-20T12:36:11.0673966Z",
+      "source_session": "20261220T094323Z-da91b1",
+      "recorded_by": "claude-code"
+    }
+  ]
+}
