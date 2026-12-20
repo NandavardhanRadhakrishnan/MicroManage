@@ -1,0 +1,11 @@
+{
+  "agentType": "doc-writer",
+  "isBuiltIn": false,
+  "description": "Update docs",
+  "toolUseId": "toolu_29f37fc3e4517973a377a658",
+  "spawnDepth": 1,
+  "requestShape": "background",
+  "requestNonInteractive": true,
+  "pickedEffortModel": "claude-haiku-5-5",
+  "finished": true
+}

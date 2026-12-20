@@ -1,0 +1,3 @@
+# Keep LF everywhere so fixture bytes (and the generator determinism test) match on every OS.
+* text=auto eol=lf
+*.png binary

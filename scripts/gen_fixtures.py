@@ -1,0 +1,634 @@
+#!/usr/bin/env python3
+"""Generate MicroManage's synthetic fixture transcripts.
+
+Every id, path and timestamp is invented and fixed, so running this twice gives
+byte-identical files. The output is committed under
+crates/micromanage-core/tests/fixtures/claude/. Tests never read a real ~/.claude.
+
+The line shapes copy Claude Code 2.1.x transcripts: one line per content block
+of an API response, each repeating the full usage; tool results as user lines;
+subagents in <session>/subagents/agent-<id>.jsonl plus .meta.json.
+
+Usage: python -I scripts/gen_fixtures.py [output_dir]
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import sys
+from datetime import datetime, timedelta, timezone
+
+VERSION = "2.1.317"
+CWD = "/work/alpha"
+BASE = datetime(2026, 11, 2, 9, 0, 0, tzinfo=timezone.utc)
+OPUS, SONNET, HAIKU = "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"
+SESSION_DAY = {}  # session id -> day offset, so sessions spread over weeks
+
+
+def h(*parts, n=24):
+    return hashlib.sha256("/".join(parts).encode()).hexdigest()[:n]
+
+
+def uuid_of(*parts):
+    x = h(*parts, n=32)
+    return f"{x[:8]}-{x[8:12]}-{x[12:16]}-{x[16:20]}-{x[20:]}"
+
+
+class Clock:
+    def __init__(self, start):
+        self.ms = 0
+        self.start = start
+
+    def adv(self, ms):
+        self.ms += ms
+
+    def iso(self):
+        t = self.start + timedelta(milliseconds=self.ms)
+        return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
+
+
+class Transcript:
+    """One .jsonl file: the top-level session (agent_id None) or a subagent."""
+
+    def __init__(self, clock, session_id, agent_id=None, cwd=CWD, branch="main", version=VERSION):
+        self.clock = clock
+        self.session_id = session_id
+        self.agent_id = agent_id
+        self.cwd = cwd
+        self.branch = branch
+        self.version = version
+        self.lines = []
+        self.n = 0
+        self.last_uuid = None
+
+    # -- helpers -------------------------------------------------------------
+    def _base(self, typ):
+        self.n += 1
+        u = uuid_of(self.session_id, self.agent_id or "main", str(self.n))
+        d = {"parentUuid": self.last_uuid, "isSidechain": self.agent_id is not None}
+        if self.agent_id:
+            d["agentId"] = self.agent_id
+        d.update({"type": typ, "uuid": u, "timestamp": self.clock.iso(), "userType": "external",
+                  "entrypoint": "cli", "cwd": self.cwd, "sessionId": self.session_id,
+                  "version": self.version, "gitBranch": self.branch})
+        self.last_uuid = u
+        return d
+
+    def raw(self, obj):
+        self.lines.append(json.dumps(obj, separators=(",", ":"), ensure_ascii=False))
+
+    def meta_line(self, typ, **fields):
+        """A metadata line that the parser must ignore."""
+        self.raw({"type": typ, **fields, "sessionId": self.session_id})
+
+    # -- conversation lines --------------------------------------------------
+    def user(self, text, origin=None, is_meta=False):
+        d = self._base("user")
+        d["message"] = {"role": "user", "content": text}
+        if is_meta:
+            d["isMeta"] = True
+        if origin:
+            d["origin"] = origin
+        self.raw(d)
+
+    def response(self, key, model, blocks, usage, stop="tool_use", step=400, grow_output_from=None):
+        """One API response written as one line per content block.
+
+        Every line repeats the full usage. With grow_output_from, the earlier lines
+        carry that smaller output count and only the last line has the final one,
+        as happens in real transcripts.
+        """
+        mid = "msg_" + h(self.session_id, self.agent_id or "main", key)
+        ids = []
+        for i, b in enumerate(blocks):
+            if i:
+                self.clock.adv(step)
+            d = self._base("assistant")
+            u = dict(usage)
+            if grow_output_from is not None and i < len(blocks) - 1:
+                u["output_tokens"] = grow_output_from
+            content = []
+            if b[0] == "text":
+                content = [{"type": "text", "text": b[1]}]
+            elif b[0] == "thinking":
+                content = [{"type": "thinking", "thinking": "", "signature": h(mid, str(i), n=40)}]
+            elif b[0] == "tool_use":
+                tid = "toolu_" + h(self.session_id, self.agent_id or "main", key, str(i))
+                ids.append(tid)
+                content = [{"type": "tool_use", "id": tid, "name": b[1], "input": b[2]}]
+            last = i == len(blocks) - 1
+            d["message"] = {"model": model, "id": mid, "type": "message", "role": "assistant",
+                            "content": content, "stop_reason": stop if last else None,
+                            "stop_sequence": None, "usage": usage_obj(u)}
+            d["apiBlockIndex"] = i
+            d["requestId"] = "req_" + h(mid, n=24)
+            self.raw(d)
+        return ids
+
+    def result(self, tool_use_id, text, tool_use_result=None, permission="config", is_error=False):
+        d = self._base("user")
+        block = {"tool_use_id": tool_use_id, "type": "tool_result", "content": text}
+        if is_error:
+            block["is_error"] = True
+        d["message"] = {"role": "user", "content": [block]}
+        if tool_use_result is not None:
+            d["toolUseResult"] = tool_use_result
+        if permission == "config":
+            d["permissionDecision"] = {"decision": "accept", "source": "config", "reasonType": "classifier"}
+        elif permission == "user":
+            d["permissionDecision"] = {"decision": "accept", "source": "user_temporary",
+                                       "grantScope": "once", "reasonCode": "unknown"}
+        self.raw(d)
+
+    def system_turn(self, duration_ms):
+        d = self._base("system")
+        d.update({"subtype": "turn_duration", "durationMs": duration_ms, "isMeta": False})
+        self.raw(d)
+
+    def text(self):
+        return "".join(line + "\n" for line in self.lines)
+
+
+def usage_obj(u):
+    out = {"input_tokens": u["input_tokens"],
+           "cache_creation_input_tokens": u.get("cache_creation_input_tokens", 0),
+           "cache_read_input_tokens": u.get("cache_read_input_tokens", 0),
+           "output_tokens": u["output_tokens"]}
+    if "thinking_tokens" in u:
+        out["output_tokens_details"] = {"thinking_tokens": u["thinking_tokens"]}
+    out.update({"service_tier": "standard",
+                "cache_creation": {"ephemeral_1h_input_tokens": 0,
+                                   "ephemeral_5m_input_tokens": u.get("cache_creation_input_tokens", 0)},
+                "speed": "standard"})
+    return out
+
+
+def U(i, out, cw=0, cr=0, think=None):
+    u = {"input_tokens": i, "output_tokens": out, "cache_creation_input_tokens": cw,
+         "cache_read_input_tokens": cr}
+    if think is not None:
+        u["thinking_tokens"] = think
+    return u
+
+
+def agent_id(session, name):
+    return "a" + h(session, name, n=16)
+
+
+def meta(agent_type, description, tool_use_id, depth=1, background=False, finished=True,
+         picked=SONNET):
+    m = {"agentType": agent_type, "isBuiltIn": False, "description": description}
+    if tool_use_id is not None:
+        m["toolUseId"] = tool_use_id
+    m.update({"spawnDepth": depth, "requestShape": "background" if background else "foreground",
+              "requestNonInteractive": True, "pickedEffortModel": picked, "finished": finished})
+    return m
+
+
+def sync_agent_result(aid, description, prompt, model):
+    return {"status": "completed", "isAsync": False, "agentId": aid, "description": description,
+            "prompt": prompt, "resolvedModel": model, "outputFile": f"/tmp/claude/{aid}.output",
+            "canReadOutputFile": True}
+
+
+class Session:
+    def __init__(self, project, session_id, day, cwd=CWD, branch="main"):
+        self.project = project
+        self.session_id = session_id
+        self.clock = Clock(BASE + timedelta(days=day))
+        self.main = Transcript(self.clock, session_id, cwd=cwd, branch=branch)
+        self.subagents = []  # (agent_id, Transcript, meta)
+        self.cwd = cwd
+        self.branch = branch
+
+    def child(self, name, meta_obj, version=VERSION):
+        aid = agent_id(self.session_id, name)
+        t = Transcript(self.clock, self.session_id, agent_id=aid, cwd=self.cwd, branch=self.branch,
+                       version=version)
+        self.subagents.append((aid, t, meta_obj))
+        return aid, t
+
+    def write(self, root):
+        pdir = os.path.join(root, "projects", self.project)
+        os.makedirs(pdir, exist_ok=True)
+        write(os.path.join(pdir, self.session_id + ".jsonl"), self.main.text())
+        for aid, t, m in self.subagents:
+            sdir = os.path.join(pdir, self.session_id, "subagents")
+            os.makedirs(sdir, exist_ok=True)
+            write(os.path.join(sdir, f"agent-{aid}.jsonl"), t.text())
+            if m is not None:
+                write(os.path.join(sdir, f"agent-{aid}.meta.json"),
+                      json.dumps(m, indent=2) + "\n")
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+# ---------------------------------------------------------------------------
+# Sessions
+# ---------------------------------------------------------------------------
+
+def s_orchestrator():
+    """Foreground Agent + older Task spawn, split responses, detector cases."""
+    s = Session("-work-alpha", "s-orchestrator", day=0)
+    m = s.main
+    m.meta_line("custom-title", customTitle="Review parser")
+    m.user("Review the parser changes and add tests.", origin={"kind": "human"})
+    s.clock.adv(3000)
+    [read1] = m.response("m1", OPUS, [("thinking",), ("text", "Reading the parser first."),
+                                      ("tool_use", "Read", {"file_path": "/work/alpha/src/parser.rs"})],
+                         U(10, 120, cw=2000, think=40))
+    s.clock.adv(200)
+    m.result(read1, "fn parse() {}", {"type": "text", "file": {"filePath": "/work/alpha/src/parser.rs"}})
+    m.meta_line("api-request", id=uuid_of("req", "1"), timestamp=s.clock.iso(), version=VERSION,
+                params={"model": OPUS, "max_tokens": 128000})
+    s.clock.adv(2000)
+    [grep1] = m.response("m2", OPUS, [("tool_use", "Grep", {"pattern": "fn parse", "path": "/work/alpha/src"})],
+                         U(5, 60, cr=2000))  # no thinking field: missing, not 0
+    s.clock.adv(300)
+    m.result(grep1, "src/parser.rs:1")
+    s.clock.adv(4000)
+    rev_prompt = "Review /work/alpha/src/parser.rs for bugs. Report findings."
+    tw_prompt = "Write tests for the parser in /work/alpha/tests/parser_test.rs."
+    spawn_rev, spawn_tw = m.response(
+        "m3", OPUS,
+        [("tool_use", "Agent", {"description": "Review parser changes", "subagent_type": "code-reviewer",
+                                "prompt": rev_prompt}),
+         ("tool_use", "Task", {"description": "Write parser tests", "subagent_type": "test-writer",
+                               "prompt": tw_prompt})],
+        U(5, 300, cr=2100, think=90), grow_output_from=7)
+    t_spawn = s.clock.ms
+
+    # code-reviewer: rediscovery of parser.rs, sibling overlap on lexer.rs, permission wait.
+    rev_id, r = s.child("code-reviewer", meta("code-reviewer", "Review parser changes", spawn_rev,
+                                              picked=HAIKU))
+    s.clock.adv(500)
+    r.user(rev_prompt)
+    s.clock.adv(2500)
+    [ra] = r.response("r1", SONNET, [("tool_use", "Read", {"file_path": "/work/alpha/src/parser.rs"})],
+                      U(3, 80, cw=1500, think=20))
+    s.clock.adv(150)
+    r.result(ra, "fn parse() {}")
+    s.clock.adv(1800)
+    [rb] = r.response("r2", SONNET, [("tool_use", "Read", {"file_path": "/work/alpha/src/lexer.rs"})],
+                      U(3, 70, cr=1500, think=15))
+    s.clock.adv(150)
+    r.result(rb, "fn lex() {}")
+    s.clock.adv(2000)
+    [rc] = r.response("r3", SONNET, [("tool_use", "Bash", {"command": "cargo test -p parser"})],
+                      U(3, 50, cr=1600, think=10))
+    s.clock.adv(20000)  # the user took 20 s to approve
+    r.result(rc, "test result: ok", {"stdout": "test result: ok", "stderr": "", "interrupted": False},
+             permission="user")
+    s.clock.adv(3000)
+    r.response("r4", SONNET, [("text", "Found 2 issues in parser.rs.")], U(3, 200, cr=1700, think=60),
+               stop="end_turn")
+    t_rev_end = s.clock.ms
+
+    # test-writer ran in parallel; its clock starts back at the spawn.
+    s.clock.ms = t_spawn
+    tw_id, w = s.child("test-writer", meta("test-writer", "Write parser tests", spawn_tw))
+    s.clock.adv(700)
+    w.user(tw_prompt)
+    s.clock.adv(2000)
+    [wa] = w.response("w1", SONNET, [("tool_use", "Read", {"file_path": "/work/alpha/src/lexer.rs"})],
+                      U(4, 90, cw=1400, think=30))
+    s.clock.adv(120)
+    w.result(wa, "fn lex() {}")
+    s.clock.adv(3000)
+    [wb] = w.response("w2", SONNET, [("tool_use", "Write", {"file_path": "/work/alpha/tests/parser_test.rs",
+                                                            "content": "#[test] fn t() {}"})],
+                      U(4, 400, cr=1400, think=50))
+    s.clock.adv(100)
+    w.result(wb, "File created")
+    s.clock.adv(1500)
+    w.response("w2b", SONNET, [("text", "Wrote 1 test.")], U(4, 30, cr=1500, think=5), stop="end_turn")
+    t_tw_end = s.clock.ms
+
+    s.clock.ms = t_tw_end + 50
+    m.result(spawn_tw, "Wrote 1 test.", sync_agent_result(tw_id, "Write parser tests", tw_prompt, SONNET))
+    s.clock.ms = t_rev_end + 50
+    m.result(spawn_rev, "Found 2 issues in parser.rs.",
+             sync_agent_result(rev_id, "Review parser changes", rev_prompt, SONNET))
+    s.clock.adv(2500)
+    # repeated work: the parent reads lexer.rs, which both children read.
+    [read2] = m.response("m4", OPUS, [("tool_use", "Read", {"file_path": "/work/alpha/src/lexer.rs"})],
+                         U(5, 40, cr=2600, think=10))
+    s.clock.adv(100)
+    m.result(read2, "fn lex() {}")
+    s.clock.adv(2000)
+    m.response("m5", OPUS, [("text", "Done: 2 issues, 1 test.")], U(5, 150, cr=2700, think=0), stop="end_turn")
+    s.clock.adv(10)
+    m.system_turn(s.clock.ms)
+    m.meta_line("last-prompt", lastPrompt="Review the parser changes and add tests.", leafUuid=m.last_uuid)
+    return s
+
+
+def s_background():
+    """Background spawn, task-notification wake, handback, coordinator message."""
+    s = Session("-work-alpha", "s-background", day=2)
+    m = s.main
+    m.user("Update the docs in the background.", origin={"kind": "human"})
+    s.clock.adv(2000)
+    prompt = "Update README.md for the new parser API."
+    [spawn] = m.response("b1", OPUS, [("tool_use", "Agent", {"description": "Update docs", "subagent_type": "doc-writer",
+                                                             "prompt": prompt, "run_in_background": True})],
+                         U(6, 90, cw=1800, think=20))
+    aid = agent_id("s-background", "doc-writer")
+    s.clock.adv(300)
+    m.result(spawn, "Async agent launched successfully.",
+             {"isAsync": True, "status": "async_launched", "agentId": aid, "description": "Update docs",
+              "resolvedModel": HAIKU, "prompt": prompt, "outputFile": f"/tmp/claude/{aid}.output",
+              "canReadOutputFile": True, "canContinueAgent": True})
+    s.clock.adv(1500)
+    m.response("b2", OPUS, [("text", "Started the doc writer.")], U(6, 20, cr=1800, think=0), stop="end_turn")
+    t_parent_idle = s.clock.ms
+
+    _, c = s.child("doc-writer", meta("doc-writer", "Update docs", spawn, background=True, picked=HAIKU))
+    s.clock.ms = t_parent_idle - 1200
+    c.user(prompt)
+    s.clock.adv(2000)
+    [ca] = c.response("d1", HAIKU, [("tool_use", "Read", {"file_path": "/work/alpha/README.md"})],
+                      U(2, 60, cw=900, think=10))
+    s.clock.adv(100)
+    c.result(ca, "# Alpha")
+    s.clock.adv(4000)
+    [hb1] = c.response("d2", HAIKU, [("tool_use", "SubagentHandback", {"message": "README updated."})],
+                       U(2, 40, cr=900, think=5))
+    s.clock.adv(80)
+    c.result(hb1, '{"success":true}', {"success": True, "message": "Delivered"})
+    s.clock.adv(500)
+    c.response("d3", HAIKU, [("text", "Handed back.")], U(2, 5, cr=950, think=0), stop="end_turn")
+    t_hb1 = s.clock.ms
+
+    # Parent wakes on the completion notice, then sends a follow-up.
+    s.clock.ms = t_hb1 + 1000
+    m.user(f"<task-notification>\n<task-id>{aid}</task-id>\n<status>completed</status>\n"
+           f"<summary>README updated.</summary>\n</task-notification>",
+           origin={"kind": "task-notification"})
+    s.clock.adv(2500)
+    [send] = m.response("b3", OPUS, [("tool_use", "SendMessage", {"to": aid, "message": "Also update CHANGELOG.md."})],
+                        U(6, 50, cr=1900, think=10))
+    s.clock.adv(200)
+    m.result(send, "Message sent.", {"success": True, "message": "Message sent"})
+    s.clock.adv(1000)
+    m.response("b4", OPUS, [("text", "Asked for the changelog too.")], U(6, 15, cr=1950, think=0), stop="end_turn")
+    t_parent_idle2 = s.clock.ms
+
+    s.clock.ms = t_parent_idle2 - 500
+    c.user("The coordinator sent a message while you were working:\nAlso update CHANGELOG.md.",
+           origin={"kind": "coordinator"}, is_meta=True)
+    s.clock.adv(2000)
+    [cb] = c.response("d4", HAIKU, [("tool_use", "Edit", {"file_path": "/work/alpha/CHANGELOG.md",
+                                                          "old_string": "", "new_string": "- parser"})],
+                      U(2, 70, cr=1000, think=10))
+    s.clock.adv(90)
+    c.result(cb, "Edited")
+    s.clock.adv(1500)
+    [hb2] = c.response("d5", HAIKU, [("tool_use", "SubagentHandback", {"message": "CHANGELOG updated."})],
+                       U(2, 30, cr=1100, think=5))
+    s.clock.adv(80)
+    c.result(hb2, '{"success":true}', {"success": True, "message": "Delivered"})
+    s.clock.adv(400)
+    c.response("d6", HAIKU, [("text", "Done.")], U(2, 4, cr=1150, think=0), stop="end_turn")
+    t_hb2 = s.clock.ms
+
+    s.clock.ms = t_hb2 + 800
+    m.user(f"<task-notification>\n<task-id>{aid}</task-id>\n<status>completed</status>\n"
+           f"<summary>CHANGELOG updated.</summary>\n</task-notification>",
+           origin={"kind": "task-notification"})
+    s.clock.adv(1800)
+    m.response("b5", OPUS, [("text", "Docs and changelog are updated.")], U(6, 25, cr=2000, think=0), stop="end_turn")
+    return s
+
+
+def s_solo():
+    """No subagents. A second human turn after a minute of waiting."""
+    s = Session("-work-alpha", "s-solo", day=3)
+    m = s.main
+    m.user("What does lexer.rs do?", origin={"kind": "human"})
+    s.clock.adv(1500)
+    [r] = m.response("o1", SONNET, [("tool_use", "Read", {"file_path": "/work/alpha/src/lexer.rs"})],
+                     U(8, 50, cw=1200, think=10))
+    s.clock.adv(100)
+    m.result(r, "fn lex() {}")
+    s.clock.adv(2500)
+    m.response("o2", SONNET, [("text", "It splits input into tokens.")], U(8, 120, cr=1200, think=30),
+               stop="end_turn")
+    s.clock.adv(60000)
+    m.user("Thanks.", origin={"kind": "human"})
+    s.clock.adv(1200)
+    m.response("o3", SONNET, [("text", "You're welcome.")], U(8, 10, cr=1300, think=0), stop="end_turn")
+    return s
+
+
+def s_respawn():
+    """The same agent type is spawned twice for the same work."""
+    s = Session("-work-alpha", "s-respawn", day=9)
+    m = s.main
+    m.user("Review the parser.", origin={"kind": "human"})
+    prompt = "Review /work/alpha/src/parser.rs for bugs."
+    for k in ("1", "2"):
+        s.clock.adv(2000)
+        [sp] = m.response("p" + k, OPUS, [("tool_use", "Agent", {"description": "Review parser",
+                                                                 "subagent_type": "code-reviewer",
+                                                                 "prompt": prompt})],
+                          U(5, 60, cw=1000 if k == "1" else 0, cr=0 if k == "1" else 1000, think=10))
+        aid, c = s.child("code-reviewer-" + k, meta("code-reviewer", "Review parser", sp))
+        s.clock.adv(400)
+        c.user(prompt)
+        s.clock.adv(3000)
+        c.response("c" + k, SONNET, [("text", "Looks fine.")], U(3, 40, cw=800, think=10), stop="end_turn")
+        s.clock.adv(50)
+        m.result(sp, "Looks fine.", sync_agent_result(aid, "Review parser", prompt, SONNET))
+    s.clock.adv(1500)
+    m.response("p3", OPUS, [("text", "Reviewed.")], U(5, 10, cr=1100, think=0), stop="end_turn")
+    return s
+
+
+def s_nested():
+    """Child spawns a grandchild (spawnDepth 2)."""
+    s = Session("-work-alpha", "s-nested", day=10)
+    m = s.main
+    m.user("Plan the refactor.", origin={"kind": "human"})
+    s.clock.adv(2000)
+    plan_prompt = "Plan the lexer refactor."
+    [sp] = m.response("n1", OPUS, [("tool_use", "Agent", {"description": "Plan refactor", "subagent_type": "planner",
+                                                          "prompt": plan_prompt})],
+                      U(5, 50, cw=1000, think=10))
+    pid, p = s.child("planner", meta("planner", "Plan refactor", sp))
+    s.clock.adv(300)
+    p.user(plan_prompt)
+    s.clock.adv(2000)
+    res_prompt = "Find every caller of lex()."
+    [sp2] = p.response("q1", SONNET, [("tool_use", "Agent", {"description": "Find callers",
+                                                             "subagent_type": "researcher", "prompt": res_prompt})],
+                       U(3, 40, cw=700, think=10))
+    gid, g = s.child("researcher", meta("researcher", "Find callers", sp2, depth=2, picked=HAIKU))
+    s.clock.adv(300)
+    g.user(res_prompt)
+    s.clock.adv(1500)
+    [ga] = g.response("g1", HAIKU, [("tool_use", "Grep", {"pattern": "lex\\(", "path": "/work/alpha"})],
+                      U(2, 30, cw=500, think=5))
+    s.clock.adv(200)
+    g.result(ga, "src/parser.rs:3")
+    s.clock.adv(1000)
+    g.response("g2", HAIKU, [("text", "One caller: parser.rs.")], U(2, 20, cr=500, think=0), stop="end_turn")
+    s.clock.adv(50)
+    p.result(sp2, "One caller: parser.rs.", sync_agent_result(gid, "Find callers", res_prompt, HAIKU))
+    s.clock.adv(1500)
+    p.response("q2", SONNET, [("text", "Plan: move lex() into its own module.")], U(3, 90, cr=800, think=20),
+               stop="end_turn")
+    s.clock.adv(50)
+    m.result(sp, "Plan: move lex() into its own module.", sync_agent_result(pid, "Plan refactor", plan_prompt, SONNET))
+    s.clock.adv(1000)
+    m.response("n2", OPUS, [("text", "Here is the plan.")], U(5, 30, cr=1100, think=0), stop="end_turn")
+    return s
+
+
+def s_unfinished():
+    """A background subagent that never finished."""
+    s = Session("-work-alpha", "s-unfinished", day=16)
+    m = s.main
+    m.user("Run the long audit in the background.", origin={"kind": "human"})
+    s.clock.adv(1500)
+    prompt = "Audit every file under /work/alpha/src."
+    [sp] = m.response("u1", OPUS, [("tool_use", "Agent", {"description": "Audit sources", "subagent_type": "auditor",
+                                                          "prompt": prompt, "run_in_background": True})],
+                      U(5, 50, cw=900, think=10))
+    aid = agent_id("s-unfinished", "auditor")
+    s.clock.adv(200)
+    m.result(sp, "Async agent launched successfully.",
+             {"isAsync": True, "status": "async_launched", "agentId": aid, "description": "Audit sources",
+              "resolvedModel": SONNET, "prompt": prompt, "outputFile": f"/tmp/claude/{aid}.output",
+              "canReadOutputFile": True, "canContinueAgent": True})
+    s.clock.adv(800)
+    m.response("u2", OPUS, [("text", "Audit started.")], U(5, 10, cr=900, think=0), stop="end_turn")
+    _, c = s.child("auditor", meta("auditor", "Audit sources", sp, background=True, finished=False))
+    s.clock.adv(-500)
+    c.user(prompt)
+    s.clock.adv(2000)
+    [ca] = c.response("x1", SONNET, [("tool_use", "Glob", {"pattern": "**/*.rs", "path": "/work/alpha/src"})],
+                      U(3, 30, cw=600, think=5))
+    s.clock.adv(100)
+    c.result(ca, "src/parser.rs\nsrc/lexer.rs")
+    return s
+
+
+def s_unknown_format():
+    """A subagent file in an unknown format: no usage, version 9.0.0."""
+    s = Session("-work-alpha", "s-unknown-format", day=17)
+    m = s.main
+    m.user("Check the build.", origin={"kind": "human"})
+    s.clock.adv(1000)
+    prompt = "Run the build and report."
+    [sp] = m.response("k1", OPUS, [("tool_use", "Agent", {"description": "Check build", "subagent_type": "builder",
+                                                          "prompt": prompt})],
+                      U(5, 40, cw=800, think=10))
+    aid, c = s.child("builder", meta("builder", "Check build", sp), version="9.0.0")
+    s.clock.adv(300)
+    c.user(prompt)
+    s.clock.adv(1000)
+    c.response("k2", SONNET, [("text", "Build is green.")], U(3, 20, cw=500, think=0), stop="end_turn")
+    # Version 9.0.0 renamed usage: drop it from the assistant line.
+    line = json.loads(c.lines[-1])
+    line["message"]["token_usage"] = line["message"].pop("usage")
+    c.lines[-1] = json.dumps(line, separators=(",", ":"))
+    s.clock.adv(50)
+    m.result(sp, "Build is green.", sync_agent_result(aid, "Check build", prompt, SONNET))
+    s.clock.adv(800)
+    m.response("k3", OPUS, [("text", "Build is green.")], U(5, 10, cr=800, think=0), stop="end_turn")
+    return s
+
+
+def s_truncated():
+    """The file ends with half a JSON line."""
+    s = Session("-work-alpha", "s-truncated", day=18)
+    m = s.main
+    m.user("Summarise parser.rs.", origin={"kind": "human"})
+    s.clock.adv(1000)
+    m.response("t1", SONNET, [("text", "It parses.")], U(4, 20, cw=600, think=0), stop="end_turn")
+    s.clock.adv(30000)
+    m.user("And lexer.rs?", origin={"kind": "human"})
+    m.lines[-1] = m.lines[-1][: len(m.lines[-1]) // 2]
+    return s
+
+
+def s_orphan():
+    """A subagent whose toolUseId matches no call in the parent."""
+    s = Session("-work-alpha", "s-orphan", day=23)
+    m = s.main
+    m.user("Quick question about tests.", origin={"kind": "human"})
+    s.clock.adv(1000)
+    m.response("z1", SONNET, [("text", "Tests live in tests/.")], U(4, 20, cw=600, think=0), stop="end_turn")
+    _, c = s.child("lost", meta("helper", "Lost spawn", "toolu_" + h("no-such-call")))
+    s.clock.adv(200)
+    c.user("Look for test helpers.")
+    s.clock.adv(1000)
+    c.response("z2", HAIKU, [("text", "None found.")], U(2, 10, cw=300, think=0), stop="end_turn")
+    return s
+
+
+def s_resumed(solo):
+    """Starts with copies of the first two messages of s-solo (same ids)."""
+    s = Session("-work-alpha", "s-resumed", day=24)
+    m = s.main
+    copied = 0
+    for line in solo.main.lines:
+        d = json.loads(line)
+        if d.get("type") == "assistant" and copied < 2:
+            d["sessionId"] = "s-resumed"
+            m.raw(d)
+            copied += 1
+    s.clock.ms = 0
+    m.user("Carry on with lexer.rs.", origin={"kind": "human"})
+    s.clock.adv(1500)
+    m.response("y1", SONNET, [("text", "Continuing.")], U(9, 30, cr=1300, think=0), stop="end_turn")
+    return s
+
+
+def s_worktree():
+    """A session in a worktree project, with one subagent."""
+    s = Session("-work-alpha--claude-worktrees-feature-x", "s-worktree", day=25,
+                cwd="/work/alpha/.claude/worktrees/feature-x", branch="feature-x")
+    m = s.main
+    m.user("Review this branch.", origin={"kind": "human"})
+    s.clock.adv(2000)
+    prompt = "Review the feature-x branch."
+    [sp] = m.response("f1", OPUS, [("tool_use", "Agent", {"description": "Review branch", "subagent_type": "code-reviewer",
+                                                          "prompt": prompt})],
+                      U(5, 50, cw=1000, think=10))
+    aid, c = s.child("reviewer", meta("code-reviewer", "Review branch", sp))
+    s.clock.adv(300)
+    c.user(prompt)
+    s.clock.adv(4000)
+    c.response("f2", SONNET, [("text", "Branch looks good.")], U(3, 60, cw=700, think=15), stop="end_turn")
+    s.clock.adv(50)
+    m.result(sp, "Branch looks good.", sync_agent_result(aid, "Review branch", prompt, SONNET))
+    s.clock.adv(1000)
+    m.response("f3", OPUS, [("text", "Reviewed.")], U(5, 10, cr=1000, think=0), stop="end_turn")
+    return s
+
+
+def build():
+    solo = s_solo()
+    return [s_orchestrator(), s_background(), solo, s_respawn(), s_nested(), s_unfinished(),
+            s_unknown_format(), s_truncated(), s_orphan(), s_resumed(solo), s_worktree()]
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+        here, "..", "crates", "micromanage-core", "tests", "fixtures", "claude")
+    projects = os.path.join(out, "projects")
+    if os.path.isdir(projects):
+        shutil.rmtree(projects)
+    for s in build():
+        s.write(out)
+
+
+if __name__ == "__main__":
+    main()

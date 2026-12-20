@@ -3160,6 +3160,10 @@ dependencies = [
 [[package]]
 name = "micromanage-core"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "miniz_oxide"

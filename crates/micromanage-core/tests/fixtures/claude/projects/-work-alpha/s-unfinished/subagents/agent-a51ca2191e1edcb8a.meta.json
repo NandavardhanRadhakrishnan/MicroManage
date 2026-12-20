@@ -1,0 +1,11 @@
+{
+  "agentType": "auditor",
+  "isBuiltIn": false,
+  "description": "Audit sources",
+  "toolUseId": "toolu_ca57b5bcb4166cca282b22df",
+  "spawnDepth": 1,
+  "requestShape": "background",
+  "requestNonInteractive": true,
+  "pickedEffortModel": "claude-sonnet-5-5",
+  "finished": false
+}

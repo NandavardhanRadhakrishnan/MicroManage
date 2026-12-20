@@ -1,0 +1,11 @@
+{
+  "agentType": "code-reviewer",
+  "isBuiltIn": false,
+  "description": "Review parser",
+  "toolUseId": "toolu_c74b246b7740346d2d83d5f4",
+  "spawnDepth": 1,
+  "requestShape": "foreground",
+  "requestNonInteractive": true,
+  "pickedEffortModel": "claude-sonnet-5-5",
+  "finished": true
+}
