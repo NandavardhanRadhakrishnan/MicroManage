@@ -17,7 +17,7 @@ use crate::format;
 use crate::nav::{self, SourceRequest};
 use crate::store::home_dir;
 use crate::theme::{Text, TextStyle, panel, space, tokens};
-use crate::widgets::{ButtonKind, button, checkbox, code, json_text};
+use crate::widgets::{ButtonKind, around_marks, button, checkbox, code, json_text};
 
 /// Characters of a line drawn before it is cut. Lines can be megabytes long.
 const LINE_CHARS: usize = 600;
@@ -228,6 +228,7 @@ impl SourceView {
                 .unwrap_or_default(),
         );
         let cursor = self.cursor;
+        let keys = self.req.marks;
         // One more row after the last line says "End of file".
         let count = shown.len() + 1;
         let list = uniform_list("source-lines", count, move |range, _, _| {
@@ -245,9 +246,17 @@ impl SourceView {
                             .text_color(t.ink_muted)
                             .child(t!("source.end_of_file").to_string());
                     };
-                    let text = lines.get(n as usize - 1).map_or("", String::as_str);
-                    let text = crate::widgets::clip(text, LINE_CHARS);
+                    let full = lines.get(n as usize - 1).map_or("", String::as_str);
                     let role = roles.get(&n).copied();
+                    let (text, marks) = if role == Some(SourceRole::Counted) {
+                        around_marks(full, keys, LINE_CHARS)
+                    } else {
+                        (
+                            crate::widgets::clip(full, LINE_CHARS).to_string(),
+                            Vec::new(),
+                        )
+                    };
+                    let text = text.as_str();
                     let label = match role {
                         Some(SourceRole::Counted) => t!("source.counted").to_string(),
                         Some(SourceRole::SameMessage) => t!("source.repeated").to_string(),
@@ -258,7 +267,7 @@ impl SourceView {
                         },
                     };
                     let body = if role == Some(SourceRole::Counted) {
-                        div().child(json_text(text, &t))
+                        div().child(json_text(text, &marks, &t))
                     } else {
                         div().text_color(t.ink_muted).child(text.to_string())
                     };

@@ -20,6 +20,7 @@ micromanage-core = { path = "crates/micromanage-core" }
 gpui = "0.3"
 gpui_platform = "0.3"
 gpui-component = "1.0"
+gpui-kit-assets = "1.0"
 rust-i18n = "4"
 
 [workspace.lints.rust]

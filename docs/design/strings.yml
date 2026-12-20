@@ -11,6 +11,22 @@ keys:
     en: "Ctrl K"
   help:
     en: "?"
+  esc:
+    en: "Esc"
+  enter:
+    en: "Enter"
+  space:
+    en: "Space"
+  rows:
+    en: "J K"
+  mark:
+    en: "F"
+  open:
+    en: "O"
+  next_match:
+    en: "N"
+  copy:
+    en: "C"
 
 nav:
   signoff:
@@ -537,3 +553,39 @@ error:
     en: "The index could not be read: %{detail}"
   signoff:
     en: "The sign-off could not be saved: %{detail}"
+
+shortcuts:
+  everywhere:
+    en: "Everywhere"
+  tabs:
+    en: "Open a tab"
+  tabs_keys:
+    en: "Ctrl 1 to 6"
+  find:
+    en: "Find a run or session"
+  open:
+    en: "Open the selected row"
+  back:
+    en: "Back"
+  show:
+    en: "Show the shortcuts"
+  rows:
+    en: "Next, previous row"
+  select:
+    en: "Select"
+  mark:
+    en: "Mark finished"
+  open_anyway:
+    en: "Open anyway"
+  next_match:
+    en: "Next match"
+  copy:
+    en: "Copy path and lines"
+
+find:
+  placeholder:
+    en: "First prompt, project or session id"
+  none:
+    en: "Nothing matches"
+  awaiting:
+    en: "awaiting sign-off"

@@ -65,10 +65,10 @@ pub fn button(
     }
 }
 
-/// Two buttons side by side, one of them on.
+/// Buttons side by side, one of them on.
 pub fn segmented(
     id: &'static str,
-    labels: [String; 2],
+    labels: Vec<String>,
     on: usize,
     t: &Tokens,
     on_pick: impl Fn(usize, &mut Window, &mut App) + Clone + 'static,
@@ -120,6 +120,17 @@ pub fn unknown_tag(text: impl Into<SharedString>, t: &Tokens) -> Div {
         .child(text.into())
 }
 
+/// A key name in a box, such as "Ctrl K".
+pub fn kbd(text: impl Into<SharedString>, t: &Tokens) -> Div {
+    div()
+        .px(px(4.))
+        .border_1()
+        .border_color(t.ink_muted)
+        .text_color(t.ink)
+        .text(Text::Caption)
+        .child(text.into())
+}
+
 /// A section heading inside a panel: uppercase `label`.
 pub fn heading(text: impl AsRef<str>, t: &Tokens) -> Div {
     div()
@@ -150,8 +161,11 @@ pub fn number(
         count = crate::format::count(lines as u64)
     )
     .to_string();
-    div()
-        .id(id)
+    let id = id.into();
+    let ring = t.readout;
+    let on_enter = req.clone();
+    let inner = div()
+        .id(id.clone())
         .cursor_pointer()
         .border_b_1()
         .border_dashed()
@@ -164,8 +178,33 @@ pub fn number(
         .hover(move |s| s.bg(label).text_color(board).border_color(label))
         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
         .on_click(move |_, _, cx| nav::open_source(req.clone(), cx))
-        .child(text)
+        .child(text);
+    // Tab reaches every number. The 2 px ring sits 2 px outside it and shows
+    // only for keyboard focus; the negative margin keeps the layout still.
+    div()
+        .id((SharedString::from("focus"), id_hash(&id)))
+        .key_context(NUMBER_CONTEXT)
+        .tab_index(0)
+        .m(px(-4.))
+        .p(px(2.))
+        .border_2()
+        .border_color(gpui::transparent_black())
+        .focus_visible(move |s| s.border_color(ring))
+        .on_action(move |_: &OpenNumber, _, cx| nav::open_source(on_enter.clone(), cx))
+        .child(inner)
         .into_any_element()
+}
+
+/// The key context of a number, where Enter opens its lines.
+pub const NUMBER_CONTEXT: &str = "MicroManageNumber";
+
+gpui::actions!(micromanage, [OpenNumber]);
+
+fn id_hash(id: &ElementId) -> usize {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    h.finish() as usize
 }
 
 /// The four parts of a time split, in the order they are drawn.
@@ -299,9 +338,69 @@ pub fn clip(text: &str, max: usize) -> &str {
     }
 }
 
-/// A transcript line in the code font with JSON colours. `mark` is a range to
-/// fill with `fill_hl`, such as the counted value.
-pub fn json_text(text: &str, t: &Tokens) -> StyledText {
+/// The values that follow any of `keys`, such as the `output_tokens` count.
+pub fn marked_values(text: &str, keys: &[&str]) -> Vec<Range<usize>> {
+    let parts = json_parts(text);
+    let mut out = Vec::new();
+    for (i, (r, p)) in parts.iter().enumerate() {
+        if *p != JsonPart::Key || !keys.iter().any(|k| text[r.clone()].trim_matches('"') == *k) {
+            continue;
+        }
+        // The key, ":" and then the value.
+        if let Some((v, vp)) = parts.get(i + 2)
+            && *vp != JsonPart::Punct
+        {
+            out.push(v.clone());
+        }
+    }
+    out
+}
+
+/// A marked value this many characters in is shown without cutting the start:
+/// about what the source view fits on one line.
+const SHOW_FROM_START: usize = 80;
+
+/// The part of a long line worth showing: from a couple of keys before the
+/// first marked value, after an ellipsis, cut to `max` characters. Starts on
+/// a key so the JSON colours stay right. Returns the text and its marks.
+pub fn around_marks(text: &str, keys: &[&str], max: usize) -> (String, Vec<Range<usize>>) {
+    let marks = marked_values(text, keys);
+    let start = marks.first().map_or(0, |first| {
+        let keys_before: Vec<usize> = json_parts(text)
+            .into_iter()
+            .filter(|(r, p)| *p == JsonPart::Key && r.start < first.start)
+            .map(|(r, _)| r.start)
+            .collect();
+        let at = keys_before
+            .get(keys_before.len().saturating_sub(3))
+            .copied()
+            .unwrap_or(0);
+        // Short lines are shown from the start.
+        if text[..first.start].chars().count() < SHOW_FROM_START {
+            0
+        } else {
+            at
+        }
+    });
+    let prefix = if start > 0 { "…" } else { "" };
+    let body = clip(&text[start..], max);
+    let end = start + body.len();
+    let shift = prefix.len() as isize - start as isize;
+    let moved = marks
+        .into_iter()
+        .filter(|r| r.start >= start && r.end <= end)
+        .map(|r| {
+            let s = (r.start as isize + shift) as usize;
+            let e = (r.end as isize + shift) as usize;
+            s..e
+        })
+        .collect();
+    (format!("{prefix}{body}"), moved)
+}
+
+/// A transcript line in the code font with JSON colours. `marks` are ranges
+/// filled with `fill_hl`: the values that were counted.
+pub fn json_text(text: &str, marks: &[Range<usize>], t: &Tokens) -> StyledText {
     let color = |p: JsonPart| -> Rgba {
         match p {
             JsonPart::Key => t.trace_cyan,
@@ -313,14 +412,14 @@ pub fn json_text(text: &str, t: &Tokens) -> StyledText {
     let highlights: Vec<(Range<usize>, HighlightStyle)> = json_parts(text)
         .into_iter()
         .map(|(r, p)| {
-            (
-                r,
-                HighlightStyle {
-                    color: Some(color(p).into()),
-                    font_weight: Some(FontWeight::NORMAL),
-                    ..Default::default()
-                },
-            )
+            let marked = marks.contains(&r);
+            let style = HighlightStyle {
+                color: Some(if marked { t.board } else { color(p) }.into()),
+                background_color: marked.then(|| t.fill_hl.into()),
+                font_weight: Some(FontWeight::NORMAL),
+                ..Default::default()
+            };
+            (r, style)
         })
         .collect();
     StyledText::new(text.to_string()).with_highlights(highlights)
@@ -379,6 +478,40 @@ mod tests {
                 .iter()
                 .all(|(r, _)| r.end <= "→ plain".len())
         );
+    }
+
+    #[test]
+    fn marks_the_values_of_the_given_keys() {
+        let s = r#"{"usage":{"input_tokens":6,"cache_read_input_tokens":18,"output_tokens":611},"timestamp":"2026-11-02T09:00:03.000Z"}"#;
+        let got: Vec<&str> = marked_values(s, &["input_tokens", "output_tokens"])
+            .into_iter()
+            .map(|r| &s[r])
+            .collect();
+        assert_eq!(got, vec!["6", "611"]);
+        let t: Vec<&str> = marked_values(s, &["timestamp"])
+            .into_iter()
+            .map(|r| &s[r])
+            .collect();
+        assert_eq!(t, vec![r#""2026-11-02T09:00:03.000Z""#]);
+        // A key whose value is an object marks nothing.
+        assert!(marked_values(s, &["usage"]).is_empty());
+    }
+
+    #[test]
+    fn long_lines_start_near_their_first_mark() {
+        let pad = "x".repeat(500);
+        let s = format!(r#"{{"pad":"{pad}","a":1,"b":2,"usage":{{"output_tokens":611}}}}"#);
+        let (shown, marks) = around_marks(&s, &["output_tokens"], 200);
+        // Two keys before the marked one.
+        assert!(shown.starts_with("…\"b\""), "{shown}");
+        assert_eq!(marks.len(), 1);
+        assert_eq!(&shown[marks[0].clone()], "611");
+        // The marks line up with the parts of the text that is shown.
+        assert!(json_parts(&shown).iter().any(|(r, _)| *r == marks[0]));
+        let short = r#"{"output_tokens":5}"#;
+        let (same, m) = around_marks(short, &["output_tokens"], 200);
+        assert_eq!(same, short);
+        assert_eq!(&same[m[0].clone()], "5");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The window: top bar with the six tabs, the current page, and the bottom
 //! bar with the unparsed and unknown-version counts on every screen.
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyBinding, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window,
@@ -8,14 +9,17 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use crate::find::{Closed, FindView};
 use crate::format;
 use crate::nav::{Nav, NavEvent, Page, Tab};
 use crate::runs::RunsView;
+use crate::settings_view::SettingsView;
 use crate::signoff::SignoffView;
 use crate::source_view::SourceView;
 use crate::store::{Failure, Phase, Store};
+use crate::theme::panel;
 use crate::theme::{Text, TextStyle, space, tokens};
-use crate::widgets::{ButtonKind, button, unknown_tag};
+use crate::widgets::{ButtonKind, button, heading, unknown_tag};
 
 actions!(
     micromanage,
@@ -31,11 +35,27 @@ actions!(
         OpenAnyway,
         ToggleCheck,
         NextMatch,
-        CopyPath
+        CopyPath,
+        Find,
+        Help,
+        OpenRow,
+        NextRow,
+        PrevRow,
+        FindUp,
+        FindDown
     ]
 );
 
 const CONTEXT: &str = "MicroManage";
+
+/// Single-letter keys do nothing while a text field has focus.
+const NOT_TYPING: &str = "MicroManage && !Input";
+
+const FIND_KEY: &str = if cfg!(target_os = "macos") {
+    "cmd-k"
+} else {
+    "ctrl-k"
+};
 
 /// Ctrl+1 to Ctrl+6; Cmd on macOS (interactions.md).
 const TAB_KEYS: [&str; 6] = if cfg!(target_os = "macos") {
@@ -55,11 +75,24 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(k[4], Tab5, c),
         KeyBinding::new(k[5], Tab6, c),
         KeyBinding::new("escape", Back, c),
-        KeyBinding::new("f", MarkFinished, c),
-        KeyBinding::new("o", OpenAnyway, c),
-        KeyBinding::new("space", ToggleCheck, c),
-        KeyBinding::new("n", NextMatch, c),
-        KeyBinding::new("c", CopyPath, c),
+        KeyBinding::new(FIND_KEY, Find, c),
+        KeyBinding::new("f", MarkFinished, Some(NOT_TYPING)),
+        KeyBinding::new("o", OpenAnyway, Some(NOT_TYPING)),
+        KeyBinding::new("space", ToggleCheck, Some(NOT_TYPING)),
+        KeyBinding::new("n", NextMatch, Some(NOT_TYPING)),
+        KeyBinding::new("c", CopyPath, Some(NOT_TYPING)),
+        KeyBinding::new("?", Help, Some(NOT_TYPING)),
+        KeyBinding::new("shift-/", Help, Some(NOT_TYPING)),
+        KeyBinding::new("enter", OpenRow, Some(NOT_TYPING)),
+        KeyBinding::new(
+            "enter",
+            crate::widgets::OpenNumber,
+            Some(crate::widgets::NUMBER_CONTEXT),
+        ),
+        KeyBinding::new("j", NextRow, Some(NOT_TYPING)),
+        KeyBinding::new("k", PrevRow, Some(NOT_TYPING)),
+        KeyBinding::new("up", FindUp, Some("MicroManageFind")),
+        KeyBinding::new("down", FindDown, Some("MicroManageFind")),
     ]);
 }
 
@@ -75,7 +108,12 @@ pub struct Shell {
     stack: Vec<Shown>,
     signoff: Entity<SignoffView>,
     runs: Entity<RunsView>,
+    settings: Entity<SettingsView>,
     focus: FocusHandle,
+    /// The Ctrl+K popup, while open.
+    find: Option<Entity<FindView>>,
+    /// The shortcuts panel behind "?".
+    help: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -88,13 +126,14 @@ impl Shell {
     ) -> Self {
         let signoff = cx.new(|cx| SignoffView::new(store.clone(), window, cx));
         let runs = cx.new(|cx| RunsView::new(store.clone(), window, cx));
+        let settings = cx.new(|cx| SettingsView::new(store.clone(), cx));
         let subs = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.observe(&signoff, |_, _, cx| cx.notify()),
             cx.subscribe_in(&nav, window, |this, _, e: &NavEvent, window, cx| {
                 match e {
                     NavEvent::Go(page) => this.go(page.clone(), cx),
-                    NavEvent::Back => this.back(cx),
+                    NavEvent::Back => this.back(window, cx),
                 }
                 window.focus(&this.focus, cx);
             }),
@@ -111,6 +150,9 @@ impl Shell {
             stack: Vec::new(),
             signoff,
             runs,
+            settings,
+            find: None,
+            help: false,
             focus,
             _subs: subs,
         }
@@ -131,9 +173,104 @@ impl Shell {
         cx.notify();
     }
 
-    fn back(&mut self, cx: &mut Context<Self>) {
-        self.stack.pop();
+    /// Esc: closes the find popup or the shortcuts first, then goes back.
+    fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.find.take().is_some() || std::mem::take(&mut self.help) {
+            window.focus(&self.focus, cx);
+        } else {
+            self.stack.pop();
+        }
         cx.notify();
+    }
+
+    fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let v = cx.new(|cx| FindView::new(store, window, cx));
+        v.update(cx, |v, cx| v.focus(window, cx));
+        let sub = cx.subscribe_in(&v, window, |this, _, _: &Closed, window, cx| {
+            this.find = None;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        });
+        self._subs.push(sub);
+        self.find = Some(v);
+        self.help = false;
+        cx.notify();
+    }
+
+    /// Where J, K and Enter act: the table on screen, if any.
+    fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
+        if !self.stack.is_empty() {
+            return;
+        }
+        match self.tab {
+            Tab::Signoff => self.signoff.update(cx, |v, cx| v.step_row(by, cx)),
+            Tab::Runs => self.runs.update(cx, |v, cx| v.step_row(by, cx)),
+            _ => {}
+        }
+    }
+
+    fn render_help(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = tokens(cx);
+        let line = |keys: String, what: String| {
+            div()
+                .h(px(27.))
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .border_b_1()
+                .border_color(t.rule)
+                .child(
+                    div()
+                        .w(px(120.))
+                        .flex_none()
+                        .flex()
+                        .child(crate::widgets::kbd(keys, t)),
+                )
+                .child(div().text(Text::Data).child(what))
+        };
+        let k = |key: &str| t!(key).to_string();
+        let mut rows = vec![
+            heading(t!("shortcuts.everywhere"), t).into_any_element(),
+            line(k("shortcuts.tabs_keys"), k("shortcuts.tabs")).into_any_element(),
+            line(k("keys.find"), k("shortcuts.find")).into_any_element(),
+            line(k("keys.enter"), k("shortcuts.open")).into_any_element(),
+            line(k("keys.esc"), k("shortcuts.back")).into_any_element(),
+            line(k("keys.help"), k("shortcuts.show")).into_any_element(),
+        ];
+        let here = match (self.stack.last(), self.tab) {
+            (Some(Shown::Source(_)), _) => vec![
+                (k("keys.next_match"), k("shortcuts.next_match")),
+                (k("keys.copy"), k("shortcuts.copy")),
+            ],
+            (None, Tab::Signoff) => vec![
+                (k("keys.rows"), k("shortcuts.rows")),
+                (k("keys.space"), k("shortcuts.select")),
+                (k("keys.mark"), k("shortcuts.mark")),
+                (k("keys.open"), k("shortcuts.open_anyway")),
+            ],
+            (None, Tab::Runs) => vec![(k("keys.rows"), k("shortcuts.rows"))],
+            _ => Vec::new(),
+        };
+        if !here.is_empty() {
+            let title = match (self.stack.last(), self.tab) {
+                (Some(Shown::Source(_)), _) => t!("source.title"),
+                (_, tab) => t!(tab.title_key()),
+            };
+            rows.push(
+                div()
+                    .pt(px(10.))
+                    .child(heading(title, t))
+                    .into_any_element(),
+            );
+            rows.extend(here.into_iter().map(|(a, b)| line(a, b).into_any_element()));
+        }
+        panel(t)
+            .w(px(380.))
+            .p(space::PANEL_PAD)
+            .flex()
+            .flex_col()
+            .children(rows)
     }
 
     fn tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -206,6 +343,21 @@ impl Shell {
                     .child(t!("app.name").to_string()),
             )
             .child(div().h_full().flex().children(tabs))
+            .child(div().flex_1())
+            .child(
+                div()
+                    .id("find")
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .cursor_pointer()
+                    .text(Text::Data)
+                    .text_color(t.ink_muted)
+                    .hover(|s| s.text_color(t.ink))
+                    .child(t!("nav.find").to_string())
+                    .child(crate::widgets::kbd(t!("keys.find").to_string(), t))
+                    .on_click(cx.listener(|v, _, w, cx| v.open_find(w, cx))),
+            )
     }
 
     fn render_bottom(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -240,6 +392,23 @@ impl Shell {
                 .to_string(),
                 t,
             ))
+            .child(div().flex_1())
+            .child(
+                div()
+                    .id("status-shortcuts")
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .cursor_pointer()
+                    .text(Text::Caption)
+                    .text_color(t.ink_muted)
+                    .child(t!("status.shortcuts").to_string())
+                    .child(crate::widgets::kbd(t!("keys.help").to_string(), t))
+                    .on_click(cx.listener(|v, _, _, cx| {
+                        v.help = !v.help;
+                        cx.notify();
+                    })),
+            )
     }
 
     fn render_state(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
@@ -308,6 +477,7 @@ impl Shell {
                     .map(|f| f.display().to_string())
                     .unwrap_or_default();
                 let s = self.store.clone();
+                let pick = self.store.clone();
                 column()
                     .child(div().text(Text::Title).child(t!("empty.title").to_string()))
                     .child(
@@ -324,14 +494,28 @@ impl Shell {
                             .child(t!("empty.searched").to_string()),
                     )
                     .child(crate::widgets::code(t).child(folder))
-                    .child(div().pt(px(12.)).child(button(
-                        "again",
-                        t!("empty.again"),
-                        ButtonKind::Primary,
-                        true,
-                        t,
-                        move |_, _, cx| s.update(cx, |s, cx| s.refresh(true, cx)),
-                    )))
+                    .child(
+                        div()
+                            .pt(px(12.))
+                            .flex()
+                            .gap(px(12.))
+                            .child(button(
+                                "choose",
+                                t!("empty.choose"),
+                                ButtonKind::Primary,
+                                true,
+                                t,
+                                move |_, _, cx| Store::choose_folder(pick.clone(), cx),
+                            ))
+                            .child(button(
+                                "again",
+                                t!("empty.again"),
+                                ButtonKind::Outline,
+                                true,
+                                t,
+                                move |_, _, cx| s.update(cx, |s, cx| s.refresh(true, cx)),
+                            )),
+                    )
                     .into_any_element()
             }
             Phase::Failed(f) => {
@@ -397,6 +581,7 @@ impl Shell {
         match self.tab {
             Tab::Signoff => self.signoff.clone().into_any_element(),
             Tab::Runs => self.runs.clone().into_any_element(),
+            Tab::Settings => self.settings.clone().into_any_element(),
             // Drawn by T-17 to T-20 and the settings screen.
             other => div()
                 .text(Text::Title)
@@ -417,6 +602,7 @@ impl Render for Shell {
         let t = tokens(cx);
         div()
             .id("shell")
+            .relative()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .size_full()
@@ -432,7 +618,34 @@ impl Render for Shell {
             .on_action(cx.listener(|v, _: &Tab4, _, cx| v.tab(Tab::ALL[3], cx)))
             .on_action(cx.listener(|v, _: &Tab5, _, cx| v.tab(Tab::ALL[4], cx)))
             .on_action(cx.listener(|v, _: &Tab6, _, cx| v.tab(Tab::ALL[5], cx)))
-            .on_action(cx.listener(|v, _: &Back, _, cx| v.back(cx)))
+            .on_action(cx.listener(|v, _: &Back, w, cx| v.back(w, cx)))
+            .on_action(cx.listener(|v, _: &Find, w, cx| v.open_find(w, cx)))
+            .on_action(cx.listener(|v, _: &Help, _, cx| {
+                v.help = !v.help;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|v, _: &NextRow, _, cx| v.step_row(1, cx)))
+            .on_action(cx.listener(|v, _: &PrevRow, _, cx| v.step_row(-1, cx)))
+            .on_action(cx.listener(|v, _: &FindUp, _, cx| {
+                if let Some(f) = v.find.clone() {
+                    f.update(cx, |f, cx| f.step(-1, cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &FindDown, _, cx| {
+                if let Some(f) = v.find.clone() {
+                    f.update(cx, |f, cx| f.step(1, cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &OpenRow, _, cx| {
+                if !v.stack.is_empty() {
+                    return;
+                }
+                match v.tab {
+                    Tab::Signoff => v.signoff.update(cx, |s, cx| s.open_selected(cx)),
+                    Tab::Runs => v.runs.update(cx, |s, cx| s.open_selected(cx)),
+                    _ => {}
+                }
+            }))
             .on_action(cx.listener(|v, _: &MarkFinished, _, cx| {
                 if v.on_signoff() {
                     v.signoff.update(cx, |s, cx| s.mark_finished(cx));
@@ -470,5 +683,26 @@ impl Render for Shell {
                     .child(self.render_page(cx)),
             )
             .child(self.render_bottom(cx))
+            .when_some(self.find.clone(), |el, f| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top(px(64.))
+                        .left_0()
+                        .right_0()
+                        .flex()
+                        .justify_center()
+                        .child(f),
+                )
+            })
+            .when(self.help, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .bottom(px(38.))
+                        .right(space::SIDE)
+                        .child(self.render_help(cx)),
+                )
+            })
     }
 }

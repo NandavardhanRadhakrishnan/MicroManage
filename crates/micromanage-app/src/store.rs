@@ -17,6 +17,8 @@ use micromanage_core::overview::{
 use micromanage_core::prices::default_table;
 use micromanage_core::version::VersionResolver;
 
+use crate::settings::Settings;
+
 /// Everything the screens read, built in one pass.
 #[derive(Debug, Default)]
 pub struct Snapshot {
@@ -126,7 +128,7 @@ fn build(
 
 impl Store {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let folder = projects_folder();
+        let folder = Settings::get(cx).folder.clone().or_else(projects_folder);
         let index = cache_dir()
             .map(|c| default_index_path(&c))
             .ok_or(Failure::NoCacheDir)
@@ -213,6 +215,36 @@ impl Store {
                 if !keep_going {
                     break;
                 }
+            }
+        })
+        .detach();
+    }
+
+    /// Reads another transcript folder and remembers it.
+    pub fn set_folder(&mut self, picked: &Path, cx: &mut Context<Self>) {
+        let folder = crate::settings::projects_dir(picked);
+        Settings::update(cx, |s| s.folder = Some(folder.clone()));
+        self.folder = Some(folder);
+        self.phase = Phase::Indexing { done: 0, total: 0 };
+        self.snapshot = Arc::new(Snapshot::default());
+        cx.emit(Changed);
+        cx.notify();
+        self.refresh(true, cx);
+    }
+
+    /// Asks for a folder, then reads it.
+    pub fn choose_folder(this: gpui::Entity<Store>, cx: &mut gpui::App) {
+        let picked = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |cx| {
+            if let Ok(Ok(Some(paths))) = picked.await
+                && let Some(p) = paths.into_iter().next()
+            {
+                this.update(cx, |s, cx| s.set_folder(&p, cx));
             }
         })
         .detach();

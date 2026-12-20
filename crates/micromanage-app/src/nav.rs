@@ -58,7 +58,19 @@ pub struct SourceRequest {
     /// The number as it was shown.
     pub value: String,
     pub sources: Vec<Source>,
+    /// JSON keys whose values are marked inside each counted line.
+    pub marks: &'static [&'static str],
 }
+
+/// Times come from each line's `timestamp`.
+pub const MARK_TIME: &[&str] = &["timestamp"];
+/// Tokens come from the usage fields of each counted line.
+pub const MARK_TOKENS: &[&str] = &[
+    "input_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+    "output_tokens",
+];
 
 #[derive(Debug, Clone)]
 pub enum Page {

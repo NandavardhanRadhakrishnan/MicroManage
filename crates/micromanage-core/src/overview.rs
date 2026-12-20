@@ -37,6 +37,9 @@ pub struct SubagentSummary {
 pub struct SessionSummary {
     pub session_id: String,
     pub project: String,
+    /// The project folder's name, read from the session's working directory.
+    /// A worktree session gets its main project's name. Falls back to the slug.
+    pub project_name: String,
     pub worktree_branch: Option<String>,
     /// The top-level transcript, when it could be read.
     pub file: Option<Arc<str>>,
@@ -114,6 +117,25 @@ fn span(s: &Session) -> (Option<Traced<Ts>>, Option<Traced<Ts>>) {
     (traced(first), traced(last))
 }
 
+/// The last folder of the first working directory a transcript of the session
+/// names, with a `.claude/worktrees/<branch>` tail removed.
+pub fn project_name(s: &Session) -> String {
+    let cwd = s.agents.iter().find_map(|a| a.transcript.cwd.as_deref());
+    let name = cwd.and_then(|c| {
+        let c = c.replace('\\', "/");
+        let c = match c.find("/.claude/worktrees/") {
+            Some(i) => c[..i].to_string(),
+            None => c,
+        };
+        c.trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .filter(|n| !n.is_empty())
+            .map(str::to_string)
+    });
+    name.unwrap_or_else(|| s.project.clone())
+}
+
 /// Summarises one session.
 pub fn summarise(s: &Session) -> SessionSummary {
     let top = s.agents.first().filter(|a| a.agent_id.is_none());
@@ -146,6 +168,7 @@ pub fn summarise(s: &Session) -> SessionSummary {
     SessionSummary {
         session_id: s.session_id.clone(),
         project: s.project.clone(),
+        project_name: project_name(s),
         worktree_branch: s.worktree_branch.clone(),
         file: top.map(|a| a.transcript.file.clone()),
         first_prompt,
@@ -310,6 +333,15 @@ mod tests {
         assert!(sum.subagents.iter().all(|a| a.wall_ms.value > 0));
         assert!(sum.subagents.iter().all(|a| !a.wall_ms.sources.is_empty()));
         assert!(!sum.is_unparsed());
+    }
+
+    #[test]
+    fn project_names_come_from_the_working_directory() {
+        let (sessions, _) = setup(&[]);
+        let name = |id: &str| project_name(sessions.iter().find(|s| s.session_id == id).unwrap());
+        assert_eq!(name("s-orchestrator"), "alpha");
+        // The worktree groups under its main project.
+        assert_eq!(name("s-worktree"), "alpha");
     }
 
     #[test]

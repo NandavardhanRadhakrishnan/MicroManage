@@ -8,13 +8,13 @@ use gpui::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
-use gpui_component::table::{Column, DataTable, TableDelegate, TableEvent, TableState};
+use gpui_component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
 use micromanage_core::overview::SessionSummary;
 use micromanage_core::source::tail;
 use rust_i18n::t;
 
 use crate::format;
-use crate::nav::{self, Page, SourceRequest};
+use crate::nav::{self, MARK_TIME, Page, SourceRequest};
 use crate::store::{Changed, Store};
 use crate::theme::{Text, TextStyle, panel, space, tokens};
 use crate::widgets::{
@@ -28,13 +28,46 @@ const LAST_LINES: usize = 3;
 const LINE_CHARS: usize = 400;
 
 pub struct Rows {
+    /// The rows in core's order: newest last line first.
+    base: Vec<SessionSummary>,
+    /// The rows as shown, after the user's sort.
     pub rows: Vec<SessionSummary>,
     pub checked: HashSet<String>,
-    /// The selected row, which gets the amber bar on its left.
-    pub selected: Option<usize>,
+    /// The selected session, which gets the amber bar on its left.
+    pub selected: Option<String>,
+    sort: Option<(usize, ColumnSort)>,
 }
 
 impl Rows {
+    fn set_rows(&mut self, rows: Vec<SessionSummary>) {
+        self.base = rows;
+        self.apply_sort();
+    }
+
+    fn apply_sort(&mut self) {
+        let mut rows = self.base.clone();
+        if let Some((col, dir)) = self.sort {
+            rows.sort_by(|a, b| {
+                let o = match col {
+                    1 => prompt(a).to_lowercase().cmp(&prompt(b).to_lowercase()),
+                    2 => a.project_name.cmp(&b.project_name),
+                    3 => ts(a).cmp(&ts(b)),
+                    _ => a.subagents.len().cmp(&b.subagents.len()),
+                };
+                if dir == ColumnSort::Descending {
+                    o.reverse()
+                } else {
+                    o
+                }
+            });
+        }
+        self.rows = rows;
+    }
+
+    pub fn index_of(&self, id: &str) -> Option<usize> {
+        self.rows.iter().position(|r| r.session_id == id)
+    }
+
     fn toggle(&mut self, id: &str) {
         if !self.checked.remove(id) {
             self.checked.insert(id.to_string());
@@ -67,7 +100,24 @@ impl TableDelegate for Rows {
             t!(key).to_string()
         };
         let c = Column::new(col_ix.to_string(), name).width(px(w));
+        let c = match col_ix {
+            0 => c,
+            // Core lists the newest last line first.
+            3 => c.descending(),
+            _ => c.sortable(),
+        };
         if col_ix == 4 { c.text_right() } else { c }
+    }
+
+    fn perform_sort(
+        &mut self,
+        col_ix: usize,
+        sort: ColumnSort,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) {
+        self.sort = (sort != ColumnSort::Default).then_some((col_ix, sort));
+        self.apply_sort();
     }
 
     fn render_tr(
@@ -77,7 +127,8 @@ impl TableDelegate for Rows {
         cx: &mut Context<TableState<Self>>,
     ) -> Stateful<gpui::Div> {
         let row = div().id(("signoff-row", row_ix)).group(ROW_GROUP);
-        if self.selected == Some(row_ix) {
+        let id = self.rows.get(row_ix).map(|r| r.session_id.as_str());
+        if id.is_some() && self.selected.as_deref() == id {
             row.border_l_3().border_color(tokens(cx).fill_hl)
         } else {
             row.border_l_3().border_color(gpui::transparent_black())
@@ -121,7 +172,7 @@ impl TableDelegate for Rows {
             2 => div()
                 .truncate()
                 .text_color(t.ink_muted)
-                .child(r.project.clone())
+                .child(r.project_name.clone())
                 .into_any_element(),
             3 => match &r.last_line {
                 Some(l) => number(
@@ -132,6 +183,7 @@ impl TableDelegate for Rows {
                         subject,
                         value: format::day_time(l.value),
                         sources: l.sources.clone(),
+                        marks: MARK_TIME,
                     }),
                     false,
                     t,
@@ -150,6 +202,10 @@ impl TableDelegate for Rows {
                 .into_any_element(),
         }
     }
+}
+
+fn ts(r: &SessionSummary) -> Option<i64> {
+    r.last_line.as_ref().map(|t| t.value)
 }
 
 fn prompt(r: &SessionSummary) -> String {
@@ -178,14 +234,16 @@ pub struct SignoffView {
 impl SignoffView {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let rows = Rows {
+            base: Vec::new(),
             rows: Vec::new(),
             checked: HashSet::new(),
             selected: None,
+            sort: Some((3, ColumnSort::Descending)),
         };
         let table = cx.new(|cx| {
             TableState::new(rows, window, cx)
                 .col_movable(false)
-                .sortable(false)
+                .col_selectable(false)
         });
         let subs = vec![
             cx.subscribe(&store, |this, _, _: &Changed, cx| this.reload(cx)),
@@ -205,6 +263,21 @@ impl SignoffView {
                     }
                 }
                 _ => {}
+            }),
+            // A sort moves rows; keep the table's selected row on the same session.
+            cx.observe(&table, |this, table, cx| {
+                let Some(id) = this.selected.clone() else {
+                    return;
+                };
+                let (now, want) = {
+                    let s = table.read(cx);
+                    (s.selected_row(), s.delegate().index_of(&id))
+                };
+                if let Some(want) = want
+                    && now != Some(want)
+                {
+                    table.update(cx, |s, cx| s.set_selected_row(want, cx));
+                }
             }),
         ];
         let mut v = SignoffView {
@@ -241,13 +314,11 @@ impl SignoffView {
         let ids: HashSet<String> = rows.iter().map(|r| r.session_id.clone()).collect();
         let selected = self.selected.clone().filter(|s| ids.contains(s));
         let selected = selected.or_else(|| rows.first().map(|r| r.session_id.clone()));
-        let sel_ix = selected
-            .as_ref()
-            .and_then(|s| rows.iter().position(|r| &r.session_id == s));
         self.table.update(cx, |state, cx| {
             let d = state.delegate_mut();
             d.checked.retain(|c| ids.contains(c));
-            d.rows = rows;
+            d.set_rows(rows);
+            let sel_ix = selected.as_deref().and_then(|s| d.index_of(s));
             if let Some(ix) = sel_ix {
                 state.set_selected_row(ix, cx);
             }
@@ -261,16 +332,9 @@ impl SignoffView {
             return;
         }
         self.selected = id;
-        let ix = self.selected.as_ref().and_then(|s| {
-            self.table
-                .read(cx)
-                .delegate()
-                .rows
-                .iter()
-                .position(|r| &r.session_id == s)
-        });
+        let id = self.selected.clone();
         self.table.update(cx, |state, cx| {
-            state.delegate_mut().selected = ix;
+            state.delegate_mut().selected = id;
             cx.notify();
         });
         self.detail = self.selected_row(cx).map(|r| {
@@ -331,6 +395,20 @@ impl SignoffView {
         }
     }
 
+    /// J and K: the next or previous row.
+    pub fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
+        self.table.update(cx, |s, cx| {
+            let n = s.delegate().rows.len() as isize;
+            if n == 0 {
+                return;
+            }
+            let cur = s.selected_row().map_or(-1, |i| i as isize);
+            let next = (cur + by).clamp(0, n - 1) as usize;
+            s.set_selected_row(next, cx);
+            s.scroll_to_row(next, cx);
+        });
+    }
+
     pub fn open_selected(&mut self, cx: &mut Context<Self>) {
         if let Some(r) = self.selected_row(cx) {
             open_anyway(&r, cx);
@@ -362,6 +440,7 @@ impl SignoffView {
                     subject: subject.clone(),
                     value: format::clock(s.value),
                     sources: s.sources.clone(),
+                    marks: MARK_TIME,
                 }),
                 false,
                 t,
@@ -430,6 +509,7 @@ impl SignoffView {
                                 subject: name,
                                 value: format::duration(a.wall_ms.value),
                                 sources: a.wall_ms.sources.clone(),
+                                marks: MARK_TIME,
                             }),
                             false,
                             t,
@@ -463,12 +543,11 @@ impl SignoffView {
                                         .text_color(t.ink_muted)
                                         .child(n.to_string()),
                                 )
-                                .child(
-                                    div().flex_1().min_w_0().child(json_text(
-                                        crate::widgets::clip(line, LINE_CHARS),
-                                        t,
-                                    )),
-                                )
+                                .child(div().flex_1().min_w_0().child(json_text(
+                                    crate::widgets::clip(line, LINE_CHARS),
+                                    &[],
+                                    t,
+                                )))
                         })),
                 );
         }
@@ -526,7 +605,7 @@ impl Render for SignoffView {
             let this = this.clone();
             segmented(
                 "solo",
-                [
+                vec![
                     t!("signoff.shown").to_string(),
                     t!("signoff.hidden").to_string(),
                 ],

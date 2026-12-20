@@ -1,9 +1,12 @@
 //! MicroManage desktop app. It renders what `micromanage-core` produces and
 //! computes no metrics of its own.
 
+mod find;
 mod format;
 mod nav;
 mod runs;
+mod settings;
+mod settings_view;
 mod shell;
 mod signoff;
 mod source_view;
@@ -29,7 +32,9 @@ fn main() {
         return;
     }
 
+    // gpui-component's icons, such as the sort arrows in table headers.
     gpui_platform::application()
+        .with_assets(gpui_kit_assets::Assets)
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
@@ -37,6 +42,7 @@ fn main() {
             if let Err(e) = cx.text_system().add_fonts(fonts) {
                 eprintln!("fonts: {e}");
             }
+            cx.set_global(settings::Settings::load());
             theme::apply(None, cx);
             shell::bind_keys(cx);
             let nav = nav::init(cx);
@@ -84,6 +90,8 @@ mod tests {
             include_str!("source_view.rs"),
             include_str!("widgets.rs"),
             include_str!("nav.rs"),
+            include_str!("settings_view.rs"),
+            include_str!("find.rs"),
         ]
         .concat();
         let mut missing = Vec::new();

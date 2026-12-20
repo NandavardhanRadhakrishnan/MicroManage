@@ -4,6 +4,8 @@
 use gpui::{App, Div, Hsla, Pixels, Rgba, Styled, Window, px};
 use gpui_component::{ActiveTheme, Theme, ThemeMode, ThemeTokens};
 
+use crate::settings::{Settings, ThemeChoice};
+
 /// The face for chrome: labels, numbers, buttons.
 pub const UI_FONT: &str = "Big Board Mono";
 /// The face for transcript text, paths and queries (D-6).
@@ -100,11 +102,17 @@ pub fn tokens(cx: &App) -> &'static Tokens {
     }
 }
 
-/// Follows the system's light or dark setting and points gpui-component's
-/// colours at the tokens, so its widgets match the design.
+/// Picks light or dark from the user's choice (or the system's) and points
+/// gpui-component's colours at the tokens, so its widgets match the design.
 pub fn apply(window: Option<&mut Window>, cx: &mut App) {
-    Theme::sync_system_appearance(window, cx);
-    let dark = cx.theme().mode.is_dark();
+    let dark = match cx.global::<Settings>().theme {
+        ThemeChoice::System => {
+            Theme::sync_system_appearance(window, cx);
+            cx.theme().mode.is_dark()
+        }
+        ThemeChoice::Light => false,
+        ThemeChoice::Dark => true,
+    };
     let t = if dark { DARK } else { LIGHT };
     let h = |c: Rgba| -> Hsla { c.into() };
     let theme = Theme::global_mut(cx);

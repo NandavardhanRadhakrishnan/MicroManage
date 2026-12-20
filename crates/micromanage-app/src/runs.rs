@@ -9,14 +9,14 @@ use gpui::{
     ParentElement, Render, Stateful, StatefulInteractiveElement, Styled, Subscription, Window, div,
     px,
 };
-use gpui_component::table::{Column, DataTable, TableDelegate, TableEvent, TableState};
+use gpui_component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
 use micromanage_core::overview::RunSummary;
 use micromanage_core::parse::Unparsed;
 use micromanage_core::source::{LineRef, Source, SourceRole, read_lines};
 use rust_i18n::t;
 
 use crate::format;
-use crate::nav::{self, Page, SourceRequest};
+use crate::nav::{self, MARK_TIME, MARK_TOKENS, Page, SourceRequest};
 use crate::store::{Changed, Store};
 use crate::theme::{Text, TextStyle, panel, space, tokens};
 use crate::widgets::{
@@ -34,12 +34,65 @@ const COLS: [(&str, f32, bool); 7] = [
 ];
 
 pub struct Rows {
+    /// The rows in core's order: newest start first.
+    base: Vec<RunSummary>,
+    /// The rows as shown, after the user's sort.
     rows: Vec<RunSummary>,
     /// The longest wall time shown, so every bar uses one scale.
     scale_ms: i64,
-    /// Which unparsed run's reason is open.
-    reason: Option<usize>,
-    selected: Option<usize>,
+    /// The unparsed run whose reason is open, by session id.
+    reason: Option<String>,
+    /// The selected run, by session id.
+    selected: Option<String>,
+    sort: Option<(usize, ColumnSort)>,
+}
+
+impl Rows {
+    fn set_rows(&mut self, rows: Vec<RunSummary>) {
+        self.base = rows;
+        self.apply_sort();
+    }
+
+    fn apply_sort(&mut self) {
+        let mut rows = self.base.clone();
+        if let Some((col, dir)) = self.sort {
+            let wall = |r: &RunSummary| r.split.as_ref().map(|s| s.value.wall_ms);
+            let tokens = |r: &RunSummary| r.tokens.as_ref().map(|t| t.value.total());
+            let dollars =
+                |r: &RunSummary| r.estimate.filter(|e| e.unpriced == 0).map(|e| e.dollars);
+            rows.sort_by(|a, b| {
+                let o = match col {
+                    0 => prompt(a).to_lowercase().cmp(&prompt(b).to_lowercase()),
+                    1 => a.session.project_name.cmp(&b.session.project_name),
+                    2 => started(a).cmp(&started(b)),
+                    3 | 4 => wall(a).cmp(&wall(b)),
+                    5 => tokens(a).cmp(&tokens(b)),
+                    _ => dollars(a)
+                        .partial_cmp(&dollars(b))
+                        .unwrap_or(std::cmp::Ordering::Equal),
+                };
+                if dir == ColumnSort::Descending {
+                    o.reverse()
+                } else {
+                    o
+                }
+            });
+        }
+        self.rows = rows;
+    }
+
+    fn index_of(&self, id: &str) -> Option<usize> {
+        self.rows.iter().position(|r| r.session.session_id == id)
+    }
+
+    fn reason_row(&self) -> Option<&RunSummary> {
+        let id = self.reason.as_deref()?;
+        self.rows.iter().find(|r| r.session.session_id == id)
+    }
+}
+
+fn started(r: &RunSummary) -> Option<i64> {
+    r.session.started.as_ref().map(|t| t.value)
 }
 
 fn prompt(r: &RunSummary) -> String {
@@ -62,7 +115,24 @@ impl TableDelegate for Rows {
     fn column(&self, col_ix: usize, _: &App) -> Column {
         let (key, w, right) = COLS[col_ix];
         let c = Column::new(col_ix.to_string(), t!(key).to_string()).width(px(w));
+        // Core lists the newest start first.
+        let c = if col_ix == 2 {
+            c.descending()
+        } else {
+            c.sortable()
+        };
         if right { c.text_right() } else { c }
+    }
+
+    fn perform_sort(
+        &mut self,
+        col_ix: usize,
+        sort: ColumnSort,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) {
+        self.sort = (sort != ColumnSort::Default).then_some((col_ix, sort));
+        self.apply_sort();
     }
 
     fn render_tr(
@@ -72,7 +142,8 @@ impl TableDelegate for Rows {
         cx: &mut Context<TableState<Self>>,
     ) -> Stateful<gpui::Div> {
         let row = div().id(("runs-row", row_ix)).group(ROW_GROUP);
-        if self.selected == Some(row_ix) {
+        let id = self.rows.get(row_ix).map(|r| r.session.session_id.as_str());
+        if id.is_some() && self.selected.as_deref() == id {
             row.border_l_3().border_color(tokens(cx).fill_hl)
         } else {
             row.border_l_3().border_color(gpui::transparent_black())
@@ -97,6 +168,11 @@ impl TableDelegate for Rows {
             subject: subject.clone(),
             value,
             sources: sources.to_vec(),
+            marks: if what == "tokens.total" {
+                MARK_TOKENS
+            } else {
+                MARK_TIME
+            },
         };
         match col_ix {
             0 => div()
@@ -107,7 +183,7 @@ impl TableDelegate for Rows {
             1 => div()
                 .truncate()
                 .text_color(t.ink_muted)
-                .child(r.session.project.clone())
+                .child(r.session.project_name.clone())
                 .into_any_element(),
             2 => match &r.session.started {
                 Some(s) => {
@@ -153,6 +229,7 @@ impl TableDelegate for Rows {
                     .into_any_element(),
                 None => {
                     let v = r.session.unparsed_version().unwrap_or("?").to_string();
+                    let id = r.session.session_id.clone();
                     div()
                         .id(("runs-unparsed", row_ix))
                         .flex()
@@ -163,10 +240,10 @@ impl TableDelegate for Rows {
                         ))
                         .on_click(cx.listener(move |state, _, _, cx| {
                             let d = state.delegate_mut();
-                            d.reason = if d.reason == Some(row_ix) {
+                            d.reason = if d.reason.as_ref() == Some(&id) {
                                 None
                             } else {
-                                Some(row_ix)
+                                Some(id.clone())
                             };
                             cx.emit(TableEvent::SelectRow(row_ix));
                             cx.notify();
@@ -220,15 +297,17 @@ pub struct RunsView {
 impl RunsView {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let rows = Rows {
+            base: Vec::new(),
             rows: Vec::new(),
             scale_ms: 1,
             reason: None,
             selected: None,
+            sort: Some((2, ColumnSort::Descending)),
         };
         let table = cx.new(|cx| {
             TableState::new(rows, window, cx)
                 .col_movable(false)
-                .sortable(false)
+                .col_selectable(false)
         });
         let subs = vec![
             cx.subscribe(&store, |this, _, _: &Changed, cx| this.reload(cx)),
@@ -236,7 +315,8 @@ impl RunsView {
                 if let TableEvent::SelectRow(ix) = e {
                     let ix = *ix;
                     table.update(cx, |s, cx| {
-                        s.delegate_mut().selected = Some(ix);
+                        let d = s.delegate_mut();
+                        d.selected = d.rows.get(ix).map(|r| r.session.session_id.clone());
                         cx.notify();
                     });
                 }
@@ -247,7 +327,21 @@ impl RunsView {
                     open_run(&r, cx);
                 }
             }),
-            cx.observe(&table, |_, _, cx| cx.notify()),
+            // A sort moves rows; keep the table's selected row on the same run.
+            cx.observe(&table, |_, table, cx| {
+                let (now, want) = {
+                    let s = table.read(cx);
+                    let d = s.delegate();
+                    let want = d.selected.as_deref().and_then(|id| d.index_of(id));
+                    (s.selected_row(), want)
+                };
+                if let Some(want) = want
+                    && now != Some(want)
+                {
+                    table.update(cx, |s, cx| s.set_selected_row(want, cx));
+                }
+                cx.notify();
+            }),
         ];
         let mut v = RunsView {
             store,
@@ -266,7 +360,7 @@ impl RunsView {
             .snapshot
             .runs
             .iter()
-            .map(|r| r.session.project.clone())
+            .map(|r| r.session.project_name.clone())
             .collect();
         p.sort();
         p.dedup();
@@ -283,7 +377,7 @@ impl RunsView {
             .filter(|r| {
                 self.project
                     .as_ref()
-                    .is_none_or(|p| &r.session.project == p)
+                    .is_none_or(|p| &r.session.project_name == p)
             })
             .cloned()
             .collect();
@@ -294,10 +388,8 @@ impl RunsView {
             .unwrap_or(1);
         self.table.update(cx, |state, cx| {
             let d = state.delegate_mut();
-            d.rows = rows;
+            d.set_rows(rows);
             d.scale_ms = scale_ms;
-            d.reason = None;
-            d.selected = None;
             state.refresh(cx);
         });
         cx.notify();
@@ -315,6 +407,20 @@ impl RunsView {
         let next = (cur + by).rem_euclid(n);
         self.project = (next > 0).then(|| p[(next - 1) as usize].clone());
         self.reload(cx);
+    }
+
+    /// J and K: the next or previous row.
+    pub fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
+        self.table.update(cx, |s, cx| {
+            let n = s.delegate().rows.len() as isize;
+            if n == 0 {
+                return;
+            }
+            let cur = s.selected_row().map_or(-1, |i| i as isize);
+            let next = (cur + by).clamp(0, n - 1) as usize;
+            s.set_selected_row(next, cx);
+            s.scroll_to_row(next, cx);
+        });
     }
 
     pub fn open_selected(&mut self, cx: &mut Context<Self>) {
@@ -351,6 +457,7 @@ impl RunsView {
             ),
             value: t!("runs.unparsed_line", line = u.line).to_string(),
             sources: vec![src],
+            marks: &[],
         };
         panel(t)
             .border_dashed()
@@ -398,13 +505,11 @@ impl RunsView {
                             .text_color(t.ink_muted)
                             .child(t!("runs.unparsed_line", line = u.line).to_string()),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(json_text(crate::widgets::clip(&l, 600), t)),
-                    )
+                    .child(div().flex_1().min_w_0().truncate().child(json_text(
+                        crate::widgets::clip(&l, 600),
+                        &[],
+                        t,
+                    )))
             }))
     }
 }
@@ -466,8 +571,7 @@ impl Render for RunsView {
         let reason = {
             let state = self.table.read(cx);
             let d = state.delegate();
-            d.reason
-                .and_then(|i| d.rows.get(i))
+            d.reason_row()
                 .and_then(|r| r.session.unparsed.first().cloned())
         };
         div()

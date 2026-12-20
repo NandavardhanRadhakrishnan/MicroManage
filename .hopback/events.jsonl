@@ -117,3 +117,8 @@
 {"id":"20261220T130929Z-6656a1","ts":"2026-12-20T13:09:29.7170027Z","type":"tasks_reordered","session":"20261220T123903Z-a15fcd","agent":"claude-code","data":{"ids":["T-23","T-16"]}}
 {"id":"20261220T130929Z-9a97f9","ts":"2026-12-20T13:09:29.8538995Z","type":"next_set","session":"20261220T123903Z-a15fcd","agent":"claude-code","data":{"task_id":"T-23"}}
 {"id":"20261220T130929Z-462f99","ts":"2026-12-20T13:09:29.93794Z","type":"task_updated","session":"20261220T123903Z-a15fcd","agent":"claude-code","data":{"changes":["status"],"task_id":"T-23"}}
+{"id":"20261220T133109Z-a3e12e","ts":"2026-12-20T13:31:09.2578086Z","type":"state_updated","session":"20261220T123903Z-a15fcd","agent":"claude-code","data":{"revision":14}}
+{"id":"20261220T133109Z-fbc53b","ts":"2026-12-20T13:31:09.3767163Z","type":"session_parked","session":"20261220T123903Z-a15fcd","agent":"claude-code","data":{"handoff":"sessions/20261220T123903Z-a15fcd.md"}}
+{"id":"20261220T134308Z-e3dbe0","ts":"2026-12-20T13:43:08.0649563Z","type":"task_updated","session":"20261220T123903Z-a15fcd","agent":"claude-code","data":{"changes":["status"],"task_id":"T-23"}}
+{"id":"20261220T134308Z-8f256e","ts":"2026-12-20T13:43:08.182081Z","type":"state_updated","session":"20261220T123903Z-a15fcd","agent":"claude-code","data":{"revision":15}}
+{"id":"20261220T134308Z-47f2a0","ts":"2026-12-20T13:43:08.3308795Z","type":"session_parked","session":"20261220T123903Z-a15fcd","agent":"claude-code","data":{"handoff":"sessions/20261220T123903Z-a15fcd.md"}}
