@@ -37,6 +37,7 @@ There is one affordance, used on every screen.
 3. The lines that were counted are highlighted, and the value is marked inside each line. Other lines are grey.
 4. Lines that repeat a message say "same message" and are not added.
 5. Back or Esc returns to the previous screen with its scroll position and selection unchanged.
+6. Click a line, or press Enter, to open it in the [line detail pane](#line-detail-pane).
 
 Numbers that combine several files, such as a median over 35 runs, list one row per run on the left. Selecting a row shows that run's lines on the right.
 
@@ -47,7 +48,7 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 | Screen | Behind a click |
 |---|---|
 | Run breakdown | Tool rows open with the triangle. Tokens per turn is the second tab, for the agent selected in the timeline. |
-| Run breakdown | Details of a call appear in a small popover when its bar is selected |
+| Run breakdown | Details of a selected bar open in the [detail pane](#line-detail-pane) on the right |
 | Agent history | Trend is the second tab. The four most different attributes show first, then "Show 5 more". |
 | Before / after | Time and tool calls are tabs beside tokens. "Show runs" lists the runs with an unknown version. |
 | Delegation inspector | The other call behind a flag appears in the bar at the bottom when the flag is selected |
@@ -59,10 +60,11 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 |---|---|---|
 | Sign-off table | Click a row | Shows its subagents and last lines on the right |
 | Sign-off table | Space, or click the box | Adds the session to the set for "Mark finished" |
-| Timeline | Click a bar | Outlines the call and opens its popover |
+| Timeline | Click a bar | Outlines the call and opens the detail pane |
+| Timeline | Enter | Opens the detail pane on the selected bar |
 | Timeline | Click a triangle | Shows or hides the agent's tool rows |
 | Timeline | Click empty space in an agent's row | Selects the agent |
-| Timeline | Click empty space below the rows, or Esc | Clears the selection. The zoom stays as it is. |
+| Timeline | Click empty space below the rows, or Esc | Clears the selection. The zoom stays as it is. When the detail pane is open, Esc closes it first. |
 | Timeline overview | Drag the box or its edges | Moves or resizes the visible range |
 | Heatmap, trend | Drag | Selects runs. Everything else turns grey, and the panel on the right opens. |
 | Heatmap, trend | Shift+drag | Adds to the selection |
@@ -75,6 +77,31 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 | Table headers | Click | Sorts. A triangle marks the sorted column. |
 
 A selection is shared by the heatmap, the trend and the runs table, and it stays when the metric changes.
+
+## Line detail pane
+
+Wherever a transcript line is shown clipped, starting with the source view, the whole line can be opened on the right. [`widgets.md`](widgets.md#line-detail-pane) lists what it shows.
+
+| Action | Result |
+|---|---|
+| Click a line | Selects it and opens the pane |
+| Enter | Opens the selected line, or the first line when none is selected |
+| J, K | Selects the next or previous line. An open pane follows. |
+| Next match | Selects the next counted line. An open pane follows. |
+| Click a line under "Same message" | Opens it in the pane and selects it in the list |
+| Parsed, Raw JSON | Switches the tab. The tab stays when another line opens. |
+| Esc, or Close | Closes the pane. The selection stays. A second Esc goes back. |
+
+On the run breakdown the same pane opens on a bar of the timeline: a call, calls drawn as one bar, or a segment of an agent's row, when it is clicked or when Enter is pressed on the selected one.
+
+| Action | Result |
+|---|---|
+| Click a bar, or Enter | Opens the pane on the bar. Clicking another bar shows that one. |
+| Click a line in the pane | Opens that line's detail inside the pane |
+| Back | Returns from the line to the bar |
+| Open lines | Opens the bar's lines in the source view. Back returns with the pane as it was. |
+| Select an agent, or click below the rows | Closes the pane |
+| Esc, or Close | Closes the pane. The selection stays. A second Esc clears it, a third goes back. |
 
 ## Resizing panes
 
@@ -127,9 +154,9 @@ Use Cmd in place of Ctrl on macOS. The shortcuts panel behind "?" is not drawn.
 | Ctrl+1 to Ctrl+6 | Open a tab | Everywhere |
 | Ctrl+K | Find a run, agent or session | Everywhere |
 | Enter | Open the lines behind the focused number or row | Everywhere |
-| Esc | Back, or clear the selection | Everywhere |
+| Esc | Back, close the line detail pane, or clear the selection | Everywhere |
 | ? | Show the shortcuts for this screen | Everywhere |
-| J, K | Next, previous row | Tables, calls, search results |
+| J, K | Next, previous row | Tables, calls, search results, source view lines |
 | Space | Select, or expand | Sign-off, search |
 | F, O | Mark finished, open anyway | Sign-off |
 | Left, Right | Collapse, expand an agent | Timeline |

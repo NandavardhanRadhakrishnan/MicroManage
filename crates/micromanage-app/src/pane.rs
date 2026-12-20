@@ -78,6 +78,30 @@ pub const SOURCE_PARTS: Split = Split {
     gapped: true,
 };
 
+/// Run breakdown: the detail pane for the selected bar (T-29), beside the
+/// timeline and tokens.
+pub const RUN_DETAIL: Split = Split {
+    key: "run_breakdown.detail",
+    axis: Axis::Horizontal,
+    sized: Side::Last,
+    default: 440.,
+    min: 320.,
+    // The name column's and the plot's minimums, and the panel padding.
+    min_other: 560.,
+    gapped: true,
+};
+
+/// Source view: the line detail pane beside the lines (T-27).
+pub const SOURCE_DETAIL: Split = Split {
+    key: "source.detail",
+    axis: Axis::Horizontal,
+    sized: Side::Last,
+    default: 520.,
+    min: 320.,
+    min_other: 420.,
+    gapped: true,
+};
+
 /// Sign-off: the selected session's details beside the table.
 pub const SIGNOFF_DETAIL: Split = Split {
     key: "signoff.detail",
@@ -114,6 +138,16 @@ impl Split {
             .copied()
             .filter(|s| s.is_finite())
             .unwrap_or(self.default)
+    }
+
+    /// This separator with `extra` more pixels kept for the other side, for
+    /// panes beyond the one it styles with [`Split::other`]. The key is the
+    /// same, so the size is shared.
+    pub fn beside(self, extra: f32) -> Split {
+        Split {
+            min_other: self.min_other + extra,
+            ..self
+        }
     }
 
     /// `size` kept within the minimums of both panes in `len`. The sized
@@ -289,6 +323,15 @@ mod tests {
     }
 
     #[test]
+    fn panes_beyond_the_other_side_are_kept() {
+        // The source view's detail pane cannot push the lines below their
+        // minimum while the parts pane is 410 px.
+        let d = SOURCE_DETAIL.beside(410. + 12.);
+        assert_eq!(d.size_at(100., 1400., 12.), 1400. - 12. - 420. - 422.);
+        assert_eq!(d.key, SOURCE_DETAIL.key);
+    }
+
+    #[test]
     fn the_name_column_has_no_gap() {
         let n = run_names(true);
         assert_eq!(n.default, 290.);
@@ -300,8 +343,10 @@ mod tests {
     fn every_key_is_unique_and_names_its_screen() {
         let keys = [
             RUN_TOKENS.key,
+            RUN_DETAIL.key,
             run_names(false).key,
             SOURCE_PARTS.key,
+            SOURCE_DETAIL.key,
             SIGNOFF_DETAIL.key,
         ];
         for (i, k) in keys.iter().enumerate() {

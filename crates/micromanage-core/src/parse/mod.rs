@@ -5,6 +5,8 @@
 
 mod gate;
 
+pub(crate) use gate::KNOWN_METADATA;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

@@ -43,6 +43,11 @@ pub fn clock(ts: Ts) -> String {
     local(ts).map_or_else(String::new, |t| t.format("%H:%M").to_string())
 }
 
+/// `13:51:07` in local time.
+pub fn clock_secs(ts: Ts) -> String {
+    local(ts).map_or_else(String::new, |t| t.format("%H:%M:%S").to_string())
+}
+
 fn local(ts: Ts) -> Option<chrono::DateTime<Local>> {
     Local.timestamp_millis_opt(ts).single()
 }

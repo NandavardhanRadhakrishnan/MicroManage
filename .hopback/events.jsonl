@@ -188,3 +188,13 @@
 {"id":"20261220T175059Z-e947a9","ts":"2026-12-20T17:50:59.7525683Z","type":"task_updated","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"changes":["description"],"task_id":"T-29"}}
 {"id":"20261220T175059Z-718bc1","ts":"2026-12-20T17:50:59.7525683Z","type":"next_set","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"task_id":"T-27"}}
 {"id":"20261220T175107Z-54bcc6","ts":"2026-12-20T17:51:07.0959277Z","type":"state_updated","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"revision":29}}
+{"id":"20261220T175215Z-cc606e","ts":"2026-12-20T17:52:15.5869396Z","type":"session_completed","session":"20261220T174836Z-8792a3","agent":"claude-code"}
+{"id":"20261220T175217Z-5b88b1","ts":"2026-12-20T17:52:17.4569294Z","type":"session_started","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"launched":true,"role":"build","task_id":"T-27"}}
+{"id":"20261220T175238Z-4f5030","ts":"2026-12-20T17:52:38.3171401Z","type":"task_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"changes":["status"],"task_id":"T-27"}}
+{"id":"20261220T180849Z-8cf2fa","ts":"2026-12-20T18:08:49.2678568Z","type":"task_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"changes":["status"],"task_id":"T-27"}}
+{"id":"20261220T180849Z-c5e26b","ts":"2026-12-20T18:08:49.3457672Z","type":"session_checkpointed","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"checkpoint":"sessions/20261220T175217Z-dc01f5.checkpoint-1.md"}}
+{"id":"20261220T180858Z-c19c39","ts":"2026-12-20T18:08:58.3502983Z","type":"state_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"revision":30}}
+{"id":"20261220T181321Z-acb182","ts":"2026-12-20T18:13:21.8544021Z","type":"task_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"changes":["status"],"task_id":"T-29"}}
+{"id":"20261220T182426Z-e66c23","ts":"2026-12-20T18:24:26.2114412Z","type":"task_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"changes":["status"],"task_id":"T-29"}}
+{"id":"20261220T182426Z-6d562b","ts":"2026-12-20T18:24:26.2768691Z","type":"session_checkpointed","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"checkpoint":"sessions/20261220T175217Z-dc01f5.checkpoint-2.md"}}
+{"id":"20261220T182426Z-b5a5cc","ts":"2026-12-20T18:24:26.4526941Z","type":"state_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"revision":31}}

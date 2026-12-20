@@ -3,7 +3,8 @@
 //! call on one timeline, and tokens per agent and per turn.
 //!
 //! Every number comes from core's [`RunBreakdown`]. This file only places
-//! things: the view, the rows, hit testing and the popover.
+//! things: the view, the rows, hit testing, and the text of the detail pane
+//! that opens on a selected bar (T-29).
 
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -12,24 +13,25 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnchoredPositionMode, AnyElement, App, BorderStyle, Bounds, Context, Entity,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Render, Rgba, ScrollEvent, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Task, TextAlign, TextRun, Window, anchored, canvas,
-    deferred, div, fill, font, outline, pattern_slash, point, px, size,
+    AnyElement, App, AppContext, BorderStyle, Bounds, Context, Entity, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    Render, Rgba, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, TextAlign, TextRun, Window, canvas, div, fill, font, outline,
+    pattern_slash, point, px, size,
 };
 use gpui_component::table::ColumnSort;
 use gpui_component::{Icon, IconName};
 use micromanage_core::attribution::{Category, Segment, Tokens, WaitKind};
-use micromanage_core::breakdown::{Lane, RunBreakdown, breakdown, first_open};
+use micromanage_core::breakdown::{Call, Lane, RunBreakdown, breakdown, first_open};
 use micromanage_core::prices::{Estimate, default_table};
 use micromanage_core::source::{Source, Traced};
 use micromanage_core::time::Ts;
 use rust_i18n::t;
 
+use crate::detail_pane::{DetailEvent, DetailPane, SpanSection, SpanView};
 use crate::format;
 use crate::nav::{self, MARK_TIME, MARK_TOKENS, SourceRequest};
-use crate::pane::{self, RUN_TOKENS};
+use crate::pane::{self, RUN_DETAIL, RUN_TOKENS};
 use crate::store::Store;
 use crate::theme::{Text, TextStyle, Tokens as Colours, UI_FONT, panel, space, tokens};
 use crate::timeline::{self, Align, Pad, View};
@@ -47,7 +49,6 @@ const DRAG_PX: f32 = 4.0;
 const EDGE_PX: f32 = 5.0;
 /// Runs with more calls than this always show the overview (widgets.md).
 const LONG_RUN_CALLS: usize = 200;
-const POP_CALLS: usize = 4;
 
 enum Load {
     Reading,
@@ -157,7 +158,12 @@ pub struct RunView {
     /// The name column's width in the last frame. With the plot's, it gives
     /// the room the column is fitted into.
     names_drawn: Cell<f32>,
+    /// The detail pane for the selected bar.
+    detail: Entity<DetailPane>,
+    /// The pane is on screen. It shows only while a bar is selected.
+    detail_open: bool,
     _task: Option<Task<()>>,
+    _detail_sub: Subscription,
 }
 
 enum Loaded {
@@ -211,6 +217,13 @@ impl RunView {
             })
             .ok();
         });
+        let detail = cx.new(|_| DetailPane::new());
+        let detail_sub = cx.subscribe(&detail, |v, _, e: &DetailEvent, cx| {
+            if let DetailEvent::Close = e {
+                v.detail_open = false;
+                cx.notify();
+            }
+        });
         RunView {
             title,
             load: Load::Reading,
@@ -224,7 +237,10 @@ impl RunView {
             overview: Rc::new(Cell::new(Bounds::default())),
             rows_scroll: ScrollHandle::new(),
             names_drawn: Cell::new(0.),
+            detail,
+            detail_open: false,
             _task: Some(task),
+            _detail_sub: detail_sub,
         }
     }
 
@@ -327,13 +343,173 @@ impl RunView {
         }
     }
 
-    /// Esc clears the selection first. Returns whether there was one.
+    /// Esc closes the detail pane first, then clears the selection. Returns
+    /// whether there was either.
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.detail_shown() {
+            self.detail_open = false;
+            cx.notify();
+            return true;
+        }
         let had = self.sel.take().is_some();
         if had {
             cx.notify();
         }
         had
+    }
+
+    /// The selection is a bar, which the detail pane can show.
+    fn sel_is_bar(&self) -> bool {
+        matches!(self.sel, Some(Sel::Bar { .. } | Sel::Calls { .. }))
+    }
+
+    fn detail_shown(&self) -> bool {
+        self.detail_open && self.sel_is_bar()
+    }
+
+    /// Enter: opens the detail pane on the selected bar.
+    pub fn open_detail(&mut self, cx: &mut Context<Self>) {
+        if self.sel_is_bar() {
+            self.detail_open = true;
+            self.sync_detail(cx);
+            cx.notify();
+        }
+    }
+
+    /// Shows the selected bar in the pane, when the pane is open.
+    fn sync_detail(&mut self, cx: &mut Context<Self>) {
+        if !self.detail_open {
+            return;
+        }
+        let span = match (self.data(), &self.sel) {
+            (Some(b), Some(sel)) => self.span_view(&b, sel),
+            _ => None,
+        };
+        match span {
+            Some(span) => self.detail.update(cx, |d, cx| d.show_span(span, cx)),
+            None => self.detail_open = false,
+        }
+    }
+
+    /// The detail pane's text for a selected bar. Formatting only: every
+    /// value is a field of core's lane, call or segment.
+    fn span_view(&self, b: &RunBreakdown, sel: &Sel) -> Option<SpanView> {
+        let lane = b.lanes.get(sel.lane())?;
+        let agent = lane_name(lane);
+        let k = |key: &str| t!(key).to_string();
+        let at = |ts: Ts| {
+            t!(
+                "detail.at",
+                clock = format::clock_secs(ts),
+                offset = format::duration(ts - b.start)
+            )
+            .to_string()
+        };
+        let when = |start: Ts, end: Ts| {
+            vec![
+                (k("detail.start"), at(start)),
+                (k("detail.end"), at(end)),
+                (k("detail.duration"), format::duration(end - start)),
+            ]
+        };
+        let subject = format!("{agent} · {}", self.title);
+        match sel {
+            Sel::Agent(_) => None,
+            Sel::Bar { bar, .. } => {
+                let s = lane.bars.get(*bar)?;
+                let (title, _) = bar_text(lane, s);
+                let kind = match &s.category {
+                    Category::Model => k("time.model"),
+                    Category::Other => k("time.other"),
+                    Category::Tool(name) => format!("{} · {name}", k("time.tools")),
+                    Category::Waiting(w) => wait_kind(*w),
+                };
+                let mut facts = vec![(k("detail.kind"), kind), (k("detail.agent"), agent)];
+                facts.extend(when(s.start, s.end));
+                let last = s.sources.len().saturating_sub(1);
+                let lines = s
+                    .sources
+                    .iter()
+                    .enumerate()
+                    .map(|(i, src)| {
+                        let label = match i {
+                            0 => k("detail.span_start"),
+                            i if i == last => k("detail.span_end"),
+                            _ => k("detail.span_inside"),
+                        };
+                        (label, src.at.clone())
+                    })
+                    .collect();
+                Some(SpanView {
+                    source: SourceRequest {
+                        what: title.clone(),
+                        subject,
+                        value: format::duration(s.end - s.start),
+                        sources: s.sources.clone(),
+                        marks: MARK_TIME,
+                    },
+                    title,
+                    sections: vec![SpanSection {
+                        heading: None,
+                        facts,
+                        lines,
+                    }],
+                })
+            }
+            Sel::Calls { calls, .. } => {
+                let calls: Vec<&Call> = calls.iter().filter_map(|&i| lane.calls.get(i)).collect();
+                let first = *calls.first()?;
+                let start = calls.iter().map(|c| c.start).min()?;
+                let end = calls.iter().map(|c| c.end).max()?;
+                let sources: Vec<Source> = calls
+                    .iter()
+                    .flat_map(|c| c.sources.iter().cloned())
+                    .collect();
+                let source = SourceRequest {
+                    what: call_title(first),
+                    subject,
+                    value: format::duration(end - start),
+                    sources,
+                    marks: MARK_TIME,
+                };
+                if let [one] = calls.as_slice() {
+                    let mut facts = vec![
+                        (k("detail.tool"), one.name.clone()),
+                        (k("detail.agent"), agent),
+                    ];
+                    facts.extend(call_facts(one, &when));
+                    return Some(SpanView {
+                        title: call_title(one),
+                        sections: vec![SpanSection {
+                            heading: None,
+                            facts,
+                            lines: call_lines(one),
+                        }],
+                        source,
+                    });
+                }
+                let mut head = vec![
+                    (k("detail.tool"), first.name.clone()),
+                    (k("detail.agent"), agent),
+                ];
+                head.extend(when(start, end));
+                let mut sections = vec![SpanSection {
+                    heading: None,
+                    facts: head,
+                    lines: Vec::new(),
+                }];
+                sections.extend(calls.iter().map(|c| SpanSection {
+                    heading: Some(call_title(c)),
+                    facts: call_facts(c, &when),
+                    lines: call_lines(c),
+                }));
+                Some(SpanView {
+                    title: t!("run.calls", count = format::count(calls.len() as u64)).to_string(),
+                    sections,
+                    source,
+                })
+            }
+        }
     }
 
     fn toggle(&mut self, lane: usize, cx: &mut Context<Self>) {
@@ -495,11 +671,17 @@ impl RunView {
             match row {
                 Some(r) => {
                     self.sel = Some(self.hit(&b, r, from_x));
+                    // Clicking a bar opens the detail pane (T-29).
+                    self.detail_open = self.sel_is_bar();
+                    self.sync_detail(cx);
                     if double {
                         self.fit_selection(cx);
                     }
                 }
-                None => self.sel = None,
+                None => {
+                    self.sel = None;
+                    self.detail_open = false;
+                }
             }
         }
         cx.notify();
@@ -1056,6 +1238,7 @@ impl RunView {
                             .cursor_pointer()
                             .on_click(cx.listener(move |v, _, _, cx| {
                                 v.sel = Some(Sel::Agent(l));
+                                v.detail_open = false;
                                 cx.notify();
                             }))
                             .child(lane_name(lane)),
@@ -1089,7 +1272,6 @@ impl RunView {
         let agent_selected = matches!(sel, Some(Sel::Agent(_))) && matches!(row, Row::Agent(_));
         let highlight =
             agent_selected || (deepest == Some(lane_ix) && matches!(row, Row::Agent(_)));
-        let pop = self.popover(b, row, ix, cx);
 
         let canvas_el = row_canvas(b.clone(), row, self.view, *t, sel, drag);
         div()
@@ -1112,109 +1294,9 @@ impl RunView {
                             v.press_row(Some(row), e, cx)
                         }),
                     )
-                    .child(canvas_el)
-                    .children(pop),
+                    .child(canvas_el),
             )
             .into_any_element()
-    }
-
-    /// The popover for the selected bar, in the row that holds it. It sits
-    /// above the bar, or beside it in the first row.
-    fn popover(
-        &self,
-        b: &RunBreakdown,
-        row: Row,
-        ix: usize,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let sel = self.sel.as_ref()?;
-        let lane = &b.lanes[row.lane()];
-        let w = self.width();
-        let (title, details, sources, span) = match (sel, row) {
-            (Sel::Bar { lane: l, bar }, Row::Agent(r)) if *l == r => {
-                let s = &lane.bars[*bar];
-                let (title, details) = bar_text(lane, s);
-                (title, details, s.sources.clone(), (s.start, s.end))
-            }
-            (Sel::Calls { lane: l, calls }, Row::Tool(r, ti))
-                if *l == r
-                    && calls
-                        .first()
-                        .is_some_and(|&c| lane.calls[c].name == lane.tools[ti].name) =>
-            {
-                let (title, details) = calls_text(lane, calls);
-                let sources = calls
-                    .iter()
-                    .flat_map(|&c| lane.calls[c].sources.iter().cloned())
-                    .collect();
-                let s = calls.iter().map(|&c| lane.calls[c].start).min()?;
-                let e = calls.iter().map(|&c| lane.calls[c].end).max()?;
-                (title, details, sources, (s, e))
-            }
-            _ => return None,
-        };
-        let (x0, x1) = timeline::bar_x(span.0, span.1, self.view, w, 2.0)?;
-        let t = tokens(cx);
-        let req = SourceRequest {
-            what: title.clone(),
-            subject: format!("{} · {}", lane_name(lane), self.title),
-            value: format::duration(span.1 - span.0),
-            sources,
-            marks: MARK_TIME,
-        };
-        let pop = div()
-            .occlude()
-            .bg(t.board)
-            .border_1()
-            .border_color(t.ink)
-            .px(px(14.))
-            .py(px(5.))
-            .flex()
-            .items_center()
-            .gap(px(20.))
-            .whitespace_nowrap()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(div().text(Text::Data).child(title))
-                    .children(
-                        details
-                            .into_iter()
-                            .map(|d| div().text(Text::Caption).text_color(t.ink_muted).child(d)),
-                    ),
-            )
-            .child(
-                div()
-                    .id("run-pop-open")
-                    .text(Text::Data)
-                    .cursor_pointer()
-                    .border_b_1()
-                    .border_dashed()
-                    .border_color(t.ink)
-                    .hover(|s| s.bg(t.label).text_color(t.board))
-                    .on_click(move |_, _, cx| nav::open_source(req.clone(), cx))
-                    .child(t!("common.open_lines").to_string()),
-            );
-        let a = anchored()
-            .position_mode(AnchoredPositionMode::Local)
-            .snap_to_window_with_margin(px(8.));
-        let a = if ix == 0 {
-            a.anchor(gpui::Anchor::TopLeft)
-                .position(point(px(x1 + 10.), px(0.)))
-        } else {
-            a.anchor(gpui::Anchor::BottomLeft)
-                .position(point(px(x0), px(-2.)))
-        };
-        // Anchored to the plot's top-left corner, not to where it would flow.
-        Some(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .child(deferred(a.child(pop)).with_priority(1))
-                .into_any_element(),
-        )
     }
 
     fn render_tokens(&self, b: &RunBreakdown, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1260,7 +1342,7 @@ impl RunView {
             .id("run-tokens")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .overflow_scroll()
             .px(space::PANEL_PAD)
             .pb(px(6.))
             .flex()
@@ -1421,7 +1503,7 @@ fn tool_groups(lane: &Lane, ti: usize, view: View, w: f32) -> Vec<timeline::Grou
     )
 }
 
-/// The popover text for a segment in an agent row.
+/// The title of a segment in an agent row, and its time.
 fn bar_text(lane: &Lane, s: &Segment) -> (String, Vec<String>) {
     let ms = s.end - s.start;
     match &s.category {
@@ -1444,43 +1526,61 @@ fn bar_text(lane: &Lane, s: &Segment) -> (String, Vec<String>) {
     }
 }
 
-/// The popover text for calls drawn as one bar.
-fn calls_text(lane: &Lane, calls: &[usize]) -> (String, Vec<String>) {
-    let line = |i: usize| {
-        let c = &lane.calls[i];
-        let mut parts = vec![c.name.clone(), format::duration(c.ms())];
-        if c.is_error {
-            parts.push(t!("run.call_error").to_string());
-        }
-        if !c.has_result {
-            parts.push(t!("run.no_result").to_string());
-        }
-        parts.join("  ")
+/// The kind of a wait, without its time.
+fn wait_kind(kind: WaitKind) -> String {
+    match kind {
+        WaitKind::User => t!("detail.wait_user"),
+        WaitKind::Permission => t!("detail.wait_permission"),
+        WaitKind::Coordinator => t!("detail.wait_coordinator"),
+        WaitKind::Subagent => t!("detail.wait_subagent"),
+    }
+    .to_string()
+}
+
+/// A call's target on one line, or its tool when it has none.
+fn call_title(c: &Call) -> String {
+    Some(format::one_line(&c.target))
+        .filter(|x| !x.is_empty())
+        .map(|x| crate::widgets::clip(x, 90).to_string())
+        .unwrap_or_else(|| c.name.clone())
+}
+
+/// A call's times, target and outcome, for the detail pane.
+fn call_facts(c: &Call, when: &dyn Fn(Ts, Ts) -> Vec<(String, String)>) -> Vec<(String, String)> {
+    let k = |key: &str| t!(key).to_string();
+    let mut facts = when(c.start, c.end);
+    if !c.target.is_empty() {
+        facts.push((k("detail.target"), c.target.clone()));
+    }
+    let result = if !c.has_result {
+        k("run.no_result")
+    } else if c.is_error {
+        k("run.call_error")
+    } else {
+        k("detail.returned")
     };
-    if let [one] = calls {
-        let c = &lane.calls[*one];
-        let title = Some(format::one_line(&c.target))
-            .filter(|x| !x.is_empty())
-            .map(|x| crate::widgets::clip(x, 90).to_string())
-            .unwrap_or_else(|| c.name.clone());
-        return (title, vec![line(*one)]);
+    facts.push((k("detail.result"), result));
+    if c.asked_user {
+        facts.push((k("detail.permission"), k("detail.asked_user")));
     }
-    let mut details: Vec<String> = calls
+    facts
+}
+
+/// The lines behind a call: its `tool_use` line, then its result line, which
+/// also holds the permission answer when the user was asked.
+fn call_lines(c: &Call) -> Vec<(String, micromanage_core::source::LineRef)> {
+    c.sources
         .iter()
-        .take(POP_CALLS)
-        .map(|&i| {
-            let c = &lane.calls[i];
-            let target = crate::widgets::clip(format::one_line(&c.target), 60);
-            format!("{}  {target}", line(i))
+        .enumerate()
+        .map(|(i, s)| {
+            let label = match i {
+                0 => t!("detail.line_tool_use"),
+                _ if c.asked_user => t!("detail.line_result_permission"),
+                _ => t!("detail.line_tool_result"),
+            };
+            (label.to_string(), s.at.clone())
         })
-        .collect();
-    if calls.len() > POP_CALLS {
-        details.push(t!("run.more_calls", count = calls.len() - POP_CALLS).to_string());
-    }
-    (
-        t!("run.calls", count = format::count(calls.len() as u64)).to_string(),
-        details,
-    )
+        .collect()
 }
 
 const TOKEN_COLS: [(&str, f32); 6] = [
@@ -1492,6 +1592,18 @@ const TOKEN_COLS: [(&str, f32); 6] = [
     ("tokens.estimate", 90.),
 ];
 const TOKENS_COL: f32 = 290.;
+/// The narrowest the token tables get: a 180 px name column, the fixed
+/// columns and the row padding. A narrower panel scrolls sideways, as when
+/// the detail pane is open.
+const TOKEN_TABLE_MIN: f32 = 180.
+    + TOKENS_COL
+    + TOKEN_COLS[0].1
+    + TOKEN_COLS[1].1
+    + TOKEN_COLS[2].1
+    + TOKEN_COLS[3].1
+    + TOKEN_COLS[4].1
+    + TOKEN_COLS[5].1
+    + 20.;
 const TOKEN_BAR: f32 = 180.;
 
 /// Column 0 is the agent or turn, 1 is tokens, then [`TOKEN_COLS`] in order.
@@ -1599,6 +1711,7 @@ fn token_head(
     };
     let mut row = div()
         .h(px(27.))
+        .min_w(px(TOKEN_TABLE_MIN))
         .flex_none()
         .flex()
         .items_end()
@@ -1671,6 +1784,7 @@ fn token_row(
         .id(id)
         .group(ROW_GROUP)
         .h(px(27.))
+        .min_w(px(TOKEN_TABLE_MIN))
         .flex_none()
         .flex()
         .items_center()
@@ -2093,19 +2207,37 @@ impl Render for RunView {
                 .into_any_element()
         };
         page = match (&self.load, b) {
-            (Load::Ready(_), Some(b)) => page.child(self.render_split(&b, cx)).child(
-                RUN_TOKENS.track(
-                    div()
-                        .flex_1()
-                        .min_h_0()
+            (Load::Ready(_), Some(b)) => {
+                let main = RUN_TOKENS.track(
+                    RUN_DETAIL
+                        .other(div())
+                        .h_full()
                         .flex()
                         .flex_col()
                         .child(self.render_timeline(&b, cx))
                         .child(RUN_TOKENS.gap())
                         .child(self.render_tokens(&b, cx)),
                     px(0.),
-                ),
-            ),
+                );
+                let detail = self.detail_shown().then(|| {
+                    RUN_DETAIL
+                        .sized(panel(t), cx)
+                        .h_full()
+                        .child(self.detail.clone())
+                });
+                page.child(self.render_split(&b, cx)).child(
+                    RUN_DETAIL.track(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .child(main)
+                            .children(detail.is_some().then(|| RUN_DETAIL.gap()))
+                            .children(detail),
+                        px(0.),
+                    ),
+                )
+            }
             (Load::Reading, _) => page.child(message(t!("run.loading").to_string())),
             (Load::Unparsed, _) => page.child(
                 panel(t)
@@ -2172,6 +2304,82 @@ mod tests {
         assert_eq!(next_sort(d, 3), Some((3, ColumnSort::Ascending)));
         assert_eq!(next_sort(Some((3, ColumnSort::Ascending)), 3), None);
         assert_eq!(next_sort(d, 4), Some((4, ColumnSort::Descending)));
+    }
+
+    fn call(asked_user: bool, lines: &[u32]) -> Call {
+        let f: Arc<str> = "agent-a.jsonl".into();
+        Call {
+            id: "toolu_1".into(),
+            name: "Bash".into(),
+            target: "cargo test".into(),
+            start: 1_000,
+            end: 21_000,
+            has_result: lines.len() > 1,
+            is_error: false,
+            asked_user,
+            sources: lines
+                .iter()
+                .map(|&line| Source {
+                    at: micromanage_core::source::LineRef {
+                        file: f.clone(),
+                        line,
+                    },
+                    role: micromanage_core::source::SourceRole::Counted,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_call_lists_its_tool_use_then_its_result() {
+        let labels = |c: &Call| {
+            call_lines(c)
+                .into_iter()
+                .map(|(l, at)| (l, at.line))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            labels(&call(false, &[6, 7])),
+            vec![
+                (t!("detail.line_tool_use").to_string(), 6),
+                (t!("detail.line_tool_result").to_string(), 7)
+            ]
+        );
+        // The result line holds the permission answer.
+        assert_eq!(
+            labels(&call(true, &[6, 7]))[1].0,
+            t!("detail.line_result_permission").to_string()
+        );
+        assert_eq!(labels(&call(false, &[6])).len(), 1);
+    }
+
+    #[test]
+    fn call_facts_say_how_the_call_ended() {
+        let when = |a: Ts, b: Ts| vec![("span".to_string(), format!("{a}-{b}"))];
+        let facts = call_facts(&call(true, &[6, 7]), &when);
+        let get = |k: &str| {
+            facts
+                .iter()
+                .find(|(n, _)| n.as_str() == t!(k))
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(facts[0].1, "1000-21000");
+        assert_eq!(get("detail.target").as_deref(), Some("cargo test"));
+        assert_eq!(
+            get("detail.result"),
+            Some(t!("detail.returned").to_string())
+        );
+        assert_eq!(
+            get("detail.permission"),
+            Some(t!("detail.asked_user").to_string())
+        );
+        let open = call_facts(&call(false, &[6]), &when);
+        assert!(open.iter().any(|(_, v)| v.as_str() == t!("run.no_result")));
+        assert!(
+            !open
+                .iter()
+                .any(|(n, _)| n.as_str() == t!("detail.permission"))
+        );
     }
 
     #[test]

@@ -117,4 +117,4 @@ Durations are `MM:SS`, or `HH:MM:SS` from one hour. Numbers align right.
 | Corners | Square |
 | Focus ring | 2 px, offset 2 px |
 
-Every panel has a box. Only call popovers and messages sit inside another box.
+Every panel has a box. Only messages sit inside another box.

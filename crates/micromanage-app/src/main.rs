@@ -1,6 +1,7 @@
 //! MicroManage desktop app. It renders what `micromanage-core` produces and
 //! computes no metrics of its own.
 
+mod detail_pane;
 mod find;
 mod format;
 mod nav;

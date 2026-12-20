@@ -10,6 +10,7 @@ pub mod detect;
 pub mod discovery;
 pub mod history;
 pub mod index;
+pub mod line_detail;
 pub mod overview;
 pub mod parse;
 pub mod prices;

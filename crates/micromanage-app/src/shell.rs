@@ -183,7 +183,7 @@ impl Shell {
                 self.stack.push(Shown::Run(v));
             }
             Page::Source(req) => {
-                let v = cx.new(|_| SourceView::new(*req));
+                let v = cx.new(|cx| SourceView::new(*req, cx));
                 self.stack.push(Shown::Source(v));
             }
         }
@@ -197,7 +197,12 @@ impl Shell {
         } else if let Some(r) = self.run()
             && r.update(cx, |r, cx| r.clear_selection(cx))
         {
-            // Esc clears the timeline's selection before it goes back.
+            // Esc closes the detail pane, then clears the timeline's
+            // selection, before it goes back.
+        } else if let Some(s) = self.source()
+            && s.update(cx, |s, cx| s.close_detail(cx))
+        {
+            // Esc closes the line detail pane before it goes back.
         } else {
             self.stack.pop();
         }
@@ -221,6 +226,10 @@ impl Shell {
 
     /// Where J, K and Enter act: the table on screen, if any.
     fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
+        if let Some(s) = self.source() {
+            s.update(cx, |s, cx| s.step(by, cx));
+            return;
+        }
         if !self.stack.is_empty() {
             return;
         }
@@ -261,6 +270,8 @@ impl Shell {
         ];
         let here = match (self.stack.last(), self.tab) {
             (Some(Shown::Source(_)), _) => vec![
+                (k("keys.rows"), k("shortcuts.lines")),
+                (k("keys.enter"), k("shortcuts.line_detail")),
                 (k("keys.next_match"), k("shortcuts.next_match")),
                 (k("keys.copy"), k("shortcuts.copy")),
             ],
@@ -271,6 +282,7 @@ impl Shell {
                 (k("keys.open"), k("shortcuts.open_anyway")),
             ],
             (Some(Shown::Run(_)), _) => vec![
+                (k("keys.enter"), k("shortcuts.call_detail")),
                 (k("keys.fit"), k("shortcuts.fit")),
                 (k("keys.zoom"), k("shortcuts.zoom")),
                 (k("keys.expand"), k("shortcuts.expand")),
@@ -643,6 +655,14 @@ impl Render for Shell {
                 }
             }))
             .on_action(cx.listener(|v, _: &OpenRow, _, cx| {
+                if let Some(s) = v.source() {
+                    s.update(cx, |s, cx| s.open_selected(cx));
+                    return;
+                }
+                if let Some(r) = v.run() {
+                    r.update(cx, |r, cx| r.open_detail(cx));
+                    return;
+                }
                 if !v.stack.is_empty() {
                     return;
                 }

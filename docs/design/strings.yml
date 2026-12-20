@@ -440,6 +440,134 @@ source:
   end_of_file:
     en: "End of file"
 
+detail:
+  title:
+    en: "Line %{line}"
+  close:
+    en: "Close"
+  tab_parsed:
+    en: "Parsed"
+  tab_raw:
+    en: "Raw JSON"
+  line:
+    en: "Line"
+  type:
+    en: "Type"
+  timestamp:
+    en: "Timestamp"
+  agent:
+    en: "Agent"
+  main_agent:
+    en: "Main session"
+  file:
+    en: "File"
+  line_number:
+    en: "Line number"
+  uuid:
+    en: "uuid"
+  parent_uuid:
+    en: "parentUuid"
+  message_id:
+    en: "message.id"
+  model:
+    en: "Model"
+  content:
+    en: "Content"
+  no_content:
+    en: "This line has no message content."
+  block_text:
+    en: "text"
+  block_thinking:
+    en: "thinking"
+  block_tool_use:
+    en: "tool_use"
+  block_tool_result:
+    en: "tool_result"
+  block_error:
+    en: "is_error"
+  block_id:
+    en: "id %{id}"
+  block_for:
+    en: "for %{id}"
+  empty_block:
+    en: "Empty"
+  usage:
+    en: "Usage"
+  input:
+    en: "Input"
+  output:
+    en: "Output"
+  cache_read:
+    en: "Cache read"
+  cache_write:
+    en: "Cache write"
+  cache_write_5m:
+    en: "Cache write 5m"
+  cache_write_1h:
+    en: "Cache write 1h"
+  same_message:
+    en: "Same message"
+  same_message_help:
+    en: "Claude Code writes one line per content block and repeats the usage on each. The app counts the usage once, from the last line."
+  message_line:
+    en: "Line %{line}"
+  this_line:
+    en: "this line"
+  usage_counted:
+    en: "usage counted"
+  unparsed_help:
+    en: "The parser does not know this line, so only its raw JSON is shown. Reason: %{reason}."
+  cut:
+    en: "Cut at %{shown} of %{total} characters."
+  absent:
+    en: "none"
+  back:
+    en: "Back"
+  kind:
+    en: "Kind"
+  tool:
+    en: "Tool"
+  start:
+    en: "Start"
+  end:
+    en: "End"
+  duration:
+    en: "Duration"
+  at:
+    en: "%{clock}, %{offset} into the run"
+  target:
+    en: "Target"
+  result:
+    en: "Result"
+  returned:
+    en: "returned"
+  permission:
+    en: "Permission"
+  asked_user:
+    en: "asked the user"
+  lines:
+    en: "Lines"
+  line_tool_use:
+    en: "tool_use"
+  line_tool_result:
+    en: "tool_result"
+  line_result_permission:
+    en: "tool_result, permission"
+  span_start:
+    en: "start"
+  span_end:
+    en: "end"
+  span_inside:
+    en: "in between"
+  wait_user:
+    en: "Waiting on user"
+  wait_permission:
+    en: "Waiting on permission"
+  wait_coordinator:
+    en: "Waiting on coordinator"
+  wait_subagent:
+    en: "Waiting on subagent"
+
 settings:
   title:
     en: "Settings"
@@ -591,6 +719,12 @@ shortcuts:
     en: "Show the shortcuts"
   rows:
     en: "Next, previous row"
+  lines:
+    en: "Next, previous line"
+  line_detail:
+    en: "Open the line's details"
+  call_detail:
+    en: "Open the selected call's details"
   select:
     en: "Select"
   mark:

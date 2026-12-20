@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "20261220T175217Z-dc01f5",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "df26b0df-5869-4d11-ae1d-30d5eaeb6adc",
+  "name": "hopback build: T-27 Line detail pane for transcript lines",
+  "objective_task_id": "T-27",
+  "status": "active",
+  "launched": true,
+  "started_at": "2026-12-20T17:52:17.451415Z",
+  "checkpoints": [
+    {
+      "at": "2026-12-20T18:08:49.3397411Z",
+      "file": "sessions/20261220T175217Z-dc01f5.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-20T18:24:26.272312Z",
+      "file": "sessions/20261220T175217Z-dc01f5.checkpoint-2.md"
+    }
+  ]
+}

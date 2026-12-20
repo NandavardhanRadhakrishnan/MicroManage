@@ -41,13 +41,14 @@
       "description": "Wherever a transcript line is shown clipped (the source view's line list first), clicking a line or pressing Enter opens a side pane on the right with the line parsed, like a log or trace document view in Kibana or HyperDX. Sections: what the line is (type, timestamp, agent, file and line number, uuid, parentUuid, message.id); model; content blocks one by one (text, thinking, tool_use with name and formatted input, tool_result with content and is_error); usage (input, output, cache read, cache write 5m and 1h); other lines that repeat the same message.id, each one clickable; a Raw JSON tab showing the whole line formatted. Parsing lives in micromanage-core (a line-detail function returning a plain struct); the app only renders it, keeping the core/app boundary. A line type the parser does not know shows only Raw JSON plus an 'unparsed (version X)' label, never a partial parse. Esc closes the pane. All text goes in strings.yml, and the pane is added to docs/design (widgets.md, interactions.md). The pane is reused by the timeline span click (T-29) and should be reusable by later views. Built together with T-29 in one build session (developer's choice, 2026-12-20): T-27 first, then T-29 on top of it, shipped as one change.",
       "type": "feature",
       "priority": "high",
-      "status": "planned",
+      "status": "completed",
       "rank": 3,
       "depends_on": [
         "T-15"
       ],
       "created_at": "2026-12-20T15:10:13.3374425Z",
-      "updated_at": "2026-12-20T17:50:59.7525683Z",
+      "updated_at": "2026-12-20T18:08:49.2678568Z",
+      "completed_at": "2026-12-20T18:08:49.2678568Z",
       "source_session": "20261220T150105Z-c063c5",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -58,14 +59,15 @@
       "description": "On the run breakdown, clicking a call bar (span) or pressing Enter on a selected one opens the detail pane from T-27 at call level. The pane replaces the small popover, which is removed (developer's choice, 2026-12-20). Call level shows tool, agent, start, end, duration and the targets, then the lines behind the call (tool_use line, tool_result line, any permission wait); each opens that line's detail inside the pane. Keyboard and Esc behaviour stay as today (Esc closes the pane first, then clears the selection). Update docs/design interactions.md, which still describes the popover. Built together with T-29 in one build session (developer's choice, 2026-12-20): T-27 first, then T-29 on top of it, shipped as one change.",
       "type": "improvement",
       "priority": "high",
-      "status": "planned",
+      "status": "completed",
       "rank": 4,
       "depends_on": [
         "T-16",
         "T-27"
       ],
       "created_at": "2026-12-20T15:10:13.3374425Z",
-      "updated_at": "2026-12-20T17:50:59.7525683Z",
+      "updated_at": "2026-12-20T18:24:26.2114412Z",
+      "completed_at": "2026-12-20T18:24:26.2114412Z",
       "source_session": "20261220T150105Z-c063c5",
       "recorded_by": "claude-code",
       "origin": "user_requested"

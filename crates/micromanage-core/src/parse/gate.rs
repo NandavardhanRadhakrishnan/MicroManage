@@ -27,7 +27,7 @@ use crate::transcript::{
 };
 
 /// Non-conversation line types seen in Claude Code 2.1.x. Skipped silently.
-const KNOWN_METADATA: &[&str] = &[
+pub(crate) const KNOWN_METADATA: &[&str] = &[
     "agent-name",
     "ai-title",
     "api-request",

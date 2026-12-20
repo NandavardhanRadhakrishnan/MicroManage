@@ -1,26 +1,26 @@
 {
   "schema_version": 1,
-  "revision": 29,
-  "updated_at": "2026-12-20T17:51:07.0959277Z",
+  "revision": 31,
+  "updated_at": "2026-12-20T18:24:26.4526941Z",
   "updated_by": {
-    "session": "20261220T174836Z-8792a3",
+    "session": "20261220T175217Z-dc01f5",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "T-28 (resizable panes) is done, verified in the app, committed and pushed to main. Next build session does T-27 (line detail pane) and T-29 (timeline span click opens it) together, as the developer asked.",
+  "bottom_line": "T-27 (line detail pane) and T-29 (timeline bar click opens it, popover removed) are built and verified in the app. Not committed yet; waiting for the developer.",
   "recommended_next": {
-    "task_id": "T-27",
-    "reason": "Build T-27 (line detail pane) and T-29 (span click opens it) together in one session, per the developer. The pane unblocks T-29 and is the shared pane for T-17 to T-20; its width separator is a pane::Split (sized: Last, gapped: true, key e.g. source.detail)."
+    "task_id": "T-24",
+    "reason": "Small visible bug in the sign-off details; a quick fix after the detail pane change is committed."
   },
   "alternatives": [
     {
-      "task_id": "T-24",
-      "reason": "Small visible bug: 'Open anyway' pushed off-screen in the sign-off details; could be a short warm-up."
+      "task_id": "T-17",
+      "reason": "Next major view; uses the shared detail pane and resizable panes."
     },
     {
-      "task_id": "T-17",
-      "reason": "Next major view once the detail pane exists."
+      "task_id": "T-25",
+      "reason": "J/K on the timeline would pair well with the new detail pane."
     }
   ]
 }

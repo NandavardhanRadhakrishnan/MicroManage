@@ -1,21 +1,27 @@
 //! Source view (screen 07): where every number lands. The number and its
 //! files on the left, the transcript on the right with the counted lines
 //! highlighted. Back or Esc returns to the screen it came from.
+//!
+//! Clicking a line, or Enter, opens it in the line detail pane on the right
+//! (T-27). J and K move through the lines and the pane follows. Esc closes
+//! the pane before it goes back.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use gpui::{
-    ClipboardItem, Context, InteractiveElement, IntoElement, ParentElement, Render, ScrollStrategy,
-    StatefulInteractiveElement, Styled, UniformListScrollHandle, Window, div, px, uniform_list,
+    AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    Render, ScrollStrategy, StatefulInteractiveElement, Styled, Subscription,
+    UniformListScrollHandle, Window, div, px, uniform_list,
 };
-use micromanage_core::source::{LineKind, SourceRole, by_file, line_kind, read_lines};
+use micromanage_core::source::{LineKind, LineRef, SourceRole, by_file, line_kind, read_lines};
 use rust_i18n::t;
 
+use crate::detail_pane::{DetailEvent, DetailPane};
 use crate::format;
 use crate::nav::{self, SourceRequest};
-use crate::pane::SOURCE_PARTS;
+use crate::pane::{SOURCE_DETAIL, SOURCE_PARTS};
 use crate::store::home_dir;
 use crate::theme::{Text, TextStyle, panel, space, tokens};
 use crate::widgets::{ButtonKind, around_marks, button, checkbox, code, json_text};
@@ -30,9 +36,14 @@ pub struct SourceView {
     /// Lines of the selected file. `None` when it could not be read.
     lines: Option<Arc<Vec<String>>>,
     only_counted: bool,
-    /// The line last jumped to with "Next match".
+    /// The selected line: clicked, stepped to with J and K, or jumped to with
+    /// "Next match".
     cursor: Option<u32>,
     scroll: UniformListScrollHandle,
+    detail: Entity<DetailPane>,
+    /// The detail pane is on screen, showing the selected line.
+    detail_open: bool,
+    _sub: Subscription,
 }
 
 fn home() -> Option<String> {
@@ -40,8 +51,21 @@ fn home() -> Option<String> {
 }
 
 impl SourceView {
-    pub fn new(req: SourceRequest) -> Self {
+    pub fn new(req: SourceRequest, cx: &mut Context<Self>) -> Self {
         let files = by_file(&req.sources);
+        let detail = cx.new(|_| DetailPane::new());
+        let sub = cx.subscribe(&detail, |v, _, e: &DetailEvent, cx| match e {
+            DetailEvent::Close => {
+                v.close_detail(cx);
+            }
+            DetailEvent::Opened(at) => {
+                if v.files.get(v.file).is_some_and(|(f, _)| *f == at.file) {
+                    v.cursor = Some(at.line);
+                    v.scroll_to(at.line, ScrollStrategy::Center);
+                    cx.notify();
+                }
+            }
+        });
         let mut v = SourceView {
             req,
             files,
@@ -50,27 +74,94 @@ impl SourceView {
             only_counted: false,
             cursor: None,
             scroll: UniformListScrollHandle::new(),
+            detail,
+            detail_open: false,
+            _sub: sub,
         };
-        v.load();
+        v.load(cx);
         v
     }
 
-    fn load(&mut self) {
-        self.lines = self
-            .files
-            .get(self.file)
-            .and_then(|(f, _)| read_lines(Path::new(&**f)).ok())
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let file = self.files.get(self.file).map(|(f, _)| f.clone());
+        self.lines = file
+            .as_ref()
+            .and_then(|f| read_lines(Path::new(&**f)).ok())
             .map(Arc::new);
+        if let (Some(f), Some(lines)) = (file, self.lines.clone()) {
+            self.detail.update(cx, |d, _| d.set_lines(f, lines));
+        }
         self.cursor = None;
         self.jump(1);
+        self.follow(cx);
     }
 
     fn select_file(&mut self, i: usize, cx: &mut Context<Self>) {
         if i != self.file && i < self.files.len() {
             self.file = i;
-            self.load();
+            self.load(cx);
             cx.notify();
         }
+    }
+
+    fn scroll_to(&self, line: u32, strategy: ScrollStrategy) {
+        if let Some(ix) = self.shown().iter().position(|x| *x == line) {
+            self.scroll.scroll_to_item(ix, strategy);
+        }
+    }
+
+    /// Shows the selected line in the detail pane, when the pane is open.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let (Some(line), Some((file, _))) = (self.cursor, self.files.get(self.file)) else {
+            return;
+        };
+        if !self.detail_open {
+            return;
+        }
+        let at = LineRef {
+            file: file.clone(),
+            line,
+        };
+        if self.detail.read(cx).shown() != Some(&at) {
+            self.detail.update(cx, |d, cx| d.open(&at, cx));
+        }
+    }
+
+    /// Selects a line. `open` also opens the detail pane.
+    fn select_line(&mut self, line: u32, open: bool, cx: &mut Context<Self>) {
+        self.cursor = Some(line);
+        self.detail_open |= open;
+        self.scroll_to(line, ScrollStrategy::Nearest);
+        self.follow(cx);
+        cx.notify();
+    }
+
+    /// Enter: opens the selected line, or the first line shown.
+    pub fn open_selected(&mut self, cx: &mut Context<Self>) {
+        if let Some(line) = self.cursor.or_else(|| self.shown().first().copied()) {
+            self.select_line(line, true, cx);
+        }
+    }
+
+    /// J and K: the next or previous line shown.
+    pub fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let shown = self.shown();
+        if shown.is_empty() {
+            return;
+        }
+        let at = self.cursor.and_then(|c| shown.iter().position(|x| *x == c));
+        let ix = match at {
+            Some(i) => i.saturating_add_signed(by).min(shown.len() - 1),
+            None => 0,
+        };
+        self.select_line(shown[ix], false, cx);
+    }
+
+    /// Esc closes the pane first. Returns whether it was open.
+    pub fn close_detail(&mut self, cx: &mut Context<Self>) -> bool {
+        let was = std::mem::take(&mut self.detail_open);
+        cx.notify();
+        was
     }
 
     /// Line numbers shown, in order.
@@ -109,14 +200,13 @@ impl SourceView {
             });
         if let Some(l) = next {
             self.cursor = Some(l);
-            if let Some(ix) = self.shown().iter().position(|x| *x == l) {
-                self.scroll.scroll_to_item(ix, ScrollStrategy::Center);
-            }
+            self.scroll_to(l, ScrollStrategy::Center);
         }
     }
 
     pub fn next_match(&mut self, cx: &mut Context<Self>) {
         self.jump(1);
+        self.follow(cx);
         cx.notify();
     }
 
@@ -128,6 +218,19 @@ impl SourceView {
                 lines.join(",")
             )));
         }
+    }
+
+    /// Both separators follow their drags. Each one keeps room for the pane
+    /// beyond its neighbour, so the lines never go below their minimum.
+    fn track(&self, panes: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+        let gap = f32::from(space::GAP);
+        let parts = if self.detail_open {
+            SOURCE_PARTS.beside(SOURCE_DETAIL.stored(cx) + gap)
+        } else {
+            SOURCE_PARTS
+        };
+        let detail = SOURCE_DETAIL.beside(SOURCE_PARTS.stored(cx) + gap);
+        detail.track(parts.track(panes, px(0.)), px(0.))
     }
 
     fn render_parts(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -229,6 +332,7 @@ impl SourceView {
         );
         let cursor = self.cursor;
         let keys = self.req.marks;
+        let view = cx.entity().downgrade();
         // One more row after the last line says "End of file".
         let count = shown.len() + 1;
         let list = uniform_list("source-lines", count, move |range, _, _| {
@@ -244,7 +348,8 @@ impl SourceView {
                             .flex()
                             .items_center()
                             .text_color(t.ink_muted)
-                            .child(t!("source.end_of_file").to_string());
+                            .child(t!("source.end_of_file").to_string())
+                            .into_any_element();
                     };
                     let full = lines.get(n as usize - 1).map_or("", String::as_str);
                     let role = roles.get(&n).copied();
@@ -271,7 +376,9 @@ impl SourceView {
                     } else {
                         div().text_color(t.ink_muted).child(text.to_string())
                     };
+                    let view = view.clone();
                     let row = code(&t)
+                        .id(("line", n as usize))
                         .h(px(24.))
                         .px(px(10.))
                         .flex()
@@ -294,14 +401,24 @@ impl SourceView {
                                 .text_color(t.ink_muted)
                                 .child(label),
                         )
-                        .child(body.flex_1().min_w_0().overflow_hidden());
-                    match role {
-                        Some(SourceRole::Counted) if cursor == Some(n) => {
-                            row.bg(t.soft_hl).border_l_2().border_color(t.fill_hl)
-                        }
-                        Some(SourceRole::Counted) => row.bg(t.soft_hl),
-                        _ => row,
-                    }
+                        .child(body.flex_1().min_w_0().overflow_hidden())
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            view.update(cx, |v, cx| v.select_line(n, true, cx)).ok();
+                        });
+                    let counted = role == Some(SourceRole::Counted);
+                    let row = if counted {
+                        row.bg(t.soft_hl)
+                    } else {
+                        row.hover(|s| s.bg(t.ground))
+                    };
+                    let row = if cursor == Some(n) {
+                        let row = row.border_l_2().border_color(t.fill_hl);
+                        if counted { row } else { row.bg(t.ground) }
+                    } else {
+                        row
+                    };
+                    row.into_any_element()
                 })
                 .collect()
         })
@@ -394,23 +511,27 @@ impl Render for SourceView {
                 t,
                 |_, _, cx| nav::back(cx),
             ));
+        let detail = self.detail_open.then(|| {
+            SOURCE_DETAIL
+                .sized(panel(t), cx)
+                .h_full()
+                .child(self.detail.clone())
+        });
+        let panes = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .child(self.render_parts(cx))
+            .child(SOURCE_PARTS.gap())
+            .child(self.render_lines(cx))
+            .children(detail.is_some().then(|| SOURCE_DETAIL.gap()))
+            .children(detail);
         div()
             .size_full()
             .flex()
             .flex_col()
             .gap(space::GAP)
             .child(header)
-            .child(
-                SOURCE_PARTS.track(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .child(self.render_parts(cx))
-                        .child(SOURCE_PARTS.gap())
-                        .child(self.render_lines(cx)),
-                    px(0.),
-                ),
-            )
+            .child(self.track(panes, cx))
     }
 }
