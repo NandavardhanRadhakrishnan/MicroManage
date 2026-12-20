@@ -3,6 +3,7 @@
 //! This crate has no UI and no network dependency. Every number it produces
 //! can be traced back to the transcript lines it came from.
 
+pub mod attribution;
 pub mod discovery;
 pub mod index;
 pub mod parse;

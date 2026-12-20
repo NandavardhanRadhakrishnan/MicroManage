@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
+use micromanage_core::attribution::{run_tokens, segments, time_split};
 use micromanage_core::index::Index;
 
 fn main() {
@@ -61,4 +62,33 @@ fn main() {
     );
     let size = std::fs::metadata(&db).map(|m| m.len()).unwrap_or(0);
     println!("index file: {:.1} MB", size as f64 / 1e6);
+
+    let t = Instant::now();
+    let (mut agents, mut broken) = (0, 0);
+    let (mut wall, mut model, mut tools, mut waiting, mut other, mut tokens) =
+        (0i64, 0i64, 0i64, 0i64, 0i64, 0u64);
+    for s in sessions.iter().filter(|s| !s.is_unparsed()) {
+        tokens += run_tokens(s).value.total();
+        for i in 0..s.agents.len() {
+            let v = time_split(&segments(s, i)).value;
+            agents += 1;
+            if v.model_ms + v.tools_total() + v.waiting_total() + v.other_ms != v.wall_ms {
+                broken += 1;
+            }
+            wall += v.wall_ms;
+            model += v.model_ms;
+            tools += v.tools_total();
+            waiting += v.waiting_total();
+            other += v.other_ms;
+        }
+    }
+    let pct = |x: i64| 100.0 * x as f64 / wall.max(1) as f64;
+    println!(
+        "attribution: {agents} agents ({broken} not summing to wall), model {:.1}%, tools {:.1}%, waiting {:.1}%, other {:.1}%, {tokens} tokens, in {:.2} s",
+        pct(model),
+        pct(tools),
+        pct(waiting),
+        pct(other),
+        t.elapsed().as_secs_f64()
+    );
 }
