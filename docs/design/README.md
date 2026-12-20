@@ -1,6 +1,6 @@
 # MicroManage UI design
 
-These files answer the brief in [`design-requirements.md`](design-requirements.md). The editable version is the [MicroManage UI design canvas](https://claude.ai/artifact/E29jnZLv7t5RZba1AA2hR4), which is private to its owner until shared. The look comes from the Big Board design system.
+These files answer the brief in [`design-requirements.md`](design-requirements.md). The editable version is the [MicroManage UI design canvas](https://claude.ai/artifact/E29jnZLv7t5RZba1AA2hR4), which is private to its owner until shared. The canvas also has a page named "Without boxes" with an alternative look, which is not part of this handoff. The look comes from the Big Board design system.
 
 | File | Contents |
 |---|---|
@@ -12,7 +12,7 @@ These files answer the brief in [`design-requirements.md`](design-requirements.m
 
 ## Changing a text
 
-All 240 UI texts live in `strings.yml`. No screen holds a text of its own. The file uses the rust-i18n version 2 format, the same one gpui-component uses, so it can become the app's locale file without conversion.
+All 241 UI texts live in `strings.yml`. No screen holds a text of its own. The file uses the rust-i18n version 2 format, the same one gpui-component uses, so it can become the app's locale file without conversion.
 
 - To find the key for a text, open any page in `export/` and add `?keys` to its address. Every text is replaced by its key.
 - To preview a new wording, change it in `export/strings.js` and reload the page. Then make the same change in `strings.yml`, which is the source.
@@ -53,7 +53,7 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 
 ## Decisions
 
-1. **Each screen has one thing to look at first.** It gets the largest type or the strongest colour. Details that used to share the screen are now behind a tab, a row click or "Show more".
+1. **Each screen has one thing to look at first.** It gets the largest type or the strongest colour. Details that used to share the screen are now behind a tab, a row click or "Show more". Each panel has a box, so the parts of a screen stay easy to tell apart.
 2. **The definition diff uses standard red and green,** with the changed words marked inside each line. The developer asked for this on 2026-12-20. It shows which text was removed or added, not which version is better. Measured differences between runs stay uncoloured, because the app still never says that an agent improved.
 3. **A Runs list was added.** The brief has no screen that lists signed-off runs, but unparsed runs need somewhere to appear and the run breakdown needs a way in.
 4. **Time categories have fixed colours and shapes.** Model is red, tools teal, waiting hatched magenta and other an outline. The shapes keep them apart for colour-blind users.
@@ -63,7 +63,8 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 8. **Numbers look plain until you point at their row.** Underlining every number all the time made the tables hard to read. Large numbers keep their underline.
 9. **Only buttons, tabs and section headings are uppercase.** Big Board sets everything in uppercase, which made dense screens harder to scan and changed case-sensitive data.
 10. **Some Big Board parts were left out.** There is no GO / NO GO prompt and no "OPR ERR" message, because the brief rules out a persona.
-11. **Some colours were added to Big Board.** The system has no diff green and no soft backgrounds, and its light theme needed brighter chart colours. [`tokens.md`](tokens.md) lists them.
+11. **Heatmap cells are square.**
+12. **Some colours were added to Big Board.** The system has no diff green and no soft backgrounds, and its light theme needed brighter chart colours. [`tokens.md`](tokens.md) lists them.
 
 ## Open questions
 

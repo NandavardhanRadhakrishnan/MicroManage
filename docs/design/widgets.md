@@ -81,9 +81,10 @@ An overview above the timeline plots calls started per 30 s for the whole run. T
 
 ## Heatmap
 
-- Columns are equal time buckets. The mockup has 28 columns of 2 days. Choose the bucket so that columns are 24 to 40 px wide.
+- Columns are equal time buckets. The mockup has 28 columns of 2 days. Choose the bucket so that cells are 24 to 40 px wide.
 - Rows are 11 wall-time ranges with edges at 0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48 and 64 minutes. Labels sit on the edges. For tokens, use the same kind of widening steps.
 - A run on an edge belongs to the row above it.
+- Cells are always square. Their side comes from the panel width, and the panel's height follows from it.
 - Cells have a 2 px gap between them.
 - Dragging snaps to whole cells. The selection has a 2 px `ink` outline. Selected cells use `fill-hl`, and all others use the grey steps.
 
@@ -93,8 +94,9 @@ An overview above the timeline plots calls started per 30 s for the whole run. T
 - Each run is a 6 px square in `ink-muted`. Selected runs are 9 px squares in `fill-hl`.
 - A dashed vertical line marks each definition commit, with its short hash beside it.
 - A week with no runs leaves a gap in both lines.
+- The plot has the same size as the heatmap, so switching tabs does not move anything.
 
 ## Run strip plot
 
-- There is one 66 px row per version on a shared time axis. Dots are 6 px squares, shifted up or down by a fixed pattern so that close dots stay visible.
+- There is one 56 px row per version on a shared time axis. Dots are 6 px squares, shifted up or down by a fixed pattern so that close dots stay visible.
 - The median is a solid 4 px bar. The first version is grey and the second is amber.

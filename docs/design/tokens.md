@@ -61,9 +61,10 @@ The + and − signs stay, so the diff also reads without colour.
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| `board` | `#f5f3ec` | `#0b0d0d` | Big Board. Background |
-| `ground` | `#e6e4dd` | `#050606` | Big Board. Top and bottom bars, hovered row |
-| `rule` | `#dcd9cf` | `#212625` | Added. Table and grid lines |
+| `board` | `#f5f3ec` | `#0b0d0d` | Big Board. Panels, top and bottom bars |
+| `ground` | `#e6e4dd` | `#050606` | Big Board. Window behind the panels, hovered row |
+| `frame` | `#8f9692` | `#3a403e` | Big Board. Panel boxes, the line under a panel title |
+| `rule` | `#dcd9cf` | `#212625` | Added. Table and grid lines inside a panel |
 | `ink` | `#1b1d1c` | `#ece7dd` | Big Board. Text and numbers |
 | `ink-muted` | `#57534c` | `#a69f94` | Big Board. Secondary text, unselected dots and bars |
 | `on-trace` | `#ffffff` | `#0b0d0d` | Big Board. Text on the main button |
@@ -102,16 +103,18 @@ Durations are `MM:SS`, or `HH:MM:SS` from one hour. Numbers align right.
 
 | Where | Value |
 |---|---|
-| Window side padding | 24 px |
-| Between sections | 16 to 20 px |
-| Between columns | 24 to 32 px |
+| Window side padding | 16 px |
+| Between panels | 12 px |
+| Panel box | 1 px, `frame` |
+| Panel padding | 14 px |
+| Panel title row | 36 px, with a 1 px line below it |
 | Table cell sides | 10 px |
 | Top bar, bottom bar | 44 px, 30 px |
 | Timeline agent row, tool row | 30 px, 22 px |
 | Timeline name column | 250 px, or 290 px for deep runs |
 | Timeline indent | 16 px per level |
-| Table row | 31 px, or 37 px in large tables |
+| Table row | 31 px, 37 px in large tables, 27 px in the token table |
 | Corners | Square |
 | Focus ring | 2 px, offset 2 px |
 
-Sections are separated by space and a single line. They have no boxes around them.
+Every panel has a box. Only call popovers and messages sit inside another box.

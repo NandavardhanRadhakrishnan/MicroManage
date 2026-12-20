@@ -112,4 +112,4 @@ Single-letter keys do nothing while a text field has focus.
 
 ## At 1280×800
 
-Side columns get narrower, and any section that no longer fits scrolls on its own. No column is dropped, and the unparsed and unknown-version counts stay visible.
+Side columns get narrower, and any panel that no longer fits scrolls on its own. No column is dropped, and the unparsed and unknown-version counts stay visible.

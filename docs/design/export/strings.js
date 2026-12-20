@@ -235,9 +235,10 @@ window.MM_STRINGS = {
  "reference.use_heading": "Section headings",
  "reference.use_added": "Added line",
  "reference.use_removed": "Removed line",
- "reference.use_board": "Background",
- "reference.use_ground": "Bars at top and bottom",
- "reference.use_rule": "Lines",
+ "reference.use_board": "Panels and bars",
+ "reference.use_ground": "Behind the panels",
+ "reference.use_frame": "Panel boxes",
+ "reference.use_rule": "Lines inside panels",
  "reference.use_ink": "Text and numbers",
  "reference.use_muted": "Secondary text"
 };

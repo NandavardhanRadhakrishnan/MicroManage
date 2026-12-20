@@ -510,11 +510,13 @@ reference:
   use_removed:
     en: "Removed line"
   use_board:
-    en: "Background"
+    en: "Panels and bars"
   use_ground:
-    en: "Bars at top and bottom"
+    en: "Behind the panels"
+  use_frame:
+    en: "Panel boxes"
   use_rule:
-    en: "Lines"
+    en: "Lines inside panels"
   use_ink:
     en: "Text and numbers"
   use_muted:
