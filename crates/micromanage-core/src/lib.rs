@@ -4,6 +4,7 @@
 //! can be traced back to the transcript lines it came from.
 
 pub mod discovery;
+pub mod index;
 pub mod parse;
 pub mod run;
 pub mod source;

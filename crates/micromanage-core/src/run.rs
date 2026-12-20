@@ -125,21 +125,21 @@ impl Session {
 }
 
 /// Assembles one session. `parsed` maps each transcript path to its outcome; a
-/// missing path counts as unreadable. `finished` holds the session ids the user
-/// signed off.
+/// missing path counts as unreadable. The session's outcomes are taken out of
+/// the map. `finished` holds the session ids the user signed off.
 pub fn assemble(
     files: &SessionFiles,
     project: &Project,
-    parsed: &HashMap<PathBuf, ParseOutcome>,
+    parsed: &mut HashMap<PathBuf, ParseOutcome>,
     finished: &HashSet<String>,
 ) -> Session {
     let signed_off = finished.contains(&files.session_id);
     let mut unparsed = Vec::new();
     let mut take = |path: &PathBuf| -> Option<Transcript> {
-        match parsed.get(path) {
-            Some(ParseOutcome::Parsed(t)) => Some(t.clone()),
+        match parsed.remove(path) {
+            Some(ParseOutcome::Parsed(t)) => Some(t),
             Some(ParseOutcome::Unparsed(u)) => {
-                unparsed.push(u.clone());
+                unparsed.push(u);
                 None
             }
             None => {
@@ -343,29 +343,32 @@ fn link(agents: &mut Vec<Agent>) -> Vec<usize> {
     orphans_old.iter().map(|&i| new_index[i]).collect()
 }
 
-/// A message id in more than one file of the session counts once. The file whose
-/// copy has the earliest line wins, ties broken by path.
+/// A message id in more than one file of the session counts once. The owner is
+/// the copy with the earliest line, then the file that ends first (a resumed
+/// session copies history with its timestamps and goes on after the original),
+/// then the smaller path.
 fn mark_copies(agents: &mut [Agent]) {
-    let mut owner: HashMap<String, (Ts, std::sync::Arc<str>, usize)> = HashMap::new();
+    type Key = (Ts, Ts, std::sync::Arc<str>);
+    let mut owner: HashMap<String, (Key, usize)> = HashMap::new();
     for (i, a) in agents.iter().enumerate() {
+        let file_end = a.transcript.span().map_or(0, |s| s.1);
         for r in a.transcript.responses() {
-            let first = &r.lines[0];
-            let key = (first.ts, first.line.file.clone(), i);
+            let key: Key = (r.lines[0].ts, file_end, r.lines[0].line.file.clone());
             owner
                 .entry(r.message_id.clone())
                 .and_modify(|cur| {
-                    if (key.0, &key.1) < (cur.0, &cur.1) {
-                        *cur = key.clone();
+                    if key < cur.0 {
+                        *cur = (key.clone(), i);
                     }
                 })
-                .or_insert(key);
+                .or_insert((key, i));
         }
     }
     for (i, a) in agents.iter_mut().enumerate() {
         a.copies = a
             .transcript
             .responses()
-            .filter(|r| owner.get(&r.message_id).is_some_and(|o| o.2 != i))
+            .filter(|r| owner.get(&r.message_id).is_some_and(|o| o.1 != i))
             .map(|r| r.message_id.clone())
             .collect();
     }
@@ -399,7 +402,7 @@ mod tests {
         } else {
             HashSet::new()
         };
-        assemble(files, project, &parsed, &finished)
+        assemble(files, project, &mut parsed, &finished)
     }
 
     fn types(s: &Session) -> Vec<&str> {
@@ -511,7 +514,7 @@ mod tests {
     }
 
     #[test]
-    fn message_in_two_files_is_owned_by_the_earliest() {
+    fn message_in_two_files_is_owned_by_the_file_that_ends_first() {
         // Copy the child's first response line into the parent file.
         let dir = tempfile::tempdir().unwrap();
         let dst = dir.path().join("-work-alpha");
@@ -551,9 +554,10 @@ mod tests {
         {
             parsed.insert(p.clone(), parse_file(p).unwrap());
         }
-        let s = assemble(files, &all[0], &parsed, &HashSet::new());
-        // Same timestamp in both files: the tie goes to the smaller path, the parent.
-        assert_eq!(s.agents[0].copies.len(), 0);
-        assert_eq!(s.agents[1].copies.len(), 1);
+        let s = assemble(files, &all[0], &mut parsed, &HashSet::new());
+        // Same timestamp in both files: the child ends first, so it owns the message
+        // and the parent's line is the copy.
+        assert_eq!(s.agents[0].copies.len(), 1);
+        assert_eq!(s.agents[1].copies.len(), 0);
     }
 }

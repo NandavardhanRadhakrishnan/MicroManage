@@ -1,0 +1,59 @@
+//! Tables and the schema version. A version change drops everything derived
+//! from transcripts (they are re-parsed) and keeps the user's sign-offs.
+
+use rusqlite::{Connection, OptionalExtension};
+
+/// Bump when the stored shape changes. Everything but `signoff` is rebuilt.
+pub const SCHEMA_VERSION: i64 = 1;
+
+const DERIVED: &str = "
+CREATE TABLE files (
+    path        TEXT PRIMARY KEY,
+    project     TEXT NOT NULL,
+    session_id  TEXT NOT NULL,
+    agent_id    TEXT,
+    meta_path   TEXT,
+    size        INTEGER NOT NULL,
+    mtime_ms    INTEGER NOT NULL,
+    unparsed    INTEGER NOT NULL,
+    outcome     TEXT NOT NULL
+);
+CREATE INDEX files_session ON files(session_id);
+CREATE TABLE messages (
+    message_id  TEXT NOT NULL,
+    path        TEXT NOT NULL,
+    first_ts    INTEGER NOT NULL,
+    file_end    INTEGER NOT NULL,
+    PRIMARY KEY (message_id, path)
+);
+";
+
+const DROP_DERIVED: &str = "
+DROP TABLE IF EXISTS files;
+DROP TABLE IF EXISTS messages;
+";
+
+pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA foreign_keys = ON;
+         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS signoff (session_id TEXT PRIMARY KEY, finished_at INTEGER NOT NULL);",
+    )?;
+    let current: Option<i64> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if current != Some(SCHEMA_VERSION) {
+        conn.execute_batch(DROP_DERIVED)?;
+        conn.execute_batch(DERIVED)?;
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?1)",
+            [SCHEMA_VERSION],
+        )?;
+    }
+    Ok(())
+}
