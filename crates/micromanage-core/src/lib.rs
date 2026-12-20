@@ -12,6 +12,7 @@ pub mod run;
 pub mod source;
 pub mod time;
 pub mod transcript;
+pub mod version;
 
 /// The version of this crate.
 pub fn version() -> &'static str {
