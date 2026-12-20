@@ -3,6 +3,8 @@
 //! This crate has no UI and no network dependency. Every number it produces
 //! can be traced back to the transcript lines it came from.
 
+pub mod discovery;
+
 /// The version of this crate.
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
