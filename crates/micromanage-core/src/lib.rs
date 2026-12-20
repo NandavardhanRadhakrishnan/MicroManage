@@ -4,6 +4,10 @@
 //! can be traced back to the transcript lines it came from.
 
 pub mod discovery;
+pub mod parse;
+pub mod source;
+pub mod time;
+pub mod transcript;
 
 /// The version of this crate.
 pub fn version() -> &'static str {
