@@ -194,6 +194,40 @@
       "decided_at": "2026-12-20T12:36:11.0673966Z",
       "source_session": "20261220T094323Z-da91b1",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-11",
+      "title": "Track the handoff loose ends as backlog tasks?",
+      "status": "decided",
+      "context": "Three items lived only in handoffs: a whole-branch review of main, Fable 5.2 / Mythos 5.2 price rows, and fast-mode prices.",
+      "options": [
+        {
+          "name": "Add as tasks",
+          "tradeoffs": "visible in the backlog"
+        },
+        {
+          "name": "Leave untracked",
+          "tradeoffs": "less backlog noise; easy to forget"
+        }
+      ],
+      "decision": "Leave untracked for now",
+      "rationale": "The developer chose none of them in the 2026-12-20 concierge. Don't re-raise them unless something changes (a new model release, or a release candidate being prepared).",
+      "created_at": "2026-12-20T15:23:47.1710905Z",
+      "decided_at": "2026-12-20T15:23:47.1710905Z",
+      "source_session": "20261220T152037Z-6e1be8",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-12",
+      "title": "Build T-27 and T-29 together?",
+      "status": "decided",
+      "context": "T-29 (span click opens the detail pane) is the first consumer of T-27 (line detail pane).",
+      "decision": "Yes: one build session does T-27 then T-29 and ships them together.",
+      "rationale": "Developer's choice. Building the pane with its first real caller (call level from the timeline) shapes the pane's API before T-17 to T-20 reuse it.",
+      "created_at": "2026-12-20T17:50:59.7525683Z",
+      "decided_at": "2026-12-20T17:50:59.7525683Z",
+      "source_session": "20261220T174836Z-8792a3",
+      "recorded_by": "claude-code"
     }
   ]
 }

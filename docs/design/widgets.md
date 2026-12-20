@@ -8,7 +8,7 @@ Widget names were checked against the gpui-component repository on 2026-12-20 (v
 |---|---|
 | Window frame and navigation | `TitleBar`, `TabBar` with the `Underline` variant |
 | Bottom bar | `StatusBar` |
-| Columns | `h_resizable`, `v_resizable` |
+| Columns | A `Split` from `pane.rs` on gpui-component's `resize_handle`. See [Resizable panes](#resizable-panes). |
 | Tables | `DataTable` with a `TableDelegate` |
 | Buttons, boxes, choices | `Button`, `Checkbox`, `Switch` or `ToggleGroup`, `RadioGroup` |
 | Dropdowns | `Select`. The previous and next arrows are two added buttons. |
@@ -44,7 +44,7 @@ The trend chart is custom because it combines two lines, run dots, commit marker
 
 **Layout**
 
-- The name column is 250 px wide, or 290 px for deep runs. The plot fills the rest.
+- The name column is 250 px wide, or 290 px for deep runs, until the user drags it. The plot fills the rest.
 - Agent rows are 30 px and tool rows are 22 px.
 - Rows follow spawn order, depth first. Each level is indented 16 px. From level 8, print the depth as a number and stop indenting.
 - Agents start closed, except the subagent with the longest wall time. Opening one adds one row per tool, in order of first use.
@@ -86,6 +86,23 @@ An overview above the timeline plots calls started per 30 s for the whole run. T
 - A row with nothing in view keeps its place and stays empty, so rows do not jump while zooming.
 - The popover sits above the selected bar, or beside it when there is no room above. It must not cover the bar or an agent name.
 - The zoom buttons are 24 px high with a 1 px `ink-muted` outline and use `--text-data`.
+
+## Resizable panes
+
+Every separator between two panes can be dragged. Each `Split` in `crates/micromanage-app/src/pane.rs` gives one pane a size and lets the other take the rest.
+
+| Screen | Separator | Sized pane | Default | Minimums (sized / other) |
+|---|---|---|---|---|
+| 01 Awaiting sign-off | Table, details | Details | 470 px | 300 / 360 px |
+| 02 Run breakdown | Timeline, tokens | Tokens | 250 px | 120 / 180 px |
+| 02 Run breakdown | Names, plot | Name column | 250 px, 290 px for deep runs | 140 / 240 px |
+| 07 Source view | Parts, lines | Parts | 410 px | 240 / 420 px |
+
+- The handle is gpui-component's `resize_handle`, a 9 px band centred on the separator. Between panels it sits in the middle of the 12 px gap.
+- At rest nothing is drawn, because the gap is the separator. On hover a 24 px bar in `frame` appears and the resize cursor shows. While held, the bar is 44 px and `readout`.
+- The panel groups (`h_resizable`, `v_resizable`) are not used. They rescale every pane in proportion when the window changes size and give no way to reset one separator.
+- When the window is too small for both sizes, the sized pane shrinks towards its minimum. The saved size comes back when the window grows again.
+- New screens and the line detail pane add their separators as a `Split` with its own key. Do not build a fixed split.
 
 ## Heatmap
 

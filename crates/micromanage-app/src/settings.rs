@@ -1,6 +1,8 @@
-//! What the user chose: the transcript folder and the theme. Kept in
+//! What the user chose: the transcript folder, the theme and the pane sizes.
+//! Kept in
 //! `micromanage/settings.toml` in the OS config folder.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{App, Global};
@@ -22,6 +24,9 @@ pub struct Settings {
     pub folder: Option<PathBuf>,
     #[serde(default)]
     pub theme: ThemeChoice,
+    /// Dragged separators, in pixels, by [`crate::pane::Split::key`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub panes: BTreeMap<String, f32>,
 }
 
 impl Global for Settings {}
@@ -69,12 +74,20 @@ impl Settings {
 
     /// Changes the settings and saves them.
     pub fn update(cx: &mut App, f: impl FnOnce(&mut Settings)) {
-        let mut s = cx.global::<Settings>().clone();
-        f(&mut s);
-        if let Err(e) = s.save() {
+        Settings::change(cx, f);
+        Settings::persist(cx);
+    }
+
+    /// Changes the settings without saving them, for a drag in progress.
+    pub fn change(cx: &mut App, f: impl FnOnce(&mut Settings)) {
+        f(cx.global_mut::<Settings>());
+    }
+
+    /// Saves the settings as they are now.
+    pub fn persist(cx: &App) {
+        if let Err(e) = cx.global::<Settings>().save() {
             eprintln!("settings: {e}");
         }
-        cx.set_global(s);
     }
 }
 
@@ -98,6 +111,7 @@ mod tests {
         let s = Settings {
             folder: Some(PathBuf::from("/x/projects")),
             theme: ThemeChoice::Light,
+            panes: BTreeMap::from([("run_breakdown.tokens".to_string(), 312.5)]),
         };
         let text = toml::to_string_pretty(&s).unwrap();
         assert_eq!(toml::from_str::<Settings>(&text).unwrap(), s);

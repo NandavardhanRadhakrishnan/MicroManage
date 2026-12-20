@@ -22,14 +22,15 @@
       "description": "Every visible separator between panes can be dragged: on the run breakdown the timeline height against the token tables and the label column width against the plot; the source view's parts against lines; the detail pane's width (T-27); and the same on every later view. Use gpui-component's resizable panels (h_resizable / v_resizable, already named in docs/design/widgets.md) where they fit. Sizes are remembered per screen in the local settings file (developer's choice, 2026-12-20); a double-click on a separator resets it to the default. Each pane has a minimum size so nothing collapses to zero. The resize cursor shows on hover.",
       "type": "improvement",
       "priority": "high",
-      "status": "planned",
+      "status": "completed",
       "rank": 2,
       "depends_on": [
         "T-15",
         "T-16"
       ],
       "created_at": "2026-12-20T15:10:13.3374425Z",
-      "updated_at": "2026-12-20T15:10:13.3374425Z",
+      "updated_at": "2026-12-20T17:40:16.2719923Z",
+      "completed_at": "2026-12-20T17:40:16.2719923Z",
       "source_session": "20261220T150105Z-c063c5",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -37,7 +38,7 @@
     {
       "id": "T-27",
       "title": "Line detail pane for transcript lines",
-      "description": "Wherever a transcript line is shown clipped (the source view's line list first), clicking a line or pressing Enter opens a side pane on the right with the line parsed, like a log or trace document view in Kibana or HyperDX. Sections: what the line is (type, timestamp, agent, file and line number, uuid, parentUuid, message.id); model; content blocks one by one (text, thinking, tool_use with name and formatted input, tool_result with content and is_error); usage (input, output, cache read, cache write 5m and 1h); other lines that repeat the same message.id, each one clickable; a Raw JSON tab showing the whole line formatted. Parsing lives in micromanage-core (a line-detail function returning a plain struct); the app only renders it, keeping the core/app boundary. A line type the parser does not know shows only Raw JSON plus an 'unparsed (version X)' label, never a partial parse. Esc closes the pane. All text goes in strings.yml, and the pane is added to docs/design (widgets.md, interactions.md). The pane is reused by the timeline span click (T-29) and should be reusable by later views.",
+      "description": "Wherever a transcript line is shown clipped (the source view's line list first), clicking a line or pressing Enter opens a side pane on the right with the line parsed, like a log or trace document view in Kibana or HyperDX. Sections: what the line is (type, timestamp, agent, file and line number, uuid, parentUuid, message.id); model; content blocks one by one (text, thinking, tool_use with name and formatted input, tool_result with content and is_error); usage (input, output, cache read, cache write 5m and 1h); other lines that repeat the same message.id, each one clickable; a Raw JSON tab showing the whole line formatted. Parsing lives in micromanage-core (a line-detail function returning a plain struct); the app only renders it, keeping the core/app boundary. A line type the parser does not know shows only Raw JSON plus an 'unparsed (version X)' label, never a partial parse. Esc closes the pane. All text goes in strings.yml, and the pane is added to docs/design (widgets.md, interactions.md). The pane is reused by the timeline span click (T-29) and should be reusable by later views. Built together with T-29 in one build session (developer's choice, 2026-12-20): T-27 first, then T-29 on top of it, shipped as one change.",
       "type": "feature",
       "priority": "high",
       "status": "planned",
@@ -46,7 +47,7 @@
         "T-15"
       ],
       "created_at": "2026-12-20T15:10:13.3374425Z",
-      "updated_at": "2026-12-20T15:10:13.3374425Z",
+      "updated_at": "2026-12-20T17:50:59.7525683Z",
       "source_session": "20261220T150105Z-c063c5",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -54,7 +55,7 @@
     {
       "id": "T-29",
       "title": "Clicking a timeline span opens the detail pane",
-      "description": "On the run breakdown, clicking a call bar (span) or pressing Enter on a selected one opens the detail pane from T-27 at call level. The pane replaces the small popover, which is removed (developer's choice, 2026-12-20). Call level shows tool, agent, start, end, duration and the targets, then the lines behind the call (tool_use line, tool_result line, any permission wait); each opens that line's detail inside the pane. Keyboard and Esc behaviour stay as today (Esc closes the pane first, then clears the selection). Update docs/design interactions.md, which still describes the popover.",
+      "description": "On the run breakdown, clicking a call bar (span) or pressing Enter on a selected one opens the detail pane from T-27 at call level. The pane replaces the small popover, which is removed (developer's choice, 2026-12-20). Call level shows tool, agent, start, end, duration and the targets, then the lines behind the call (tool_use line, tool_result line, any permission wait); each opens that line's detail inside the pane. Keyboard and Esc behaviour stay as today (Esc closes the pane first, then clears the selection). Update docs/design interactions.md, which still describes the popover. Built together with T-29 in one build session (developer's choice, 2026-12-20): T-27 first, then T-29 on top of it, shipped as one change.",
       "type": "improvement",
       "priority": "high",
       "status": "planned",
@@ -64,7 +65,7 @@
         "T-27"
       ],
       "created_at": "2026-12-20T15:10:13.3374425Z",
-      "updated_at": "2026-12-20T15:10:13.3374425Z",
+      "updated_at": "2026-12-20T17:50:59.7525683Z",
       "source_session": "20261220T150105Z-c063c5",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -72,7 +73,7 @@
     {
       "id": "T-17",
       "title": "Agent history, heatmap and Event Deltas view",
-      "description": "Runs of one agent type side by side, plus a square-cell duration/token heatmap. Drag makes a selection that drives Event Deltas, and clicking a cell opens its runs (D-9). Show the quartile cut points (D-7). Per docs/design screens 03 and 03b.",
+      "description": "Runs of one agent type side by side, plus a square-cell duration/token heatmap. Drag makes a selection that drives Event Deltas, and clicking a cell opens its runs (D-9). Show the quartile cut points (D-7). Per docs/design screens 03 and 03b. Lines and calls open in the shared detail pane (T-27, T-29), and every separator uses the resizable panes from T-28; don't build a view-specific popover or fixed split.",
       "type": "feature",
       "priority": "medium",
       "status": "planned",
@@ -82,12 +83,8 @@
         "T-11",
         "T-12"
       ],
-      "needs_review": {
-        "reason": "A shared detail pane for lines and calls (T-27, T-29) and resizable, remembered pane sizes (T-28) become parts every view uses, and the run breakdown popover goes away. Later views should open lines in that pane and use resizable separators instead of building their own.",
-        "event_id": "20261220T151013Z-531fd6"
-      },
       "created_at": "2026-12-20T08:13:11.8305179Z",
-      "updated_at": "2026-12-20T09:41:29.8454512Z",
+      "updated_at": "2026-12-20T15:23:36.2340102Z",
       "source_session": "20261220T081047Z-729e53",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -421,7 +418,7 @@
     {
       "id": "T-18",
       "title": "Delegation inspector view",
-      "description": "Brief | actions | handback side by side for any subagent, detector flags, parent follow-up corrections shown as evidence. Per the design in T-1. Also: clicking a subagent's name on the run breakdown timeline (T-16) opens its delegation inspector; it only selects the agent today (RunView render_row, the run-name element). The inspector's 'Show in timeline' goes back to the run with that agent selected.",
+      "description": "Brief | actions | handback side by side for any subagent, detector flags, parent follow-up corrections shown as evidence. Per the design in T-1. Also: clicking a subagent's name on the run breakdown timeline (T-16) opens its delegation inspector; it only selects the agent today (RunView render_row, the run-name element). The inspector's 'Show in timeline' goes back to the run with that agent selected. Lines and calls open in the shared detail pane (T-27, T-29), and every separator uses the resizable panes from T-28; don't build a view-specific popover or fixed split.",
       "type": "feature",
       "priority": "medium",
       "status": "planned",
@@ -430,12 +427,8 @@
         "T-15",
         "T-9"
       ],
-      "needs_review": {
-        "reason": "A shared detail pane for lines and calls (T-27, T-29) and resizable, remembered pane sizes (T-28) become parts every view uses, and the run breakdown popover goes away. Later views should open lines in that pane and use resizable separators instead of building their own.",
-        "event_id": "20261220T151013Z-531fd6"
-      },
       "created_at": "2026-12-20T08:13:11.8305179Z",
-      "updated_at": "2026-12-20T14:57:20.676727Z",
+      "updated_at": "2026-12-20T15:23:36.2340102Z",
       "source_session": "20261220T081047Z-729e53",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -443,7 +436,7 @@
     {
       "id": "T-19",
       "title": "Before/after by version view",
-      "description": "Compare runs across agent definition / CLAUDE.md versions as plain numbers, showing 'unknown version' runs explicitly. Per the design in T-1.",
+      "description": "Compare runs across agent definition / CLAUDE.md versions as plain numbers, showing 'unknown version' runs explicitly. Per the design in T-1. Lines and calls open in the shared detail pane (T-27, T-29), and every separator uses the resizable panes from T-28; don't build a view-specific popover or fixed split.",
       "type": "feature",
       "priority": "medium",
       "status": "planned",
@@ -452,12 +445,8 @@
         "T-15",
         "T-11"
       ],
-      "needs_review": {
-        "reason": "A shared detail pane for lines and calls (T-27, T-29) and resizable, remembered pane sizes (T-28) become parts every view uses, and the run breakdown popover goes away. Later views should open lines in that pane and use resizable separators instead of building their own.",
-        "event_id": "20261220T151013Z-531fd6"
-      },
       "created_at": "2026-12-20T08:13:11.8305179Z",
-      "updated_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T15:23:36.2340102Z",
       "source_session": "20261220T081047Z-729e53",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -465,7 +454,7 @@
     {
       "id": "T-20",
       "title": "Search (Discover) view",
-      "description": "Query bar, event histogram, field sidebar with value counts, expandable rows linking to transcript lines. Per the design in T-1.",
+      "description": "Query bar, event histogram, field sidebar with value counts, expandable rows linking to transcript lines. Per the design in T-1. Lines and calls open in the shared detail pane (T-27, T-29), and every separator uses the resizable panes from T-28; don't build a view-specific popover or fixed split.",
       "type": "feature",
       "priority": "medium",
       "status": "planned",
@@ -474,12 +463,8 @@
         "T-15",
         "T-13"
       ],
-      "needs_review": {
-        "reason": "A shared detail pane for lines and calls (T-27, T-29) and resizable, remembered pane sizes (T-28) become parts every view uses, and the run breakdown popover goes away. Later views should open lines in that pane and use resizable separators instead of building their own.",
-        "event_id": "20261220T151013Z-531fd6"
-      },
       "created_at": "2026-12-20T08:13:11.8305179Z",
-      "updated_at": "2026-12-20T08:13:11.8305179Z",
+      "updated_at": "2026-12-20T15:23:36.2340102Z",
       "source_session": "20261220T081047Z-729e53",
       "recorded_by": "claude-code",
       "origin": "user_requested"

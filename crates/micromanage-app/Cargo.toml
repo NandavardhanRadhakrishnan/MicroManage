@@ -15,6 +15,7 @@ micromanage-core.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 gpui-component.workspace = true
+gpui-base.workspace = true
 gpui-kit-assets.workspace = true
 rust-i18n.workspace = true
 chrono = { workspace = true, features = ["clock"] }

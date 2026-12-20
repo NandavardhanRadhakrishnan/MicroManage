@@ -29,6 +29,7 @@ use rust_i18n::t;
 
 use crate::format;
 use crate::nav::{self, MARK_TIME, MARK_TOKENS, SourceRequest};
+use crate::pane::{self, RUN_TOKENS};
 use crate::store::Store;
 use crate::theme::{Text, TextStyle, Tokens as Colours, UI_FONT, panel, space, tokens};
 use crate::timeline::{self, Align, Pad, View};
@@ -153,6 +154,9 @@ pub struct RunView {
     /// The overview's plot, from the last paint.
     overview: Rc<Cell<Bounds<Pixels>>>,
     rows_scroll: ScrollHandle,
+    /// The name column's width in the last frame. With the plot's, it gives
+    /// the room the column is fitted into.
+    names_drawn: Cell<f32>,
     _task: Option<Task<()>>,
 }
 
@@ -219,6 +223,7 @@ impl RunView {
             plot: Rc::new(Cell::new(Bounds::default())),
             overview: Rc::new(Cell::new(Bounds::default())),
             rows_scroll: ScrollHandle::new(),
+            names_drawn: Cell::new(0.),
             _task: Some(task),
         }
     }
@@ -786,17 +791,25 @@ impl RunView {
             )
     }
 
-    fn name_width(b: &RunBreakdown) -> f32 {
-        if b.spawn_path.is_empty() {
-            250.0
+    /// The name column's width: the user's or the default, fitted to the
+    /// room the last frame had.
+    fn name_width(&self, b: &RunBreakdown, cx: &App) -> f32 {
+        let split = pane::run_names(!b.spawn_path.is_empty());
+        let stored = split.stored(cx);
+        let plot = f32::from(self.plot.get().size.width);
+        let w = if plot > 0. && self.names_drawn.get() > 0. {
+            split.fit(stored, self.names_drawn.get() + plot)
         } else {
-            290.0
-        }
+            stored
+        };
+        self.names_drawn.set(w);
+        w
     }
 
     fn render_timeline(&self, b: &Arc<RunBreakdown>, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
-        let name_w = Self::name_width(b);
+        let names = pane::run_names(!b.spawn_path.is_empty());
+        let name_w = self.name_width(b, cx);
         let run = (b.start, b.end);
         let zoomed = !self.view.is_whole(run);
         let show_overview = zoomed || b.calls > LONG_RUN_CALLS;
@@ -943,12 +956,22 @@ impl RunView {
                                     }),
                                 ),
                         ),
+                )
+                // The separator between the names and the plot.
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(px(name_w))
+                        .w(px(0.))
+                        .child(names.handle()),
                 ),
         );
+        let body = names.track(body, space::PANEL_PAD);
 
-        panel(t)
-            .flex_1()
-            .min_h(px(180.))
+        RUN_TOKENS
+            .other(panel(t))
             .flex()
             .flex_col()
             .child(
@@ -1346,9 +1369,8 @@ impl RunView {
                 }
             }
         }
-        panel(t)
-            .flex_none()
-            .h(px(250.))
+        RUN_TOKENS
+            .sized(panel(t), cx)
             .flex()
             .flex_col()
             .child(head)
@@ -2071,10 +2093,19 @@ impl Render for RunView {
                 .into_any_element()
         };
         page = match (&self.load, b) {
-            (Load::Ready(_), Some(b)) => page
-                .child(self.render_split(&b, cx))
-                .child(self.render_timeline(&b, cx))
-                .child(self.render_tokens(&b, cx)),
+            (Load::Ready(_), Some(b)) => page.child(self.render_split(&b, cx)).child(
+                RUN_TOKENS.track(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(self.render_timeline(&b, cx))
+                        .child(RUN_TOKENS.gap())
+                        .child(self.render_tokens(&b, cx)),
+                    px(0.),
+                ),
+            ),
             (Load::Reading, _) => page.child(message(t!("run.loading").to_string())),
             (Load::Unparsed, _) => page.child(
                 panel(t)

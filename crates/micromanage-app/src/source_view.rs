@@ -15,6 +15,7 @@ use rust_i18n::t;
 
 use crate::format;
 use crate::nav::{self, SourceRequest};
+use crate::pane::SOURCE_PARTS;
 use crate::store::home_dir;
 use crate::theme::{Text, TextStyle, panel, space, tokens};
 use crate::widgets::{ButtonKind, around_marks, button, checkbox, code, json_text};
@@ -209,9 +210,8 @@ impl SourceView {
                 row.hover(|s| s.bg(t.ground))
             }
         });
-        panel(t)
-            .w(px(410.))
-            .flex_none()
+        SOURCE_PARTS
+            .sized(panel(t), cx)
             .h_full()
             .p(space::PANEL_PAD)
             .child(col.child(div().pt(px(12.)).child(header).children(rows)))
@@ -307,9 +307,8 @@ impl SourceView {
         })
         .track_scroll(&self.scroll)
         .size_full();
-        panel(&t)
-            .flex_1()
-            .min_w_0()
+        SOURCE_PARTS
+            .other(panel(&t))
             .h_full()
             .py(px(10.))
             .flex()
@@ -402,13 +401,16 @@ impl Render for SourceView {
             .gap(space::GAP)
             .child(header)
             .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .gap(space::GAP)
-                    .child(self.render_parts(cx))
-                    .child(self.render_lines(cx)),
+                SOURCE_PARTS.track(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .child(self.render_parts(cx))
+                        .child(SOURCE_PARTS.gap())
+                        .child(self.render_lines(cx)),
+                    px(0.),
+                ),
             )
     }
 }

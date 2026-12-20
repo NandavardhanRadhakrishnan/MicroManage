@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "20261220T152651Z-9b42bf",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "9ac0947a-4bfe-468b-aa10-da9a2aa8ec9a",
+  "name": "hopback build: T-28 Resizable panes on every separator",
+  "objective_task_id": "T-28",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-20T15:26:51.7341307Z",
+  "parked_at": "2026-12-20T17:46:07.1066699Z",
+  "handoff": "sessions/20261220T152651Z-9b42bf.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-20T17:40:33.516814Z",
+      "file": "sessions/20261220T152651Z-9b42bf.checkpoint-1.md"
+    }
+  ]
+}

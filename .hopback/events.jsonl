@@ -160,3 +160,31 @@
 {"id":"20261220T151826Z-34efee","ts":"2026-12-20T15:18:26.4131838Z","type":"task_updated","session":"20261220T151643Z-37cd15","agent":"claude-code","data":{"changes":["status"],"task_id":"T-26"}}
 {"id":"20261220T151839Z-5f6a02","ts":"2026-12-20T15:18:39.679654Z","type":"state_updated","session":"20261220T151643Z-37cd15","agent":"claude-code","data":{"revision":22}}
 {"id":"20261220T151839Z-37602d","ts":"2026-12-20T15:18:39.7993864Z","type":"session_checkpointed","session":"20261220T151643Z-37cd15","agent":"claude-code","data":{"checkpoint":"sessions/20261220T151643Z-37cd15.checkpoint-1.md"}}
+{"id":"20261220T152009Z-68aa08","ts":"2026-12-20T15:20:09.1292611Z","type":"state_updated","session":"20261220T151643Z-37cd15","agent":"claude-code","data":{"revision":23}}
+{"id":"20261220T152009Z-42b137","ts":"2026-12-20T15:20:09.2533117Z","type":"session_parked","session":"20261220T151643Z-37cd15","agent":"claude-code","data":{"handoff":"sessions/20261220T151643Z-37cd15.md"}}
+{"id":"20261220T152037Z-f96f13","ts":"2026-12-20T15:20:37.5086053Z","type":"session_started","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"launched":true,"role":"concierge"}}
+{"id":"20261220T152336Z-d93fe5","ts":"2026-12-20T15:23:36.2340102Z","type":"task_updated","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"changes":["description"],"task_id":"T-17"}}
+{"id":"20261220T152336Z-a3bc6f","ts":"2026-12-20T15:23:36.2340102Z","type":"task_updated","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"changes":["description"],"task_id":"T-18"}}
+{"id":"20261220T152336Z-d80102","ts":"2026-12-20T15:23:36.2340102Z","type":"task_updated","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"changes":["description"],"task_id":"T-19"}}
+{"id":"20261220T152336Z-39566c","ts":"2026-12-20T15:23:36.2340102Z","type":"task_updated","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"changes":["description"],"task_id":"T-20"}}
+{"id":"20261220T152336Z-04fd30","ts":"2026-12-20T15:23:36.2340102Z","type":"review_cleared","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"task_id":"T-17"}}
+{"id":"20261220T152336Z-0bb46a","ts":"2026-12-20T15:23:36.2340102Z","type":"review_cleared","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"task_id":"T-18"}}
+{"id":"20261220T152336Z-809b62","ts":"2026-12-20T15:23:36.2340102Z","type":"review_cleared","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"task_id":"T-19"}}
+{"id":"20261220T152336Z-76986d","ts":"2026-12-20T15:23:36.2340102Z","type":"review_cleared","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"task_id":"T-20"}}
+{"id":"20261220T152336Z-2fdfb9","ts":"2026-12-20T15:23:36.2340102Z","type":"next_set","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"task_id":"T-28"}}
+{"id":"20261220T152347Z-3e89a4","ts":"2026-12-20T15:23:47.1710905Z","type":"decision_recorded","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"decision_id":"D-11","status":"decided","title":"Track the handoff loose ends as backlog tasks?"}}
+{"id":"20261220T152347Z-3f9d26","ts":"2026-12-20T15:23:47.1710905Z","type":"state_updated","session":"20261220T152037Z-6e1be8","agent":"claude-code","data":{"revision":25}}
+{"id":"20261220T152650Z-c6e325","ts":"2026-12-20T15:26:50.4431008Z","type":"session_completed","session":"20261220T152037Z-6e1be8","agent":"claude-code"}
+{"id":"20261220T152651Z-819c98","ts":"2026-12-20T15:26:51.7392307Z","type":"session_started","session":"20261220T152651Z-9b42bf","agent":"claude-code","data":{"launched":true,"role":"build","task_id":"T-28"}}
+{"id":"20261220T152710Z-2fc6b0","ts":"2026-12-20T15:27:10.5512215Z","type":"task_updated","session":"20261220T152651Z-9b42bf","agent":"claude-code","data":{"changes":["status"],"task_id":"T-28"}}
+{"id":"20261220T174016Z-2a53db","ts":"2026-12-20T17:40:16.2719923Z","type":"task_updated","session":"20261220T152651Z-9b42bf","agent":"claude-code","data":{"changes":["status"],"task_id":"T-28"}}
+{"id":"20261220T174033Z-dd8e2d","ts":"2026-12-20T17:40:33.4164098Z","type":"state_updated","session":"20261220T152651Z-9b42bf","agent":"claude-code","data":{"revision":26}}
+{"id":"20261220T174033Z-e34cc9","ts":"2026-12-20T17:40:33.5221611Z","type":"session_checkpointed","session":"20261220T152651Z-9b42bf","agent":"claude-code","data":{"checkpoint":"sessions/20261220T152651Z-9b42bf.checkpoint-1.md"}}
+{"id":"20261220T174606Z-43712d","ts":"2026-12-20T17:46:06.992945Z","type":"state_updated","session":"20261220T152651Z-9b42bf","agent":"claude-code","data":{"revision":27}}
+{"id":"20261220T174607Z-fce3f5","ts":"2026-12-20T17:46:07.1099041Z","type":"session_parked","session":"20261220T152651Z-9b42bf","agent":"claude-code","data":{"handoff":"sessions/20261220T152651Z-9b42bf.md"}}
+{"id":"20261220T174836Z-64a77a","ts":"2026-12-20T17:48:36.6475175Z","type":"session_started","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"launched":true,"role":"concierge"}}
+{"id":"20261220T175059Z-f536cf","ts":"2026-12-20T17:50:59.7525683Z","type":"decision_recorded","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"decision_id":"D-12","status":"decided","title":"Build T-27 and T-29 together?"}}
+{"id":"20261220T175059Z-901e7e","ts":"2026-12-20T17:50:59.7525683Z","type":"task_updated","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"changes":["description"],"task_id":"T-27"}}
+{"id":"20261220T175059Z-e947a9","ts":"2026-12-20T17:50:59.7525683Z","type":"task_updated","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"changes":["description"],"task_id":"T-29"}}
+{"id":"20261220T175059Z-718bc1","ts":"2026-12-20T17:50:59.7525683Z","type":"next_set","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"task_id":"T-27"}}
+{"id":"20261220T175107Z-54bcc6","ts":"2026-12-20T17:51:07.0959277Z","type":"state_updated","session":"20261220T174836Z-8792a3","agent":"claude-code","data":{"revision":29}}

@@ -1,26 +1,26 @@
 {
   "schema_version": 1,
-  "revision": 22,
-  "updated_at": "2026-12-20T15:18:39.679654Z",
+  "revision": 29,
+  "updated_at": "2026-12-20T17:51:07.0959277Z",
   "updated_by": {
-    "session": "20261220T151643Z-37cd15",
+    "session": "20261220T174836Z-8792a3",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "T-26 is done: Sonnet 5.5 cache reads are now $0.10/MTok in the shipped price table, re-checked against the live pricing page on 2026-12-20; not committed yet. Next is the QoL work in the developer's order: T-28 (resizable panes), T-27 (line detail pane), T-29 (span click opens it), then T-17.",
+  "bottom_line": "T-28 (resizable panes) is done, verified in the app, committed and pushed to main. Next build session does T-27 (line detail pane) and T-29 (timeline span click opens it) together, as the developer asked.",
   "recommended_next": {
-    "task_id": "T-28",
-    "reason": "Developer's order on 2026-12-20: resizing goes before the detail pane so the pane is resizable from the start."
+    "task_id": "T-27",
+    "reason": "Build T-27 (line detail pane) and T-29 (span click opens it) together in one session, per the developer. The pane unblocks T-29 and is the shared pane for T-17 to T-20; its width separator is a pane::Split (sized: Last, gapped: true, key e.g. source.detail)."
   },
   "alternatives": [
     {
-      "task_id": "T-27",
-      "reason": "Next after T-28; T-29 and later views reuse it."
+      "task_id": "T-24",
+      "reason": "Small visible bug: 'Open anyway' pushed off-screen in the sign-off details; could be a short warm-up."
     },
     {
       "task_id": "T-17",
-      "reason": "The view chosen earlier, now after the QoL work."
+      "reason": "Next major view once the detail pane exists."
     }
   ]
 }

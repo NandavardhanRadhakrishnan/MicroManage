@@ -4,6 +4,7 @@
 mod find;
 mod format;
 mod nav;
+mod pane;
 mod run_view;
 mod runs;
 mod settings;

@@ -15,6 +15,7 @@ use rust_i18n::t;
 
 use crate::format;
 use crate::nav::{self, MARK_TIME, Page, SourceRequest};
+use crate::pane::SIGNOFF_DETAIL;
 use crate::store::{Changed, Store};
 use crate::theme::{Text, TextStyle, panel, space, tokens};
 use crate::widgets::{
@@ -417,9 +418,8 @@ impl SignoffView {
 
     fn render_detail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
-        let p = panel(t)
-            .w(px(470.))
-            .flex_none()
+        let p = SIGNOFF_DETAIL
+            .sized(panel(t), cx)
             .h_full()
             .p(space::PANEL_PAD);
         let Some(r) = self.selected_row(cx) else {
@@ -661,19 +661,21 @@ impl Render for SignoffView {
             .gap(space::GAP)
             .child(header)
             .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .gap(space::GAP)
-                    .child(
-                        panel(t)
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .child(DataTable::new(&self.table).bordered(false)),
-                    )
-                    .child(self.render_detail(cx)),
+                SIGNOFF_DETAIL.track(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .child(
+                            SIGNOFF_DETAIL
+                                .other(panel(t))
+                                .h_full()
+                                .child(DataTable::new(&self.table).bordered(false)),
+                        )
+                        .child(SIGNOFF_DETAIL.gap())
+                        .child(self.render_detail(cx)),
+                    px(0.),
+                ),
             )
     }
 }

@@ -76,6 +76,16 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 
 A selection is shared by the heatmap, the trend and the runs table, and it stays when the metric changes.
 
+## Resizing panes
+
+| Action | Result |
+|---|---|
+| Hover a separator | The resize cursor shows and a short bar marks the separator |
+| Drag a separator | Moves it. Neither pane gets smaller than its minimum. |
+| Double-click a separator | Puts back the default size |
+
+Sizes are kept per screen in the settings file, saved when the drag ends, so they are the same the next time the app opens. [`widgets.md`](widgets.md#resizable-panes) lists every separator with its default and minimums.
+
 ## Zooming the timeline
 
 The controls sit at the right end of the timeline's title row. See [02](screens/02-run-breakdown.png) for the whole run and [02c](screens/02c-run-breakdown-zoomed.png) for the same run fitted to a selected call.

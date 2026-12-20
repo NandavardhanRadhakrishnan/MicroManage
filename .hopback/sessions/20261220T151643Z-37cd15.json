@@ -7,9 +7,12 @@
   "native_session_id": "95f3b2dd-1658-4b7a-9bd3-641b9de3716a",
   "name": "hopback build: T-26 Fix the Sonnet 5.5 cache read price",
   "objective_task_id": "T-26",
-  "status": "active",
+  "status": "parked",
   "launched": true,
   "started_at": "2026-12-20T15:16:43.4815425Z",
+  "ended_at": "2026-12-20T15:20:34.5087224Z",
+  "parked_at": "2026-12-20T15:20:09.2493146Z",
+  "handoff": "sessions/20261220T151643Z-37cd15.md",
   "checkpoints": [
     {
       "at": "2026-12-20T15:18:39.7928771Z",
