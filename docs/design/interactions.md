@@ -49,7 +49,7 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 |---|---|
 | Run breakdown | Tool rows open with the triangle. Tokens per turn is the second tab, for the agent selected in the timeline. |
 | Run breakdown | Details of a selected bar open in the [detail pane](#line-detail-pane) on the right |
-| Agent history | Trend is the second tab. The four most different attributes show first, then "Show 5 more". |
+| Agent history | Trend is the second tab. The four most different attributes show first, then "Show 5 more". The panel on the right is always there: with nothing selected it says how to select and shows the quartile cut points (D-7), so the charts never change size. |
 | Before / after | Time and tool calls are tabs beside tokens. "Show runs" lists the runs with an unknown version. |
 | Delegation inspector | The other call behind a flag appears in the bar at the bottom when the flag is selected |
 | Search | Fields other than the first three start closed |
@@ -68,15 +68,18 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 | Timeline overview | Drag the box or its edges | Moves or resizes the visible range |
 | Heatmap, trend | Drag | Selects runs. Everything else turns grey, and the panel on the right opens. |
 | Heatmap, trend | Shift+drag | Adds to the selection |
-| Heatmap, trend | Esc, or Clear | Clears the selection and closes the panel |
-| Agent history panel | Click a count | Lists the runs behind that count |
+| Heatmap, trend | Esc, or Clear | Clears the selection and any listed runs |
+| Heatmap, trend | Click a cell or a dot | Lists the runs behind it in the table, with "Show all runs" above it |
+| Agent history panel | Click a count | Lists the runs behind that count in the table |
+| Agent history header | Click the unknown-version tag | Lists those runs in the table |
+| Agent history table | Double-click a row, or Enter | Opens the run breakdown with that agent selected |
 | Delegation flags | Click a flag | Explains it in the bottom bar. "View both calls" opens the two sets of lines side by side. |
 | Flag counts above the actions | Click | Shows or hides that kind of flag. The calls stay. |
 | Search fields | Click a value | Adds `field:value` to the query. Alt+click adds `NOT field:value`. |
 | Search histogram | Drag | Narrows the time range |
 | Table headers | Click | Sorts. A triangle marks the sorted column. |
 
-A selection is shared by the heatmap, the trend and the runs table, and it stays when the metric changes.
+A selection is shared by the heatmap, the trend and the runs table, and it stays when the metric changes. A new selection ends any list of runs, which may have been made from the old one. Changing the agent or the project clears both.
 
 ## Line detail pane
 

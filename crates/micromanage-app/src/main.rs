@@ -1,9 +1,11 @@
 //! MicroManage desktop app. It renders what `micromanage-core` produces and
 //! computes no metrics of its own.
 
+mod agents;
 mod detail_pane;
 mod find;
 mod format;
+mod history_chart;
 mod nav;
 mod pane;
 mod run_view;
@@ -96,6 +98,11 @@ mod tests {
             include_str!("nav.rs"),
             include_str!("settings_view.rs"),
             include_str!("find.rs"),
+            include_str!("agents.rs"),
+            include_str!("history_chart.rs"),
+            include_str!("format.rs"),
+            include_str!("run_view.rs"),
+            include_str!("detail_pane.rs"),
         ]
         .concat();
         let mut missing = Vec::new();
@@ -107,7 +114,8 @@ mod tests {
                 && key
                     .chars()
                     .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_')
-                && key.split('.').count() == 2;
+                && key.split('.').count() == 2
+                && key.split('.').all(|part| !part.is_empty());
             if looks_like_key && t!(key) == key {
                 missing.push(key.to_string());
             }

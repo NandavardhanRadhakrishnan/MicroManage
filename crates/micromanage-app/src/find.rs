@@ -126,6 +126,7 @@ impl FindView {
             Page::Run {
                 session_id: h.session_id,
                 title: h.prompt,
+                agent: None,
             },
             cx,
         );

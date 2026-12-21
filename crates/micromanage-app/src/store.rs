@@ -25,6 +25,8 @@ pub struct Snapshot {
     pub signoff: Vec<SessionSummary>,
     pub runs: Vec<RunSummary>,
     pub counts: StatusCounts,
+    /// One row per finished agent of every signed-off run (Agents screen).
+    pub history: Vec<history::RunRow>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -118,11 +120,12 @@ fn build(
         let awaiting: HashSet<String> = idx.awaiting_signoff().map_err(e)?.into_iter().collect();
         (idx.sessions().map_err(e)?, awaiting)
     };
-    let rows = history::rows(&sessions, &mut VersionResolver::new());
+    let rows = history::rows(&sessions, &mut VersionResolver::new(), &default_table());
     Ok(Some(Snapshot {
         signoff: signoff_list(&sessions, &awaiting),
         runs: runs_list(&sessions, &awaiting, &default_table()),
         counts: status_counts(&sessions, &awaiting, &rows),
+        history: rows,
     }))
 }
 

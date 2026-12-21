@@ -20,7 +20,7 @@ use crate::nav::{self, MARK_TIME, MARK_TOKENS, Page, SourceRequest};
 use crate::store::{Changed, Store};
 use crate::theme::{Text, TextStyle, panel, space, tokens};
 use crate::widgets::{
-    ButtonKind, ROW_GROUP, button, code, json_text, legend, number, split_bar, unknown_tag,
+    ButtonKind, ROW_GROUP, button, code, json_text, legend, number, split_bar, stepper, unknown_tag,
 };
 
 const COLS: [(&str, f32, bool); 7] = [
@@ -519,6 +519,7 @@ fn open_run(r: &RunSummary, cx: &mut App) {
         Page::Run {
             session_id: r.session.session_id.clone(),
             title: prompt(r),
+            agent: None,
         },
         cx,
     );
@@ -535,39 +536,9 @@ impl Render for RunsView {
             .clone()
             .unwrap_or_else(|| t!("common.all_projects").to_string());
         let this = cx.entity();
-        let step = |id: &'static str, glyph: &'static str, by: isize| {
-            let this = this.clone();
-            div()
-                .id(id)
-                .w(px(28.))
-                .h_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .text_color(t.trace)
-                .child(glyph)
-                .on_click(move |_, _, cx| this.update(cx, |v, cx| v.step_project(by, cx)))
-        };
-        let filter = div()
-            .h(px(32.))
-            .flex()
-            .border_1()
-            .border_color(t.ink)
-            .bg(t.board)
-            .child(step("proj-prev", "◂", -1))
-            .child(
-                div()
-                    .px(px(12.))
-                    .border_l_1()
-                    .border_r_1()
-                    .border_color(t.ink)
-                    .flex()
-                    .items_center()
-                    .text(Text::Body)
-                    .child(label),
-            )
-            .child(step("proj-next", "▸", 1));
+        let filter = stepper("proj-step", label, t, move |by, _, cx| {
+            this.update(cx, |v, cx| v.step_project(by, cx))
+        });
         let reason = {
             let state = self.table.read(cx);
             let d = state.delegate();

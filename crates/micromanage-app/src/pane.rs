@@ -113,6 +113,29 @@ pub const SIGNOFF_DETAIL: Split = Split {
     gapped: true,
 };
 
+/// Agent history: the selection panel beside the heatmap and trend.
+pub const AGENTS_PANEL: Split = Split {
+    key: "agents.panel",
+    axis: Axis::Horizontal,
+    sized: Side::Last,
+    default: 430.,
+    min: 320.,
+    // The axis labels and a dozen columns of the smallest cells.
+    min_other: 480.,
+    gapped: true,
+};
+
+/// Agent history: the runs table under the charts.
+pub const AGENTS_RUNS: Split = Split {
+    key: "agents.runs",
+    axis: Axis::Vertical,
+    sized: Side::Last,
+    default: 300.,
+    min: 120.,
+    min_other: 260.,
+    gapped: true,
+};
+
 /// What a separator's handle carries while it is dragged.
 #[derive(Debug, Clone, Copy)]
 pub struct PaneDrag(&'static str);
@@ -348,6 +371,8 @@ mod tests {
             SOURCE_PARTS.key,
             SOURCE_DETAIL.key,
             SIGNOFF_DETAIL.key,
+            AGENTS_PANEL.key,
+            AGENTS_RUNS.key,
         ];
         for (i, k) in keys.iter().enumerate() {
             assert!(k.contains('.'), "{k}");

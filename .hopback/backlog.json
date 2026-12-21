@@ -77,8 +77,8 @@
       "title": "Agent history, heatmap and Event Deltas view",
       "description": "Runs of one agent type side by side, plus a square-cell duration/token heatmap. Drag makes a selection that drives Event Deltas, and clicking a cell opens its runs (D-9). Show the quartile cut points (D-7). Per docs/design screens 03 and 03b. Lines and calls open in the shared detail pane (T-27, T-29), and every separator uses the resizable panes from T-28; don't build a view-specific popover or fixed split.",
       "type": "feature",
-      "priority": "medium",
-      "status": "planned",
+      "priority": "high",
+      "status": "completed",
       "rank": 5,
       "depends_on": [
         "T-15",
@@ -86,7 +86,8 @@
         "T-12"
       ],
       "created_at": "2026-12-20T08:13:11.8305179Z",
-      "updated_at": "2026-12-20T15:23:36.2340102Z",
+      "updated_at": "2026-12-21T09:01:01.5165609Z",
+      "completed_at": "2026-12-21T09:01:01.5165609Z",
       "source_session": "20261220T081047Z-729e53",
       "recorded_by": "claude-code",
       "origin": "user_requested"

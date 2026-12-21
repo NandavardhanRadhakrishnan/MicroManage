@@ -198,3 +198,19 @@
 {"id":"20261220T182426Z-e66c23","ts":"2026-12-20T18:24:26.2114412Z","type":"task_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"changes":["status"],"task_id":"T-29"}}
 {"id":"20261220T182426Z-6d562b","ts":"2026-12-20T18:24:26.2768691Z","type":"session_checkpointed","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"checkpoint":"sessions/20261220T175217Z-dc01f5.checkpoint-2.md"}}
 {"id":"20261220T182426Z-b5a5cc","ts":"2026-12-20T18:24:26.4526941Z","type":"state_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"revision":31}}
+{"id":"20261220T183021Z-d379b4","ts":"2026-12-20T18:30:21.6845642Z","type":"decision_recorded","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"decision_id":"D-13","status":"decided","title":"Open the line detail pane from sign-off's last lines?"}}
+{"id":"20261220T183222Z-aec2c9","ts":"2026-12-20T18:32:22.3615794Z","type":"state_updated","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"revision":32}}
+{"id":"20261220T183239Z-fcea62","ts":"2026-12-20T18:32:39.5546581Z","type":"session_parked","session":"20261220T175217Z-dc01f5","agent":"claude-code","data":{"handoff":"sessions/20261220T175217Z-dc01f5.md"}}
+{"id":"20261221T083116Z-d266c9","ts":"2026-12-21T08:31:16.1150765Z","type":"task_updated","agent":"human","data":{"changes":["priority"],"task_id":"T-17"}}
+{"id":"20261221T083131Z-7184bb","ts":"2026-12-21T08:31:31.5330933Z","type":"session_started","session":"20261221T083131Z-1bb7c7","agent":"claude-code","data":{"launched":true,"role":"build","task_id":"T-27"}}
+{"id":"20261221T083134Z-528570","ts":"2026-12-21T08:31:34.1633024Z","type":"session_ended_without_handoff","session":"20261221T083131Z-1bb7c7","agent":"claude-code"}
+{"id":"20261221T083139Z-fac6b6","ts":"2026-12-21T08:31:39.5090439Z","type":"session_started","session":"20261221T083139Z-a6e3f8","agent":"claude-code","data":{"launched":true,"role":"concierge"}}
+{"id":"20261221T083246Z-a9f876","ts":"2026-12-21T08:32:46.3505219Z","type":"next_set","session":"20261221T083139Z-a6e3f8","agent":"claude-code","data":{"task_id":"T-17"}}
+{"id":"20261221T083250Z-f5e733","ts":"2026-12-21T08:32:50.6940182Z","type":"state_updated","session":"20261221T083139Z-a6e3f8","agent":"claude-code","data":{"revision":34}}
+{"id":"20261221T083327Z-345d6e","ts":"2026-12-21T08:33:27.1478271Z","type":"session_completed","session":"20261221T083139Z-a6e3f8","agent":"claude-code"}
+{"id":"20261221T083355Z-b15f6e","ts":"2026-12-21T08:33:55.8771104Z","type":"session_started","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"launched":true,"role":"build","task_id":"T-17"}}
+{"id":"20261221T083819Z-cb4962","ts":"2026-12-21T08:38:19.484572Z","type":"task_updated","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"changes":["status"],"task_id":"T-17"}}
+{"id":"20261221T090101Z-61d71d","ts":"2026-12-21T09:01:01.5165609Z","type":"task_updated","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"changes":["status"],"task_id":"T-17"}}
+{"id":"20261221T090122Z-fd5493","ts":"2026-12-21T09:01:22.3189684Z","type":"state_updated","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"revision":35}}
+{"id":"20261221T090122Z-4e77a2","ts":"2026-12-21T09:01:22.3932648Z","type":"session_checkpointed","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"checkpoint":"sessions/20261221T083355Z-3b69ff.checkpoint-1.md"}}
+{"id":"20261221T090527Z-068554","ts":"2026-12-21T09:05:27.6717527Z","type":"decision_recorded","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"decision_id":"D-14","status":"decided","title":"T-17 design choices made while building the Agents screen"}}

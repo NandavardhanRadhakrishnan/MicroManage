@@ -228,6 +228,30 @@
       "decided_at": "2026-12-20T17:50:59.7525683Z",
       "source_session": "20261220T174836Z-8792a3",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-13",
+      "title": "Open the line detail pane from sign-off's last lines?",
+      "status": "decided",
+      "context": "T-27 asked for the pane wherever a line is shown clipped. The source view and run timeline have it; sign-off's last-lines list does not.",
+      "decision": "No, leave sign-off as it is",
+      "rationale": "Developer's call, 2026-12-21.",
+      "created_at": "2026-12-20T18:30:21.6845642Z",
+      "decided_at": "2026-12-20T18:30:21.6845642Z",
+      "source_session": "20261220T175217Z-dc01f5",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-14",
+      "title": "T-17 design choices made while building the Agents screen",
+      "status": "decided",
+      "context": "Made during T-17 where the design was silent or conflicted; the developer asked to commit as built (2026-12-21).",
+      "decision": "Keep as built: selection panel always shown (hint + quartile cut points when empty); clicks on cells, dots and counts list runs in the table; Esc/Clear clears selection and listed runs together, and a new selection ends a list; chart dates are UTC days; the runs-table separator sets the chart height.",
+      "rationale": "Developer approved committing T-17 as built after reviewing the list.",
+      "created_at": "2026-12-21T09:05:27.6717527Z",
+      "decided_at": "2026-12-21T09:05:27.6717527Z",
+      "source_session": "20261221T083355Z-3b69ff",
+      "recorded_by": "claude-code"
     }
   ]
 }

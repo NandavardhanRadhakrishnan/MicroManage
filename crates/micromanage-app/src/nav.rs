@@ -75,10 +75,12 @@ pub const MARK_TOKENS: &[&str] = &[
 #[derive(Debug, Clone)]
 pub enum Page {
     Tab(Tab),
-    /// A run breakdown, by session id.
+    /// A run breakdown, by session id. `agent`, an index into the session's
+    /// agents, starts selected.
     Run {
         session_id: String,
         title: String,
+        agent: Option<usize>,
     },
     Source(Box<SourceRequest>),
 }

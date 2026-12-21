@@ -98,6 +98,8 @@ Every separator between two panes can be dragged. Each `Split` in `crates/microm
 | 02 Run breakdown | Timeline and tokens, detail pane | Detail pane | 440 px | 320 / 560 px |
 | 07 Source view | Parts, lines | Parts | 410 px | 240 / 420 px |
 | 07 Source view | Lines, line detail | Line detail | 520 px | 320 / 420 px |
+| 03 Agent history | Charts, selection panel | Selection panel | 430 px | 320 / 480 px |
+| 03 Agent history | Charts and panel, runs table | Runs table | 300 px | 120 / 260 px |
 
 - The handle is gpui-component's `resize_handle`, a 9 px band centred on the separator. Between panels it sits in the middle of the 12 px gap.
 - At rest nothing is drawn, because the gap is the separator. On hover a 24 px bar in `frame` appears and the resize cursor shows. While held, the bar is 44 px and `readout`.
@@ -133,12 +135,15 @@ One transcript line taken apart, on the right of the view that shows it clipped.
 
 ## Heatmap
 
-- Columns are equal time buckets. The mockup has 28 columns of 2 days. Choose the bucket so that cells are 24 to 40 px wide.
-- Rows are 11 wall-time ranges with edges at 0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48 and 64 minutes. Labels sit on the edges. For tokens, use the same kind of widening steps.
+- Columns are equal time buckets. The mockup has 28 columns of 2 days. The bucket is the narrowest of 1, 2, 3, 6 and 12 hours, 1, 2 and 3 days, and 1, 2, 4 and 13 weeks that keeps cells at least 24 px wide, or as wide as the plot's height allows when that is less. Buckets start on UTC boundaries, and whole weeks start on a Monday, as the weekly trend does. Dates on both charts are UTC days.
+- Rows are 11 wall-time ranges with edges at 0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48 and 64 minutes. Labels sit on the edges. When a run reaches 64 minutes, the same steps continue above (96, 128, ...). For tokens, the edges are 0 and the eleven steps of the series 2, 3, 4, 6, 8, 12, ... that end at the first step above the largest run.
+- Core computes the cells (`history::heatmap`); the app only chooses how many columns fit.
 - A run on an edge belongs to the row above it.
-- Cells are always square. Their side comes from the panel width, and the panel's height follows from it.
+- Cells are always square. Their side is the largest that fits the plot both ways, up to 40 px. The separator above the runs table sets the plot's height.
 - Cells have a 2 px gap between them.
 - Dragging snaps to whole cells. The selection has a 2 px `ink` outline. Selected cells use `fill-hl`, and all others use the grey steps.
+- A press that moves less than 4 px is a click. It lists the cell's runs in the table (D-9).
+- The outline is drawn only on the grid it was made on. After a change of metric or column width, the selected runs keep their colour without an outline.
 
 ## Trend chart
 

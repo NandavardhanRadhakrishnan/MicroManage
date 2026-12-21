@@ -95,6 +95,50 @@ pub fn segmented(
     row
 }
 
+/// A choice with a previous and a next arrow around its label, such as the
+/// project filter. `on_step` gets -1 or 1.
+pub fn stepper(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    t: &Tokens,
+    on_step: impl Fn(isize, &mut Window, &mut App) + Clone + 'static,
+) -> Div {
+    let arrow = |i: usize, glyph: &'static str, by: isize| {
+        let step = on_step.clone();
+        div()
+            .id((id, i))
+            .w(px(28.))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .text_color(t.trace)
+            .child(glyph)
+            .on_click(move |_, w, cx| step(by, w, cx))
+    };
+    div()
+        .h(px(32.))
+        .flex()
+        .border_1()
+        .border_color(t.ink)
+        .bg(t.board)
+        .child(arrow(0, "◂", -1))
+        .child(
+            div()
+                .px(px(12.))
+                .border_l_1()
+                .border_r_1()
+                .border_color(t.ink)
+                .flex()
+                .items_center()
+                .text(Text::Body)
+                .whitespace_nowrap()
+                .child(label.into()),
+        )
+        .child(arrow(1, "▸", 1))
+}
+
 /// A square check box. Checked is filled with `trace`.
 pub fn checkbox(checked: bool, t: &Tokens) -> Div {
     let b = div().size(px(10.)).flex_none();

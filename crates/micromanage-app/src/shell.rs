@@ -9,6 +9,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use crate::agents::AgentsView;
 use crate::find::{Closed, FindView};
 use crate::format;
 use crate::nav::{Nav, NavEvent, Page, Tab};
@@ -121,6 +122,7 @@ pub struct Shell {
     stack: Vec<Shown>,
     signoff: Entity<SignoffView>,
     runs: Entity<RunsView>,
+    agents: Entity<AgentsView>,
     settings: Entity<SettingsView>,
     focus: FocusHandle,
     /// The Ctrl+K popup, while open.
@@ -139,6 +141,7 @@ impl Shell {
     ) -> Self {
         let signoff = cx.new(|cx| SignoffView::new(store.clone(), window, cx));
         let runs = cx.new(|cx| RunsView::new(store.clone(), window, cx));
+        let agents = cx.new(|cx| AgentsView::new(store.clone(), window, cx));
         let settings = cx.new(|cx| SettingsView::new(store.clone(), cx));
         let subs = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
@@ -163,6 +166,7 @@ impl Shell {
             stack: Vec::new(),
             signoff,
             runs,
+            agents,
             settings,
             find: None,
             help: false,
@@ -177,9 +181,13 @@ impl Shell {
                 self.tab = tab;
                 self.stack.clear();
             }
-            Page::Run { session_id, title } => {
+            Page::Run {
+                session_id,
+                title,
+                agent,
+            } => {
                 let store = self.store.clone();
-                let v = cx.new(|cx| RunView::new(store, session_id, title, cx));
+                let v = cx.new(|cx| RunView::new(store, session_id, title, agent, cx));
                 self.stack.push(Shown::Run(v));
             }
             Page::Source(req) => {
@@ -203,6 +211,11 @@ impl Shell {
             && s.update(cx, |s, cx| s.close_detail(cx))
         {
             // Esc closes the line detail pane before it goes back.
+        } else if self.stack.is_empty()
+            && self.tab == Tab::Agents
+            && self.agents.update(cx, |a, cx| a.clear_selection(cx))
+        {
+            // Esc clears the agents' selection, then the listed runs.
         } else {
             self.stack.pop();
         }
@@ -236,6 +249,7 @@ impl Shell {
         match self.tab {
             Tab::Signoff => self.signoff.update(cx, |v, cx| v.step_row(by, cx)),
             Tab::Runs => self.runs.update(cx, |v, cx| v.step_row(by, cx)),
+            Tab::Agents => self.agents.update(cx, |v, cx| v.step_row(by, cx)),
             _ => {}
         }
     }
@@ -288,6 +302,13 @@ impl Shell {
                 (k("keys.expand"), k("shortcuts.expand")),
             ],
             (None, Tab::Runs) => vec![(k("keys.rows"), k("shortcuts.rows"))],
+            (None, Tab::Agents) => vec![
+                (k("keys.rows"), k("shortcuts.rows")),
+                (k("keys.enter"), k("shortcuts.open_run")),
+                (k("keys.drag"), k("shortcuts.drag_select")),
+                (k("keys.shift_drag"), k("shortcuts.drag_add")),
+                (k("keys.esc"), k("shortcuts.clear_selection")),
+            ],
             _ => Vec::new(),
         };
         if !here.is_empty() {
@@ -599,6 +620,7 @@ impl Shell {
         match self.tab {
             Tab::Signoff => self.signoff.clone().into_any_element(),
             Tab::Runs => self.runs.clone().into_any_element(),
+            Tab::Agents => self.agents.clone().into_any_element(),
             Tab::Settings => self.settings.clone().into_any_element(),
             // Drawn by T-17 to T-20 and the settings screen.
             other => div()
@@ -669,6 +691,7 @@ impl Render for Shell {
                 match v.tab {
                     Tab::Signoff => v.signoff.update(cx, |s, cx| s.open_selected(cx)),
                     Tab::Runs => v.runs.update(cx, |s, cx| s.open_selected(cx)),
+                    Tab::Agents => v.agents.update(cx, |s, cx| s.open_selected(cx)),
                     _ => {}
                 }
             }))

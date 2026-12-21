@@ -6,9 +6,19 @@ app:
   name:
     en: "MicroManage"
 
+format:
+  thousands:
+    en: "%{count}k"
+  millions:
+    en: "%{count}M"
+
 keys:
   find:
     en: "Ctrl K"
+  drag:
+    en: "Drag"
+  shift_drag:
+    en: "Shift drag"
   help:
     en: "?"
   esc:
@@ -309,6 +319,52 @@ agents:
     en: "Definition"
   tool_mix:
     en: "Tool calls"
+  orchestrator:
+    en: "Main session, %{project}"
+  none_title:
+    en: "No agent runs yet"
+  none_body:
+    en: "Agent history lists the agents of runs you have signed off. Mark a session finished on the sign-off tab and its agents appear here."
+  no_selection:
+    en: "No runs selected"
+  select_hint:
+    en: "Drag across the heatmap or the trend to select runs. Shift+drag adds to them. Clicking a cell or a dot lists its runs below."
+  nothing_more_common:
+    en: "No value is more common in the selection than in the rest."
+  cut_points:
+    en: "Quartile cut points"
+  cut_points_note:
+    en: "Lengths and call counts are split into four ranges at these values, over all %{count} runs shown. A value on a cut point belongs to the lower range."
+  attr_tool:
+    en: "%{tool} calls"
+  value_up_to:
+    en: "up to %{count}"
+  value_up_to_chars:
+    en: "up to %{count} chars"
+  value_range:
+    en: "over %{low}, up to %{high}"
+  value_range_chars:
+    en: "over %{low}, up to %{high} chars"
+  built_in:
+    en: "built-in"
+  listed:
+    en: "%{count} of %{total} runs: %{what}"
+  listed_cell:
+    en: "%{range}, started %{from} to %{to}"
+  listed_selected:
+    en: "%{what}, in the selection"
+  listed_rest:
+    en: "%{what}, in the rest"
+  listed_unknown:
+    en: "Unknown version"
+  listed_dots:
+    en: "Runs at %{time}"
+  show_all:
+    en: "Show all runs"
+  range_minutes:
+    en: "%{low} to %{high} min"
+  range_tokens:
+    en: "%{low} to %{high} tokens"
 
 delegation:
   title:
@@ -741,6 +797,14 @@ shortcuts:
     en: "Zoom in, zoom out, fit the run"
   expand:
     en: "Collapse, expand an agent"
+  drag_select:
+    en: "Select runs on the heatmap or trend"
+  drag_add:
+    en: "Add runs to the selection"
+  open_run:
+    en: "Open the selected run"
+  clear_selection:
+    en: "Clear the selection and the listed runs"
 
 find:
   placeholder:

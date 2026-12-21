@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "20261221T083355Z-3b69ff",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "dde0261b-a438-4dd6-9f57-6ec455349dd2",
+  "name": "hopback build: T-17 Agent history, heatmap and Event Deltas ",
+  "objective_task_id": "T-17",
+  "status": "active",
+  "launched": true,
+  "started_at": "2026-12-21T08:33:55.8361737Z",
+  "checkpoints": [
+    {
+      "at": "2026-12-21T09:01:22.3851122Z",
+      "file": "sessions/20261221T083355Z-3b69ff.checkpoint-1.md"
+    }
+  ]
+}

@@ -575,6 +575,7 @@ fn open_anyway(r: &SessionSummary, cx: &mut App) {
         Page::Run {
             session_id: r.session_id.clone(),
             title: prompt(r),
+            agent: None,
         },
         cx,
     );

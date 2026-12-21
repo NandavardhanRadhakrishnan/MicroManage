@@ -1,26 +1,26 @@
 {
   "schema_version": 1,
-  "revision": 31,
-  "updated_at": "2026-12-20T18:24:26.4526941Z",
+  "revision": 35,
+  "updated_at": "2026-12-21T09:01:22.3189684Z",
   "updated_by": {
-    "session": "20261220T175217Z-dc01f5",
+    "session": "20261221T083355Z-3b69ff",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "T-27 (line detail pane) and T-29 (timeline bar click opens it, popover removed) are built and verified in the app. Not committed yet; waiting for the developer.",
+  "bottom_line": "T-17 (Agents screen: heatmap, trend, Event Deltas panel, runs table) is built and verified in the app; all checks pass. It is not committed yet, and a few design choices made while building it are waiting for the developer's OK.",
   "recommended_next": {
     "task_id": "T-24",
-    "reason": "Small visible bug in the sign-off details; a quick fix after the detail pane change is committed."
+    "reason": "Small sign-off overflow bug hit on every new session; a quick fix after the large T-17 change."
   },
   "alternatives": [
     {
-      "task_id": "T-17",
-      "reason": "Next major view; uses the shared detail pane and resizable panes."
+      "task_id": "T-18",
+      "reason": "Delegation inspector; reuses the T-17 patterns (stepper, Split, Page::Run agent selection)."
     },
     {
-      "task_id": "T-25",
-      "reason": "J/K on the timeline would pair well with the new detail pane."
+      "task_id": "T-19",
+      "reason": "Before/after by version; builds on the same history rows and version marks."
     }
   ]
 }

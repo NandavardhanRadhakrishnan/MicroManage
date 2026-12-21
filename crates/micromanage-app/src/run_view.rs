@@ -178,6 +178,7 @@ impl RunView {
         store: Entity<Store>,
         session_id: String,
         title: String,
+        agent: Option<usize>,
         cx: &mut Context<Self>,
     ) -> Self {
         let index = store.read(cx).index();
@@ -207,6 +208,10 @@ impl RunView {
                         let b = Arc::new(*b);
                         v.view = View::whole((b.start, b.end));
                         v.open = first_open(&b).into_iter().collect();
+                        // Opened for one agent: that agent starts selected.
+                        v.sel = agent
+                            .and_then(|a| b.lanes.iter().position(|l| l.agent == a))
+                            .map(Sel::Agent);
                         Load::Ready(b)
                     }
                     Loaded::Unparsed => Load::Unparsed,

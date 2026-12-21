@@ -38,6 +38,37 @@ pub fn day_time(ts: Ts) -> String {
     local(ts).map_or_else(String::new, |t| t.format("%-d %b, %H:%M").to_string())
 }
 
+/// `25 Oct` for a UTC day. The Agents charts count days and weeks in UTC.
+pub fn day_utc(ts: Ts) -> String {
+    chrono::DateTime::from_timestamp_millis(ts)
+        .map_or_else(String::new, |t| t.format("%-d %b").to_string())
+}
+
+/// `25 Oct 06:00` for a UTC time, for heatmap columns shorter than a day.
+pub fn day_hour_utc(ts: Ts) -> String {
+    chrono::DateTime::from_timestamp_millis(ts)
+        .map_or_else(String::new, |t| t.format("%-d %b %H:%M").to_string())
+}
+
+/// A number in a few characters for an axis: `950`, `16k`, `1.5M`. The
+/// letters come from the locale file.
+pub fn compact(n: f64) -> String {
+    let short = |v: f64| {
+        if v < 10.0 && (v * 10.0).round() % 10.0 != 0.0 {
+            format!("{v:.1}")
+        } else {
+            format!("{}", v.round() as i64)
+        }
+    };
+    if n >= 1e6 {
+        rust_i18n::t!("format.millions", count = short(n / 1e6)).to_string()
+    } else if n >= 1e3 {
+        rust_i18n::t!("format.thousands", count = short(n / 1e3)).to_string()
+    } else {
+        format!("{}", n.round() as i64)
+    }
+}
+
 /// `13:51` in local time.
 pub fn clock(ts: Ts) -> String {
     local(ts).map_or_else(String::new, |t| t.format("%H:%M").to_string())
@@ -90,6 +121,22 @@ mod tests {
         assert_eq!(count(999), "999");
         assert_eq!(count(1_000), "1,000");
         assert_eq!(count(1_584_670), "1,584,670");
+    }
+
+    #[test]
+    fn compact_numbers() {
+        assert_eq!(compact(950.0), "950");
+        assert_eq!(compact(16_384.0), "16k");
+        assert_eq!(compact(1_536.0), "1.5k");
+        assert_eq!(compact(1_572_864.0), "1.6M");
+        assert_eq!(compact(2_000_000.0), "2M");
+        assert_eq!(compact(64_000_000.0), "64M");
+    }
+
+    #[test]
+    fn days_are_utc() {
+        let ts = micromanage_core::time::parse_ts("2026-10-25T23:30:00Z").unwrap();
+        assert_eq!(day_utc(ts), "25 Oct");
     }
 
     #[test]

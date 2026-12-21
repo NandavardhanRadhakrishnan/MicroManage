@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::history::{RunRow, percentile};
+use crate::history::{AgentKey, RunRow, percentile};
 use crate::version::DefVersion;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -83,17 +83,13 @@ fn version_text(v: &DefVersion) -> String {
     }
 }
 
-/// Deltas for the selected rows (by session id and agent index) against the rest
-/// of `rows`, ranked, and the quartile cuts used.
-pub fn event_deltas(
-    rows: &[&RunRow],
-    selected: &HashSet<(String, usize)>,
-) -> (Vec<Delta>, Vec<Quartiles>) {
-    let is_sel = |r: &RunRow| selected.contains(&(r.session_id.clone(), r.agent));
-    let selected_total = rows.iter().filter(|r| is_sel(r)).count() as u32;
-    let rest_total = rows.len() as u32 - selected_total;
+/// Every attribute's value for each row, in row order.
+struct Attrs {
+    text: BTreeMap<String, Vec<String>>,
+    numeric: BTreeMap<String, Vec<f64>>,
+}
 
-    // attribute -> value of each row, in row order
+fn attrs(rows: &[&RunRow]) -> Attrs {
     let mut text: BTreeMap<String, Vec<String>> = BTreeMap::new();
     text.insert(
         "model".into(),
@@ -103,6 +99,17 @@ pub fn event_deltas(
         "definition_version".into(),
         rows.iter().map(|r| version_text(&r.version)).collect(),
     );
+    // An orchestrator's definition is CLAUDE.md, so it is only added apart
+    // for subagents.
+    if rows
+        .iter()
+        .any(|r| matches!(r.key, AgentKey::Subagent { .. }))
+    {
+        text.insert(
+            "claude_md".into(),
+            rows.iter().map(|r| version_text(&r.claude_md)).collect(),
+        );
+    }
     text.insert(
         "project".into(),
         rows.iter().map(|r| r.project.clone()).collect(),
@@ -120,6 +127,48 @@ pub fn event_deltas(
             .collect();
         numeric.insert(format!("tool_calls.{t}"), v);
     }
+    Attrs { text, numeric }
+}
+
+/// The rows, by index into `rows`, that have `value` for `attribute`: the
+/// runs behind a delta's counts. Buckets use the same cuts as
+/// [`event_deltas`] over the same rows.
+pub fn runs_with(rows: &[&RunRow], attribute: &str, value: &AttrValue) -> Vec<usize> {
+    let a = attrs(rows);
+    match value {
+        AttrValue::Text(t) => a.text.get(attribute).map_or_else(Vec::new, |vals| {
+            vals.iter()
+                .enumerate()
+                .filter(|(_, v)| *v == t)
+                .map(|(i, _)| i)
+                .collect()
+        }),
+        AttrValue::Bucket { index, .. } => {
+            let Some(vals) = a.numeric.get(attribute) else {
+                return Vec::new();
+            };
+            let Some(cuts) = quartile_cuts(vals) else {
+                return Vec::new();
+            };
+            vals.iter()
+                .enumerate()
+                .filter(|(_, v)| bucket(**v, &cuts) == *index)
+                .map(|(i, _)| i)
+                .collect()
+        }
+    }
+}
+
+/// Deltas for the selected rows (by session id and agent index) against the rest
+/// of `rows`, ranked, and the quartile cuts used.
+pub fn event_deltas(
+    rows: &[&RunRow],
+    selected: &HashSet<(String, usize)>,
+) -> (Vec<Delta>, Vec<Quartiles>) {
+    let is_sel = |r: &RunRow| selected.contains(&(r.session_id.clone(), r.agent));
+    let selected_total = rows.iter().filter(|r| is_sel(r)).count() as u32;
+    let rest_total = rows.len() as u32 - selected_total;
+    let Attrs { text, numeric } = attrs(rows);
 
     let mut quartiles = Vec::new();
     // (attribute, value) -> (selected, rest)
@@ -189,7 +238,6 @@ pub fn event_deltas(
 mod tests {
     use super::*;
     use crate::attribution::{TimeSplit, Tokens};
-    use crate::history::AgentKey;
 
     fn row(id: &str, model: &str, brief: usize, reads: u32) -> RunRow {
         let mut tool_counts = BTreeMap::new();
@@ -215,7 +263,9 @@ mod tests {
                 time: 0,
             },
             claude_md: DefVersion::BuiltIn,
-            sources: vec![],
+            estimate: crate::prices::Estimate::default(),
+            split_sources: vec![],
+            token_sources: vec![],
         }
     }
 
@@ -292,6 +342,7 @@ mod tests {
             attrs.into_iter().collect::<Vec<_>>(),
             [
                 "brief_chars",
+                "claude_md",
                 "definition_version",
                 "model",
                 "project",
@@ -312,6 +363,38 @@ mod tests {
         let (deltas, quartiles) = event_deltas(&refs, &HashSet::new());
         assert!(deltas.is_empty());
         assert_eq!(quartiles.len(), 2, "cut points are still shown");
+    }
+
+    #[test]
+    fn runs_with_a_value_or_bucket() {
+        let rows = eight();
+        let refs: Vec<&RunRow> = rows.iter().collect();
+        let (deltas, _) = event_deltas(&refs, &sel(&["s7", "s8"]));
+        for d in &deltas {
+            let behind = runs_with(&refs, &d.attribute, &d.value);
+            let selected = behind
+                .iter()
+                .filter(|&&i| ["s7", "s8"].contains(&refs[i].session_id.as_str()))
+                .count() as u32;
+            assert_eq!(selected, d.selected, "{d:?}");
+            assert_eq!(behind.len() as u32 - selected, d.rest, "{d:?}");
+        }
+        let opus = runs_with(&refs, "model", &AttrValue::Text("opus".into()));
+        assert_eq!(opus, [6, 7]);
+        assert!(runs_with(&refs, "nothing", &AttrValue::Text("x".into())).is_empty());
+    }
+
+    #[test]
+    fn orchestrators_have_no_separate_claude_md() {
+        let mut rows = eight();
+        for r in &mut rows {
+            r.key = AgentKey::Orchestrator {
+                project: "-work-alpha".into(),
+            };
+        }
+        let refs: Vec<&RunRow> = rows.iter().collect();
+        let (deltas, _) = event_deltas(&refs, &sel(&["s1"]));
+        assert!(deltas.iter().all(|d| d.attribute != "claude_md"));
     }
 
     #[test]

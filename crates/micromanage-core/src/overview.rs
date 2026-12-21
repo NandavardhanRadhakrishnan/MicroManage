@@ -427,7 +427,11 @@ mod tests {
     #[test]
     fn status_counts_come_from_sessions_and_rows() {
         let (sessions, awaiting) = setup(&["s-orchestrator"]);
-        let r = rows(&sessions, &mut VersionResolver::new());
+        let r = rows(
+            &sessions,
+            &mut VersionResolver::new(),
+            &crate::prices::default_table(),
+        );
         let c = status_counts(&sessions, &awaiting, &r);
         assert_eq!(c.awaiting, 10);
         assert_eq!(c.unparsed, 2);

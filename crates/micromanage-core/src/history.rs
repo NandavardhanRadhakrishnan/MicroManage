@@ -8,6 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::attribution::{TimeSplit, Tokens, agent_tokens, segments, time_split};
+use crate::prices::{Estimate, PriceTable};
 use crate::run::{Session, SessionStatus};
 use crate::source::Source;
 use crate::time::Ts;
@@ -47,7 +48,12 @@ pub struct RunRow {
     /// The agent definition's version; for an orchestrator, `CLAUDE.md`'s.
     pub version: DefVersion,
     pub claude_md: DefVersion,
-    pub sources: Vec<Source>,
+    /// Dollars from the price table; tokens are the real numbers.
+    pub estimate: Estimate,
+    /// The lines behind the wall time and the time split.
+    pub split_sources: Vec<Source>,
+    /// The lines behind the tokens.
+    pub token_sources: Vec<Source>,
 }
 
 impl RunRow {
@@ -99,7 +105,11 @@ pub struct Comparison {
 
 /// One row per finished agent of every signed-off run. Unparsed sessions,
 /// sessions without subagents and unfinished subagents give no rows.
-pub fn rows(sessions: &[Session], versions: &mut VersionResolver) -> Vec<RunRow> {
+pub fn rows(
+    sessions: &[Session],
+    versions: &mut VersionResolver,
+    prices: &PriceTable,
+) -> Vec<RunRow> {
     let mut out = Vec::new();
     for s in sessions {
         if s.status != SessionStatus::Finished || !s.is_run() {
@@ -160,8 +170,6 @@ pub fn rows(sessions: &[Session], versions: &mut VersionResolver) -> Vec<RunRow>
                     v,
                 )
             };
-            let mut sources = tokens.sources;
-            sources.extend(split.sources);
             out.push(RunRow {
                 session_id: s.session_id.clone(),
                 agent: i,
@@ -176,7 +184,9 @@ pub fn rows(sessions: &[Session], versions: &mut VersionResolver) -> Vec<RunRow>
                 project: s.project.clone(),
                 version,
                 claude_md,
-                sources,
+                estimate: prices.estimate_agent(s, i),
+                split_sources: split.sources,
+                token_sources: tokens.sources,
             });
         }
     }
@@ -270,6 +280,163 @@ pub fn compare_versions(rows: &[&RunRow], a: &str, b: &str, metric: Metric) -> C
     }
 }
 
+const HOUR: i64 = 3_600_000;
+const DAY: i64 = 24 * HOUR;
+const WEEK: i64 = 7 * DAY;
+const MINUTE: f64 = 60_000.0;
+
+/// The column widths a heatmap may use, narrowest first.
+pub const BUCKETS: [i64; 12] = [
+    HOUR,
+    2 * HOUR,
+    3 * HOUR,
+    6 * HOUR,
+    12 * HOUR,
+    DAY,
+    2 * DAY,
+    3 * DAY,
+    WEEK,
+    2 * WEEK,
+    4 * WEEK,
+    13 * WEEK,
+];
+
+/// The widening steps of the heatmap's row edges: 2, 3, 4, 6, 8, 12, 16, ...
+pub fn step(i: u32) -> f64 {
+    let base = 2f64.powi(i as i32 / 2 + 1);
+    if i.is_multiple_of(2) { base } else { base * 1.5 }
+}
+
+/// The heatmap's row edges, bottom up, from 0. Wall time has the fixed edges
+/// 0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48 and 64 minutes, with further steps
+/// above when a run reaches 64 minutes. Other metrics take up to eleven steps,
+/// the top one being the first step above `max`.
+pub fn row_edges(metric: Metric, max: f64) -> Vec<f64> {
+    let mut edges = vec![0.0];
+    match metric {
+        Metric::WallMs => {
+            for i in 0.. {
+                let e = step(i) * MINUTE;
+                edges.push(e);
+                if i >= 10 && e > max {
+                    break;
+                }
+            }
+        }
+        _ => {
+            let top = (0..).find(|&i| step(i) > max).unwrap_or(0);
+            edges.extend((top.saturating_sub(10)..=top).map(step));
+        }
+    }
+    edges
+}
+
+/// Runs over time against a metric, counted per cell.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Heatmap {
+    pub metric: Metric,
+    /// The first column's left edge: the bucket boundary at or before the
+    /// first run, in UTC. Buckets of whole weeks start on a Monday.
+    pub start: Ts,
+    pub bucket_ms: i64,
+    pub cols: usize,
+    /// Row `i` holds values from `edges[i]` up to, not including,
+    /// `edges[i + 1]`, so a run on an edge belongs to the row above it.
+    pub edges: Vec<f64>,
+    /// Indices into the rows given, by cell: `cells[row * cols + col]`, with
+    /// row 0 at the bottom.
+    pub cells: Vec<Vec<usize>>,
+}
+
+impl Heatmap {
+    pub fn rows(&self) -> usize {
+        self.edges.len() - 1
+    }
+
+    pub fn cell(&self, row: usize, col: usize) -> &[usize] {
+        &self.cells[row * self.cols + col]
+    }
+
+    pub fn col_start(&self, col: usize) -> Ts {
+        self.start + col as i64 * self.bucket_ms
+    }
+
+    pub fn col_of(&self, ts: Ts) -> usize {
+        ((ts - self.start).div_euclid(self.bucket_ms).max(0) as usize).min(self.cols - 1)
+    }
+
+    pub fn row_of(&self, value: f64) -> usize {
+        self.edges
+            .partition_point(|&e| e <= value)
+            .saturating_sub(1)
+            .min(self.rows() - 1)
+    }
+
+    /// The runs in every cell of the rectangle with corners `a` and `b`, each
+    /// a (row, col), in ascending order.
+    pub fn runs_in(&self, a: (usize, usize), b: (usize, usize)) -> Vec<usize> {
+        let mut out = Vec::new();
+        for row in a.0.min(b.0)..=a.0.max(b.0).min(self.rows() - 1) {
+            for col in a.1.min(b.1)..=a.1.max(b.1).min(self.cols - 1) {
+                out.extend_from_slice(self.cell(row, col));
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+}
+
+fn align(ts: Ts, bucket: i64) -> Ts {
+    if bucket % WEEK == 0 {
+        week_start(ts)
+    } else {
+        ts.div_euclid(bucket) * bucket
+    }
+}
+
+/// The heatmap of `rows`. Columns are the narrowest of [`BUCKETS`] that needs
+/// at most `max_cols` of them, or the widest when none does. `None` when
+/// there are no rows.
+pub fn heatmap(rows: &[&RunRow], metric: Metric, max_cols: usize) -> Option<Heatmap> {
+    let first = rows.iter().map(|r| r.start).min()?;
+    let last = rows.iter().map(|r| r.start).max()?;
+    let cols_for = |b: i64| ((last - align(first, b)).div_euclid(b) + 1) as usize;
+    let bucket_ms = BUCKETS
+        .iter()
+        .copied()
+        .find(|&b| cols_for(b) <= max_cols.max(1))
+        .unwrap_or(BUCKETS[BUCKETS.len() - 1]);
+    let max = rows.iter().map(|r| r.metric(metric)).fold(0.0, f64::max);
+    let edges = row_edges(metric, max);
+    let cols = cols_for(bucket_ms);
+    let mut map = Heatmap {
+        metric,
+        start: align(first, bucket_ms),
+        bucket_ms,
+        cols,
+        cells: vec![Vec::new(); (edges.len() - 1) * cols],
+        edges,
+    };
+    for (i, r) in rows.iter().enumerate() {
+        let (row, col) = (map.row_of(r.metric(metric)), map.col_of(r.start));
+        map.cells[row * cols + col].push(i);
+    }
+    Some(map)
+}
+
+/// Each definition commit the rows were matched to, once, by commit time and
+/// then hash. Unknown and built-in versions have no commit.
+pub fn version_marks(rows: &[&RunRow]) -> Vec<(Ts, String)> {
+    let marks: BTreeSet<(Ts, String)> = rows
+        .iter()
+        .filter_map(|r| match &r.version {
+            DefVersion::Commit { hash, time } => Some((*time, hash.clone())),
+            _ => None,
+        })
+        .collect();
+    marks.into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,7 +450,126 @@ mod tests {
     }
 
     fn fixture_rows(ids: &[&str]) -> Vec<RunRow> {
-        rows(&signed_off(ids), &mut VersionResolver::new())
+        rows(
+            &signed_off(ids),
+            &mut VersionResolver::new(),
+            &crate::prices::default_table(),
+        )
+    }
+
+    fn synthetic(start: Ts, wall_ms: i64, tokens: u64) -> RunRow {
+        RunRow {
+            session_id: format!("s{start}-{wall_ms}"),
+            agent: 1,
+            key: AgentKey::Subagent {
+                agent_type: "code-reviewer".into(),
+            },
+            start,
+            wall_ms,
+            split: TimeSplit::default(),
+            tokens: Tokens {
+                output: tokens,
+                ..Tokens::default()
+            },
+            tool_counts: BTreeMap::new(),
+            model: String::new(),
+            brief_chars: 0,
+            project: "-work-alpha".into(),
+            version: DefVersion::BuiltIn,
+            claude_md: DefVersion::BuiltIn,
+            estimate: Estimate::default(),
+            split_sources: vec![],
+            token_sources: vec![],
+        }
+    }
+
+    const MIN: i64 = 60_000;
+
+    #[test]
+    fn steps_widen() {
+        let s: Vec<f64> = (0..12).map(step).collect();
+        assert_eq!(s, [2., 3., 4., 6., 8., 12., 16., 24., 32., 48., 64., 96.]);
+    }
+
+    #[test]
+    fn wall_time_rows_are_fixed_up_to_64_minutes() {
+        let mins = |e: Vec<f64>| e.iter().map(|v| v / 60_000.0).collect::<Vec<_>>();
+        let want = [0., 2., 3., 4., 6., 8., 12., 16., 24., 32., 48., 64.];
+        assert_eq!(mins(row_edges(Metric::WallMs, 0.0)), want);
+        assert_eq!(mins(row_edges(Metric::WallMs, 63.0 * 60_000.0)), want);
+        // A run on the 64-minute edge belongs to the row above it.
+        let e = mins(row_edges(Metric::WallMs, 64.0 * 60_000.0));
+        assert_eq!(e.last(), Some(&96.0));
+        assert_eq!(e.len(), 13);
+    }
+
+    #[test]
+    fn token_rows_end_at_the_first_step_above_the_largest() {
+        let e = row_edges(Metric::TotalTokens, 500_000.0);
+        assert_eq!(e.len(), 12, "0 and eleven steps");
+        assert_eq!(e[0], 0.0);
+        assert_eq!(*e.last().unwrap(), 524_288.0);
+        assert_eq!(e[1], 16_384.0);
+        assert_eq!(row_edges(Metric::TotalTokens, 1.0), [0.0, 2.0]);
+        assert_eq!(row_edges(Metric::ToolCalls, 5.0), [0.0, 2.0, 3.0, 4.0, 6.0]);
+    }
+
+    #[test]
+    fn heatmap_picks_the_narrowest_bucket_that_fits() {
+        let monday = crate::time::parse_ts("2026-11-02T00:00:00Z").unwrap();
+        let rows: Vec<RunRow> = (0..10)
+            .map(|d| synthetic(monday + d * 6 * DAY + 5 * HOUR, (d + 1) * 3 * MIN, 0))
+            .collect();
+        let refs: Vec<&RunRow> = rows.iter().collect();
+        // 54 days of runs: 2-day columns need 28, 3-day ones 19.
+        let m = heatmap(&refs, Metric::WallMs, 28).unwrap();
+        assert_eq!((m.bucket_ms, m.cols), (2 * DAY, 28));
+        let m = heatmap(&refs, Metric::WallMs, 27).unwrap();
+        assert_eq!((m.bucket_ms, m.cols), (3 * DAY, 19));
+        assert_eq!(m.start % DAY, 0);
+        let m = heatmap(&refs, Metric::WallMs, 9).unwrap();
+        assert_eq!((m.bucket_ms, m.start), (WEEK, monday));
+        // Every run is in exactly one cell.
+        let all: usize = m.cells.iter().map(Vec::len).sum();
+        assert_eq!(all, 10);
+        assert!(heatmap(&[], Metric::WallMs, 9).is_none());
+    }
+
+    #[test]
+    fn heatmap_cells_hold_their_runs() {
+        let monday = crate::time::parse_ts("2026-11-02T00:00:00Z").unwrap();
+        let rows = [
+            synthetic(monday, 2 * MIN, 10),        // on the 2-minute edge: row 1
+            synthetic(monday + HOUR, MIN, 20),     // row 0
+            synthetic(monday + DAY, 70 * MIN, 30), // past 64 minutes
+        ];
+        let refs: Vec<&RunRow> = rows.iter().collect();
+        let m = heatmap(&refs, Metric::WallMs, 30).unwrap();
+        assert_eq!((m.bucket_ms, m.cols), (HOUR, 25));
+        assert_eq!(m.cell(1, 0), [0]);
+        assert_eq!(m.cell(0, 1), [1]);
+        assert_eq!(m.cell(11, 24), [2], "the 64-96 minute row");
+        assert_eq!(m.runs_in((11, 24), (0, 0)), [0, 1, 2]);
+        assert_eq!(m.runs_in((0, 0), (1, 0)), [0]);
+        let tokens = heatmap(&refs, Metric::TotalTokens, 30).unwrap();
+        assert_eq!(tokens.edges.last(), Some(&32.0));
+    }
+
+    #[test]
+    fn version_marks_once_each_by_time() {
+        let mut rows = [synthetic(0, 1, 1), synthetic(1, 1, 1), synthetic(2, 1, 1)];
+        let commit = |hash: &str, time| DefVersion::Commit {
+            hash: hash.into(),
+            time,
+        };
+        rows[0].version = commit("bbb", 20);
+        rows[1].version = commit("aaa", 10);
+        rows[2].version = commit("bbb", 20);
+        let refs: Vec<&RunRow> = rows.iter().collect();
+        assert_eq!(
+            version_marks(&refs),
+            [(10, "aaa".to_string()), (20, "bbb".to_string())]
+        );
     }
 
     #[test]
