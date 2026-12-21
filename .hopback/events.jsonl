@@ -214,3 +214,5 @@
 {"id":"20261221T090122Z-fd5493","ts":"2026-12-21T09:01:22.3189684Z","type":"state_updated","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"revision":35}}
 {"id":"20261221T090122Z-4e77a2","ts":"2026-12-21T09:01:22.3932648Z","type":"session_checkpointed","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"checkpoint":"sessions/20261221T083355Z-3b69ff.checkpoint-1.md"}}
 {"id":"20261221T090527Z-068554","ts":"2026-12-21T09:05:27.6717527Z","type":"decision_recorded","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"decision_id":"D-14","status":"decided","title":"T-17 design choices made while building the Agents screen"}}
+{"id":"20261221T090600Z-87096a","ts":"2026-12-21T09:06:00.6918888Z","type":"state_updated","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"revision":36}}
+{"id":"20261221T090600Z-dfb428","ts":"2026-12-21T09:06:00.7809361Z","type":"session_parked","session":"20261221T083355Z-3b69ff","agent":"claude-code","data":{"handoff":"sessions/20261221T083355Z-3b69ff.md"}}

@@ -7,9 +7,11 @@
   "native_session_id": "dde0261b-a438-4dd6-9f57-6ec455349dd2",
   "name": "hopback build: T-17 Agent history, heatmap and Event Deltas ",
   "objective_task_id": "T-17",
-  "status": "active",
+  "status": "parked",
   "launched": true,
   "started_at": "2026-12-21T08:33:55.8361737Z",
+  "parked_at": "2026-12-21T09:06:00.776869Z",
+  "handoff": "sessions/20261221T083355Z-3b69ff.md",
   "checkpoints": [
     {
       "at": "2026-12-21T09:01:22.3851122Z",

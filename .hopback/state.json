@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "revision": 35,
-  "updated_at": "2026-12-21T09:01:22.3189684Z",
+  "revision": 36,
+  "updated_at": "2026-12-21T09:06:00.6918888Z",
   "updated_by": {
     "session": "20261221T083355Z-3b69ff",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "T-17 (Agents screen: heatmap, trend, Event Deltas panel, runs table) is built and verified in the app; all checks pass. It is not committed yet, and a few design choices made while building it are waiting for the developer's OK.",
+  "bottom_line": "T-17, the Agents screen (heatmap, trend, Event Deltas panel, runs table), is done, committed and pushed to main (a2e5acd). The developer accepted the design choices made while building it (D-14). Next: T-24, the small sign-off overflow bug.",
   "recommended_next": {
     "task_id": "T-24",
     "reason": "Small sign-off overflow bug hit on every new session; a quick fix after the large T-17 change."
