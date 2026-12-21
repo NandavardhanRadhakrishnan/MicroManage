@@ -252,6 +252,134 @@
       "decided_at": "2026-12-21T09:05:27.6717527Z",
       "source_session": "20261221T083355Z-3b69ff",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-15",
+      "title": "Drop the 'no judging' anti-goal; MicroManage may rank waste by cost",
+      "status": "decided",
+      "context": "T-30. The developer's view: the app so far is a glorified JSON viewer - it presents transcripts in different shapes but never says where work is repeated, where context is filled, which agents are slow, or which waits are avoidable. The spec's anti-goal 'MicroManage judging whether an agent improved' and the hard rule 'Show, don't judge' blocked that. Research into engineering playbooks (MAST taxonomy, Anthropic's multi-agent and context-engineering posts, Cognition, Claude Code cache measurements) confirms the usual suspects are countable from transcripts.",
+      "decision": "The anti-goal is removed. MicroManage may identify and rank waste by cost (repeated calls, cache re-writes, avoidable waits, context bloat), because being faster or using fewer tokens is never a negative outcome for the user. Determinism, no-AI and no-network rules are unchanged.",
+      "rationale": "The developer's call, stated in the T-30 brainstorm: 'being faster or consume lower tokens is never negative to anyone'.",
+      "created_at": "2026-12-21T12:23:42.1541621Z",
+      "decided_at": "2026-12-21T12:23:42.1541621Z",
+      "source_session": "20261221T120850Z-77d850",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-16",
+      "title": "User-defined groups replace automatic AgentKey correlation",
+      "status": "decided",
+      "context": "T-30. Runs are correlated today by exactly one thing: AgentKey (agent_type for subagents, project for orchestrators). description, prompt, brief and tool_counts are parsed and none participate in grouping, so a code-reviewer on a 3-line diff and one on a 2000-line refactor share a median, and every top-level session in a project shares a p90.",
+      "options": [
+        {
+          "name": "Keep automatic AgentKey grouping",
+          "tradeoffs": "no setup, but pools unrelated tasks and presents medians that look meaningful and are not"
+        },
+        {
+          "name": "Pure manual grouping",
+          "tradeoffs": "accurate, but the app shows nothing useful until the user has done setup work - the same chore as sign-off"
+        },
+        {
+          "name": "Auto-seed by agent name, user may merge/split/rename",
+          "tradeoffs": "useful with zero setup, correct by default most of the time, and the user's corrections are durable data"
+        }
+      ],
+      "decision": "Show every chat in the folder with its agent name. Groups are auto-seeded by agent name and the user may merge, split and rename them; their corrections are the durable data. Exact-duplicate briefs remain available as the one tight cohort. No similarity score.",
+      "rationale": "The developer's call: 'show all the chats within a folder to the user and show the agent name too then let the user decide what is to be grouped with what'. Auto-seeding was added on top so the app is useful before any setup.",
+      "created_at": "2026-12-21T17:02:25.7990215Z",
+      "decided_at": "2026-12-21T17:02:25.7990215Z",
+      "source_session": "20261221T163547Z-24b4c4",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-17",
+      "title": "Remove the sign-off gate; grouping is the act that says a run counts",
+      "status": "decided",
+      "context": "T-30, from F-14. Sign-off is the landing screen, is manual, recurs for every new session, and nothing in the app works until it is done. It is also a hard rule in CLAUDE.md ('The user decides when a session is finished... New sessions wait in an awaiting sign-off list'). The developer was told it was a stated hard rule before deciding.",
+      "options": [
+        {
+          "name": "Keep the gate, make it less cumbersome",
+          "tradeoffs": "preserves the rule as written, but keeps a recurring chore for no remaining purpose"
+        },
+        {
+          "name": "Keep 'finished' as a quiet per-run flag nothing blocks on",
+          "tradeoffs": "preserves the concept, but the developer sees no use for it, so it is a concept with no consumer"
+        },
+        {
+          "name": "Grouping absorbs it and 'finished' disappears",
+          "tradeoffs": "fewer concepts and no chore; edits a hard rule and removes the 'run must have a subagent' builder call too"
+        }
+      ],
+      "decision": "The sign-off gate is removed and 'finished' disappears from the app. Every chat in the folder is visible immediately, including chats with no subagents. Putting a run into a group is the act that says it counts. Live chats are marked from observation (files.mtime_ms, and a SessionEnd hook's reason), never inferred from idle time. CLAUDE.md and the original spec are edited when this is implemented, not before.",
+      "rationale": "The developer's call: the rule is 'not really that hard of a rule' and 'i dont see any use for finished'. The rule's real intent - never guess that a session is over - is preserved by observing exits rather than inferring them.",
+      "created_at": "2026-12-21T17:02:25.7990215Z",
+      "decided_at": "2026-12-21T17:02:25.7990215Z",
+      "source_session": "20261221T163547Z-24b4c4",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-18",
+      "title": "In-Claude tagging carries a label, not a 'done' flag, and is never required",
+      "status": "decided",
+      "context": "T-30. The developer proposed tagging a chat from Claude Code itself so MicroManage gets a clean ingest. Since 'finished' is being removed, a tag meaning 'done' has no consumer. The original spec's premise is that the tool must work on history that already exists 'with nothing to set up first', and a hook only marks sessions after it is installed.",
+      "options": [
+        {
+          "name": "Write a marker into the JSONL",
+          "tradeoffs": "rejected: MicroManage would mutate files Claude Code owns, with concurrent writes while a session is live, and it breaks the read-only guarantee behind every number"
+        },
+        {
+          "name": "A tag meaning finished",
+          "tradeoffs": "no consumer once sign-off is gone"
+        },
+        {
+          "name": "A tag carrying a label",
+          "tradeoffs": "pre-fills a group at the one moment the user knows what the work was, and marks task boundaries inside a long session that no parsing recovers"
+        }
+      ],
+      "decision": "Optional labelling, not a done flag. A slash command leaves an exact tool_use in the transcript (matched by the existing call_key machinery) or a hook writes a sidecar beside the index; MicroManage only ever reads. A present label pre-fills a group and never creates a step. Tagging is an enhancement for future sessions and can never be the ingest path.",
+      "rationale": "The developer's idea, redirected from 'finished' to 'label' because grouping is now the central concept. Keeping it optional protects the zero-setup premise that is the reason the tool reads transcripts at all.",
+      "created_at": "2026-12-21T17:02:25.7990215Z",
+      "decided_at": "2026-12-21T17:02:25.7990215Z",
+      "source_session": "20261221T163547Z-24b4c4",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-19",
+      "title": "Cache waste uses the cross-session TTL model, labelled as a model",
+      "status": "decided",
+      "context": "T-30, from the builder check on the findings design. The JSONL records how many tokens were written and read, never which, so 'cache waste' requires a model. A within-run prefix model would be exact and computable from one Session but loses most of the measured ~14% of subagent spend, which arises from cross-session sibling recency and parent idle.",
+      "options": [
+        {
+          "name": "Within-run prefix model",
+          "tradeoffs": "exact and traceable, satisfies 'computed from one Session', but the headline cache number mostly disappears"
+        },
+        {
+          "name": "Within-run now, cross-session later",
+          "tradeoffs": "ships the defensible version first and adds the bigger number later as a labelled estimate"
+        },
+        {
+          "name": "Cross-session TTL windows",
+          "tradeoffs": "reproduces the measured number, but needs sibling and parent context across sessions and is a model of the cache rather than an observation"
+        }
+      ],
+      "decision": "Use the cross-session model, simulating cache expiry against Anthropic's published TTLs (5 minutes for ephemeral_5m, 1 hour for ephemeral_1h) using the real transcript timestamps. The TTLs are documented facts about the system being measured, not thresholds fitted from a sample, so this stays arithmetic over published constants. The result is labelled as a derived model exactly as dollar estimates are, never as a measurement. The empirical figures from issue #74318 (~37k cold start, 85%/45% hit rates, ~9 minute idle gap) are justification for building it and are never inputs to it.",
+      "rationale": "The developer's pick from the three options. Consequences accepted and recorded in the design: this is the one place where findings are not computed from a single Session, and the number carries an estimate label. Determinism and traceability are unaffected - a finding points at the write lines and the earlier lines whose prefix it duplicates.",
+      "created_at": "2026-12-21T17:15:41.9642Z",
+      "decided_at": "2026-12-21T17:15:41.9642Z",
+      "source_session": "20261221T163547Z-24b4c4",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-20",
+      "title": "T-20 (Search) is kept, sequenced after the findings work",
+      "status": "decided",
+      "context": "T-30. The findings design's architecture change flagged T-20 as possibly redundant, on the grounds that it is another way to look at the same JSON and that its field sidebar overlaps Event Deltas while its histogram overlaps the heatmap. The original spec also sorts it as a basic rather than a differentiator. On checking, that flag was too strong: T-13 shipped search(), histogram(), field_counts() and a full query parser, and nothing in micromanage-app calls any of it.",
+      "decision": "T-20 survives and its review flag is cleared. Cutting it would leave a second complete, tested, dead core module after detect.rs - the exact failure mode the findings design exists to fix. It is sequenced after the findings work, and is then the cheapest remaining view because only the UI is left. It also does a job findings cannot: findings answer the questions the app thought of, search answers the ones it did not.",
+      "rationale": "Agreed with the developer after the agent withdrew its own flag. T-18 and T-19 remain flagged for review because those two genuinely change shape.",
+      "created_at": "2026-12-21T18:09:55.0197015Z",
+      "decided_at": "2026-12-21T18:09:55.0197015Z",
+      "source_session": "20261221T163547Z-24b4c4",
+      "recorded_by": "claude-code"
     }
   ]
 }

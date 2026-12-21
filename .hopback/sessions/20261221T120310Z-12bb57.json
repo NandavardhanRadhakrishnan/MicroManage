@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "20261221T120310Z-12bb57",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "concierge",
+  "agent": "codex",
+  "native_session_id": "01a2987c-5b93-7e21-9816-634ff90f5b6c",
+  "name": "hopback concierge: MicroManage",
+  "status": "completed",
+  "launched": true,
+  "started_at": "2026-12-21T12:03:10.5544668Z",
+  "ended_at": "2026-12-21T12:07:35.9591047Z"
+}

@@ -184,6 +184,24 @@
       "updated_at": "2026-12-20T15:10:13.3374425Z",
       "source_session": "20261220T150105Z-c063c5",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-14",
+      "type": "request",
+      "text": "The current sign-off flow is too cumbersome. Just show all the chats within a folder to the user, with the agent name, and let the user decide what is to be grouped with what.",
+      "about": [
+        "T-15",
+        "T-17"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "D-16",
+        "D-17"
+      ],
+      "created_at": "2026-12-21T16:48:41.9893007Z",
+      "updated_at": "2026-12-21T17:02:25.7990215Z",
+      "source_session": "20261221T163547Z-24b4c4",
+      "recorded_by": "claude-code"
     }
   ]
 }

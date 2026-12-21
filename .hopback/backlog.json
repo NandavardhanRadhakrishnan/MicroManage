@@ -430,6 +430,10 @@
         "T-15",
         "T-9"
       ],
+      "needs_review": {
+        "reason": "The findings and groups design (docs/superpowers/specs/2026-12-21-micromanage-findings-design.md) reshapes three planned views. T-18 becomes the drill-down opened from a finding rather than a browsable screen, keeping screen 04 and its strings, so detect.rs has one source and two surfaces. T-19 is affected because compare_versions is keyed by AgentKey, which the group migration replaces. T-20 overlaps the cross-run roll-up and may be redundant by its own description. Flagged for the developer to review; none of these tasks has been changed or cancelled here.",
+        "event_id": "20261221T171541Z-c09d72"
+      },
       "created_at": "2026-12-20T08:13:11.8305179Z",
       "updated_at": "2026-12-20T15:23:36.2340102Z",
       "source_session": "20261220T081047Z-729e53",
@@ -448,6 +452,10 @@
         "T-15",
         "T-11"
       ],
+      "needs_review": {
+        "reason": "The findings and groups design (docs/superpowers/specs/2026-12-21-micromanage-findings-design.md) reshapes three planned views. T-18 becomes the drill-down opened from a finding rather than a browsable screen, keeping screen 04 and its strings, so detect.rs has one source and two surfaces. T-19 is affected because compare_versions is keyed by AgentKey, which the group migration replaces. T-20 overlaps the cross-run roll-up and may be redundant by its own description. Flagged for the developer to review; none of these tasks has been changed or cancelled here.",
+        "event_id": "20261221T171541Z-c09d72"
+      },
       "created_at": "2026-12-20T08:13:11.8305179Z",
       "updated_at": "2026-12-20T15:23:36.2340102Z",
       "source_session": "20261220T081047Z-729e53",
@@ -504,6 +512,10 @@
       "depends_on": [
         "T-15"
       ],
+      "needs_review": {
+        "reason": "D-17 removes the sign-off gate and with it the awaiting sign-off screen. T-24 fixes a layout bug in that screen (long last lines push 'Open anyway' off-screen), so the bug may disappear with the screen rather than need fixing. Flagged for the developer to review; T-24 has not been changed or cancelled here.",
+        "event_id": "20261221T181005Z-d5afe3"
+      },
       "created_at": "2026-12-20T15:03:11.75543Z",
       "updated_at": "2026-12-20T15:03:11.75543Z",
       "source_session": "20261220T150105Z-c063c5",
@@ -524,6 +536,49 @@
       "created_at": "2026-12-20T15:03:11.75543Z",
       "updated_at": "2026-12-20T15:03:11.75543Z",
       "source_session": "20261220T150105Z-c063c5",
+      "recorded_by": "claude-code",
+      "origin": "agent_suggested"
+    },
+    {
+      "id": "T-30",
+      "title": "Brainstorm how to improve MicroManage UX and discoverability",
+      "description": "Walk through MicroManage from a new user’s perspective. Identify where people may get stuck or miss useful actions, brainstorm ways to make those actions easier to find, and rank the most promising improvements by user impact and effort. Bring a shortlist and open questions back to the developer before implementation.",
+      "type": "research",
+      "priority": "high",
+      "status": "completed",
+      "rank": 30,
+      "created_at": "2026-12-21T12:06:40.1049526Z",
+      "updated_at": "2026-12-21T18:09:18.2165674Z",
+      "completed_at": "2026-12-21T18:09:18.2165674Z",
+      "source_session": "20261221T120310Z-12bb57",
+      "recorded_by": "codex",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-31",
+      "title": "Findings and measures layer, with the per-run panel and cross-run roll-up",
+      "description": "Implement docs/superpowers/specs/2026-12-21-micromanage-findings-design.md. Core: a findings module separating findings (repeated call, cache re-write, permission wait, tool error - ranked by cost) from measures (serialised siblings, context growth, delegation efficiency, oversized tool result, compaction - shown with a baseline, never ranked). Baselines are scale-free ratios with the run excluded from its own distribution. The cache model simulates expiry against Anthropic's published 5m/1h TTLs per D-19 and is labelled a model, not a measurement. Needs a parser change plus a SCHEMA_VERSION bump and full re-index for tool-result size, handback size and compaction lines; sizes are characters, never estimated tokens. App: findings on the run breakdown first, then the cross-run roll-up. Also removes the sign-off gate per D-17 and introduces user-correctable groups per D-16, scoped to the roll-up for now. Write the implementation plan first with superpowers:writing-plans.",
+      "type": "feature",
+      "priority": "high",
+      "status": "in_progress",
+      "rank": 31,
+      "created_at": "2026-12-21T18:09:55.0197015Z",
+      "updated_at": "2026-12-21T18:24:06.2417121Z",
+      "source_session": "20261221T163547Z-24b4c4",
+      "recorded_by": "claude-code",
+      "origin": "agent_suggested"
+    },
+    {
+      "id": "T-32",
+      "title": "Migrate the Agents screen and deltas onto user-defined groups",
+      "description": "Follow-up to D-16's staged sequencing. Move history::rows, keys, weekly_trend, compare_versions, deltas.rs and agents.rs off AgentKey and onto user-defined groups, demoting AgentKey to the seeding rule, so the app stops carrying two ideas of what a cohort is. T-19 depends on this because compare_versions is keyed by AgentKey today.",
+      "type": "tech-debt",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 32,
+      "created_at": "2026-12-21T18:09:55.0197015Z",
+      "updated_at": "2026-12-21T18:09:55.0197015Z",
+      "source_session": "20261221T163547Z-24b4c4",
       "recorded_by": "claude-code",
       "origin": "agent_suggested"
     }

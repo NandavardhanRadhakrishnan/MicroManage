@@ -1,26 +1,26 @@
 {
   "schema_version": 1,
-  "revision": 36,
-  "updated_at": "2026-12-21T09:06:00.6918888Z",
+  "revision": 40,
+  "updated_at": "2026-12-21T18:22:58.5555386Z",
   "updated_by": {
-    "session": "20261221T083355Z-3b69ff",
-    "agent": "claude-code"
+    "session": "20261221T182143Z-a5b015",
+    "agent": "codex"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "T-17, the Agents screen (heatmap, trend, Event Deltas panel, runs table), is done, committed and pushed to main (a2e5acd). The developer accepted the design choices made while building it (D-14). Next: T-24, the small sign-off overflow bug.",
+  "bottom_line": "T-30 is done: MicroManage's direction changed. The developer's verdict on what exists is that it is a glorified json viewer - it presents transcripts in different shapes but never says where work is repeated, where context is filled, which agents are slow or which waits are avoidable. An approved design (docs/superpowers/specs/2026-12-21-micromanage-findings-design.md) adds a findings layer that names and prices recoverable waste, removes the sign-off gate, and lets the user decide what is grouped with what. Five decisions recorded (D-15 to D-19), including the removal of a CLAUDE.md hard rule. Next is T-31, which starts with an implementation plan.",
   "recommended_next": {
-    "task_id": "T-24",
-    "reason": "Small sign-off overflow bug hit on every new session; a quick fix after the large T-17 change."
+    "task_id": "T-31",
+    "reason": "Start with the implementation plan for the approved findings design. Define how to cost repeated calls consistently, then build the core, show waste with supporting calls in one run, and roll it up across groups. This addresses the optimization gap identified in T-30."
   },
   "alternatives": [
     {
-      "task_id": "T-18",
-      "reason": "Delegation inspector; reuses the T-17 patterns (stepper, Split, Page::Run agent selection)."
+      "task_id": "T-25",
+      "reason": "A small independent navigation improvement if time is limited. It leaves the optimization gap open."
     },
     {
-      "task_id": "T-19",
-      "reason": "Before/after by version; builds on the same history rows and version marks."
+      "task_id": "T-32",
+      "reason": "Moves version comparisons closer, but D-16 stages this after T-31 introduces groups to avoid reworking the migration."
     }
   ]
 }

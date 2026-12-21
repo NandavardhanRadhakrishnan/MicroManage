@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "20261221T182348Z-992d67",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "codex",
+  "native_session_id": "01a299d8-775a-72f3-967f-8e930da788f1",
+  "name": "hopback build: T-31 Findings and measures layer, with the pe",
+  "objective_task_id": "T-31",
+  "status": "active",
+  "launched": true,
+  "started_at": "2026-12-21T18:23:48.3672082Z"
+}

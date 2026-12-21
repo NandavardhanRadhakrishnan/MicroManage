@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "20261221T120850Z-77d850",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "1c703c98-59ca-42d6-8e36-a2845c438b4c",
+  "name": "hopback build: T-30 Brainstorm how to improve MicroManage UX",
+  "objective_task_id": "T-30",
+  "status": "interrupted",
+  "launched": true,
+  "started_at": "2026-12-21T12:08:50.3815013Z",
+  "ended_at": "2026-12-21T16:35:44.8006023Z"
+}
