@@ -8,7 +8,7 @@
 //!    `message.usage` with the four token counts as integers.
 //! 4. `user` needs `message.content` as a string or array; each `tool_result`
 //!    block needs `tool_use_id`.
-//! 5. Known metadata types are skipped.
+//! 5. Summary line references are retained. Other known metadata is skipped.
 //! 6. An unknown type with both `uuid` and `message` looks like a conversation
 //!    line, so the file is unparsed. Other unknown types are skipped and counted.
 //! 7. The version reported is the offending line's, else the last one seen.
@@ -26,7 +26,7 @@ use crate::transcript::{
     UserMsg,
 };
 
-/// Non-conversation line types seen in Claude Code 2.1.x. Skipped silently.
+/// Non-conversation line types seen in Claude Code 2.1.x.
 pub(crate) const KNOWN_METADATA: &[&str] = &[
     "agent-name",
     "ai-title",
@@ -82,6 +82,7 @@ struct Builder {
     cwd: Option<String>,
     git_branch: Option<String>,
     events: Vec<Event>,
+    summaries: Vec<LineRef>,
     ignored: BTreeMap<String, u32>,
     /// message.id -> index into `events`
     responses: HashMap<String, usize>,
@@ -116,6 +117,7 @@ pub(super) fn parse(file: Arc<str>, text: &str) -> ParseOutcome {
         cwd: b.cwd,
         git_branch: b.git_branch,
         events: b.events,
+        summaries: b.summaries,
         ignored_line_types: b.ignored,
     })
 }
@@ -133,6 +135,10 @@ impl Builder {
                     f.version = f.version.or(version);
                     f
                 })
+            }
+            "summary" => {
+                self.summaries.push(at);
+                Ok(())
             }
             t if KNOWN_METADATA.contains(&t) => Ok(()),
             t => {
@@ -254,10 +260,17 @@ impl Builder {
                         .get("name")
                         .and_then(Value::as_str)
                         .ok_or_else(|| fail("tool_use has no name"))?;
+                    let input = block.get("input").cloned().unwrap_or(Value::Null);
+                    let handback_chars = if name == "SubagentHandback" {
+                        input["message"].as_str().map(|s| s.chars().count() as u64)
+                    } else {
+                        None
+                    };
                     r.tool_uses.push(ToolUse {
                         id: tid.to_string(),
                         name: name.to_string(),
-                        input: block.get("input").cloned().unwrap_or(Value::Null),
+                        input,
+                        handback_chars,
                         at: at.clone(),
                     });
                 }
@@ -361,6 +374,16 @@ fn tool_result(line: &Value, block: &Value, id: &str, at: At) -> ToolResult {
     });
     ToolResult {
         tool_use_id: id.to_string(),
+        chars: match &block["content"] {
+            Value::String(text) => text.chars().count() as u64,
+            Value::Array(blocks) => blocks
+                .iter()
+                .filter(|b| b["type"] == "text")
+                .filter_map(|b| b["text"].as_str())
+                .map(|s| s.chars().count() as u64)
+                .sum(),
+            _ => 0,
+        },
         at,
         is_error: block
             .get("is_error")

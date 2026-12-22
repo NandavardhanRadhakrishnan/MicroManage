@@ -297,6 +297,7 @@ mod tests {
             id: "t".into(),
             name: name.into(),
             input,
+            handback_chars: None,
             at: At {
                 line: LineRef {
                     file: "f".into(),

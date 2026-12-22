@@ -1,4 +1,4 @@
-//! Per agent type: one row per finished run, plain statistics, weekly trends and
+//! Per group: one row per run, plain statistics, weekly trends and
 //! before/after numbers by definition version. Nothing here scores a run or says
 //! that an agent improved.
 
@@ -9,33 +9,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::attribution::{TimeSplit, Tokens, agent_tokens, segments, time_split};
 use crate::prices::{Estimate, PriceTable};
-use crate::run::{Session, SessionStatus};
+use crate::run::Session;
 use crate::source::Source;
 use crate::time::Ts;
 use crate::version::{DefVersion, UnknownReason, VersionResolver};
 
-/// The unit of comparison: a subagent type, or the top-level agent of a project.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum AgentKey {
-    Orchestrator { project: String },
-    Subagent { agent_type: String },
-}
-
-impl AgentKey {
-    pub fn label(&self) -> &str {
-        match self {
-            AgentKey::Orchestrator { project } => project,
-            AgentKey::Subagent { agent_type } => agent_type,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunRow {
+    pub cwd: Option<std::path::PathBuf>,
+    pub agent_type: String,
     pub session_id: String,
     /// Index into the session's agents.
     pub agent: usize,
-    pub key: AgentKey,
+    pub group: String,
+    pub orchestrator: bool,
     pub start: Ts,
     pub wall_ms: i64,
     pub split: TimeSplit,
@@ -103,22 +90,20 @@ pub struct Comparison {
     pub unknown_runs: Vec<String>,
 }
 
-/// One row per finished agent of every signed-off run. Unparsed sessions,
-/// sessions without subagents and unfinished subagents give no rows.
+/// Every agent in every parsed session, including solo and unfinished runs.
 pub fn rows(
     sessions: &[Session],
+    groups: &crate::findings::Groups,
     versions: &mut VersionResolver,
     prices: &PriceTable,
 ) -> Vec<RunRow> {
     let mut out = Vec::new();
     for s in sessions {
-        if s.status != SessionStatus::Finished || !s.is_run() {
+        if s.is_unparsed() {
             continue;
         }
+        let resolve = groups.resolver(s);
         for (i, a) in s.agents.iter().enumerate() {
-            if !a.finished {
-                continue;
-            }
             let split = time_split(&segments(s, i));
             let tokens = agent_tokens(s, i);
             let start = a.transcript.span().map_or(0, |sp| sp.0);
@@ -151,29 +136,22 @@ pub fn rows(
             let cwd = a.transcript.cwd.as_deref().map(Path::new);
             let unknown = DefVersion::Unknown(UnknownReason::NoRepo);
             let claude_md = cwd.map_or(unknown.clone(), |c| versions.claude_md_version(c, start));
-            let (key, version) = if a.parent.is_none() && a.agent_id.is_none() {
-                (
-                    AgentKey::Orchestrator {
-                        project: s.project.clone(),
-                    },
-                    claude_md.clone(),
-                )
+            let orchestrator = a.parent.is_none() && a.agent_id.is_none();
+            let version = if orchestrator {
+                claude_md.clone()
             } else {
                 let built_in = a.meta.as_ref().and_then(|m| m.is_built_in) == Some(true);
-                let v = cwd.map_or(unknown.clone(), |c| {
+                cwd.map_or(unknown, |c| {
                     versions.agent_version(c, &a.agent_type, built_in, start)
-                });
-                (
-                    AgentKey::Subagent {
-                        agent_type: a.agent_type.clone(),
-                    },
-                    v,
-                )
+                })
             };
             out.push(RunRow {
+                cwd: cwd.map(Path::to_owned),
+                agent_type: a.agent_type.clone(),
                 session_id: s.session_id.clone(),
                 agent: i,
-                key,
+                group: resolve(a).1,
+                orchestrator,
                 start,
                 wall_ms: split.value.wall_ms,
                 split: split.value,
@@ -193,19 +171,25 @@ pub fn rows(
     out
 }
 
-/// Every key with its row count, most rows first, then by label.
-pub fn keys(rows: &[RunRow]) -> Vec<(AgentKey, usize)> {
-    let mut counts: BTreeMap<&AgentKey, usize> = BTreeMap::new();
+/// Every group with its row count, most rows first, then by label.
+pub fn keys(rows: &[RunRow]) -> Vec<(String, usize)> {
+    let mut counts: BTreeMap<&String, usize> = BTreeMap::new();
     for r in rows {
-        *counts.entry(&r.key).or_default() += 1;
+        *counts.entry(&r.group).or_default() += 1;
     }
-    let mut out: Vec<(AgentKey, usize)> = counts.into_iter().map(|(k, n)| (k.clone(), n)).collect();
-    out.sort_by(|a, b| {
-        b.1.cmp(&a.1)
-            .then_with(|| a.0.label().cmp(b.0.label()))
-            .then_with(|| a.0.cmp(&b.0))
-    });
+    let mut out: Vec<(String, usize)> = counts.into_iter().map(|(k, n)| (k.clone(), n)).collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     out
+}
+
+/// Preserve snapshot indices for chart selection and drill-down.
+pub fn group_rows<'a>(
+    rows: &'a [RunRow],
+    group: Option<&'a str>,
+) -> impl Iterator<Item = (usize, &'a RunRow)> {
+    rows.iter()
+        .enumerate()
+        .filter(move |(_, r)| group.is_none_or(|name| r.group == name))
 }
 
 /// Nearest-rank percentile on sorted values; `p` in (0, 100].
@@ -304,7 +288,11 @@ pub const BUCKETS: [i64; 12] = [
 /// The widening steps of the heatmap's row edges: 2, 3, 4, 6, 8, 12, 16, ...
 pub fn step(i: u32) -> f64 {
     let base = 2f64.powi(i as i32 / 2 + 1);
-    if i.is_multiple_of(2) { base } else { base * 1.5 }
+    if i.is_multiple_of(2) {
+        base
+    } else {
+        base * 1.5
+    }
 }
 
 /// The heatmap's row edges, bottom up, from 0. Wall time has the fixed edges
@@ -440,18 +428,12 @@ pub fn version_marks(rows: &[&RunRow]) -> Vec<(Ts, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::Index;
-
-    fn signed_off(ids: &[&str]) -> Vec<Session> {
-        let mut index: Index = crate::index::tests::indexed_fixtures();
-        let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
-        index.mark_finished(&ids, 0).unwrap();
-        index.sessions().unwrap()
-    }
-
     fn fixture_rows(ids: &[&str]) -> Vec<RunRow> {
+        let mut sessions = crate::index::tests::indexed_fixtures().sessions().unwrap();
+        sessions.retain(|s| ids.contains(&s.session_id.as_str()));
         rows(
-            &signed_off(ids),
+            &sessions,
+            &crate::findings::Groups::default(),
             &mut VersionResolver::new(),
             &crate::prices::default_table(),
         )
@@ -459,11 +441,12 @@ mod tests {
 
     fn synthetic(start: Ts, wall_ms: i64, tokens: u64) -> RunRow {
         RunRow {
+            cwd: None,
+            agent_type: String::new(),
             session_id: format!("s{start}-{wall_ms}"),
             agent: 1,
-            key: AgentKey::Subagent {
-                agent_type: "code-reviewer".into(),
-            },
+            group: "code-reviewer".into(),
+            orchestrator: false,
             start,
             wall_ms,
             split: TimeSplit::default(),
@@ -591,7 +574,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_only_for_finished_runs() {
+    fn rows_include_solo_and_unfinished_but_skip_unparsed() {
         let rows = fixture_rows(&[
             "s-orchestrator",
             "s-worktree",
@@ -605,20 +588,13 @@ mod tests {
         });
         let want: BTreeMap<&str, usize> = [
             ("s-orchestrator", 3),
-            ("s-unfinished", 1),
+            ("s-unfinished", 2),
+            ("s-solo", 1),
             ("s-worktree", 2),
         ]
         .into();
         assert_eq!(per, want);
-        let reviewer = rows
-            .iter()
-            .find(|r| {
-                r.key
-                    == AgentKey::Subagent {
-                        agent_type: "code-reviewer".into(),
-                    }
-            })
-            .unwrap();
+        let reviewer = rows.iter().find(|r| r.group == "code-reviewer").unwrap();
         assert_eq!(reviewer.model, "claude-sonnet-5-5");
         assert_eq!(reviewer.tool_counts.get("Read"), Some(&2));
         assert!(reviewer.brief_chars > 0);
@@ -628,32 +604,14 @@ mod tests {
             DefVersion::Unknown(UnknownReason::NoRepo),
             "the fixture cwd is not a repo"
         );
-        // Nothing is analysed before the user signs off.
-        assert!(fixture_rows(&[]).is_empty());
     }
 
     #[test]
-    fn orchestrator_grouped_per_project() {
+    fn default_groups_use_agent_names() {
         let rows = fixture_rows(&["s-orchestrator", "s-worktree", "s-unfinished"]);
         let k = keys(&rows);
-        assert_eq!(
-            k[0],
-            (
-                AgentKey::Orchestrator {
-                    project: "-work-alpha".into()
-                },
-                3
-            )
-        );
-        assert_eq!(
-            k[1],
-            (
-                AgentKey::Subagent {
-                    agent_type: "code-reviewer".into()
-                },
-                2
-            )
-        );
+        assert_eq!(k[0], ("orchestrator".into(), 3));
+        assert_eq!(k[1], ("code-reviewer".into(), 2));
     }
 
     #[test]
@@ -673,10 +631,7 @@ mod tests {
             "s-nested",
             "s-worktree",
         ]);
-        let orch: Vec<&RunRow> = rows
-            .iter()
-            .filter(|r| matches!(r.key, AgentKey::Orchestrator { .. }))
-            .collect();
+        let orch: Vec<&RunRow> = rows.iter().filter(|r| r.group == "orchestrator").collect();
         let trend = weekly_trend(&orch, Metric::WallMs);
         let monday = crate::time::parse_ts("2026-11-02T00:00:00Z").unwrap();
         let weeks: Vec<i64> = trend
@@ -690,15 +645,7 @@ mod tests {
     #[test]
     fn compare_lists_unknown_runs() {
         let rows = fixture_rows(&["s-orchestrator", "s-respawn"]);
-        let reviewers: Vec<&RunRow> = rows
-            .iter()
-            .filter(|r| {
-                r.key
-                    == AgentKey::Subagent {
-                        agent_type: "code-reviewer".into(),
-                    }
-            })
-            .collect();
+        let reviewers: Vec<&RunRow> = rows.iter().filter(|r| r.group == "code-reviewer").collect();
         let c = compare_versions(&reviewers, "aaa", "bbb", Metric::WallMs);
         assert_eq!((c.a, c.b), (None, None));
         assert_eq!(c.unknown_runs, ["s-orchestrator", "s-respawn"]);
@@ -709,12 +656,7 @@ mod tests {
         let rows = fixture_rows(&["s-orchestrator", "s-respawn"]);
         let mut reviewers: Vec<RunRow> = rows
             .into_iter()
-            .filter(|r| {
-                r.key
-                    == AgentKey::Subagent {
-                        agent_type: "code-reviewer".into(),
-                    }
-            })
+            .filter(|r| r.group == "code-reviewer")
             .collect();
         assert_eq!(reviewers.len(), 3);
         reviewers[0].version = DefVersion::Commit {

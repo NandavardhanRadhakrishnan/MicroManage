@@ -16,7 +16,6 @@ use crate::nav::{Nav, NavEvent, Page, Tab};
 use crate::run_view::RunView;
 use crate::runs::RunsView;
 use crate::settings_view::SettingsView;
-use crate::signoff::SignoffView;
 use crate::source_view::SourceView;
 use crate::store::{Failure, Phase, Store};
 use crate::theme::panel;
@@ -26,6 +25,8 @@ use crate::widgets::{ButtonKind, button, heading, unknown_tag};
 actions!(
     micromanage,
     [
+        EditQuery,
+        ToggleEvent,
         Tab1,
         Tab2,
         Tab3,
@@ -33,9 +34,8 @@ actions!(
         Tab5,
         Tab6,
         Back,
-        MarkFinished,
-        OpenAnyway,
-        ToggleCheck,
+        FitSelection,
+        OpenRun,
         NextMatch,
         CopyPath,
         Find,
@@ -46,6 +46,8 @@ actions!(
         FindUp,
         FindDown,
         FitRun,
+        PrevFlag,
+        NextFlag,
         ZoomIn,
         ZoomOut,
         Collapse,
@@ -75,6 +77,8 @@ pub fn bind_keys(cx: &mut App) {
     let c = Some(CONTEXT);
     let k = TAB_KEYS;
     cx.bind_keys([
+        KeyBinding::new("/", EditQuery, Some(NOT_TYPING)),
+        KeyBinding::new("space", ToggleEvent, Some(NOT_TYPING)),
         KeyBinding::new(k[0], Tab1, c),
         KeyBinding::new(k[1], Tab2, c),
         KeyBinding::new(k[2], Tab3, c),
@@ -83,9 +87,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(k[5], Tab6, c),
         KeyBinding::new("escape", Back, c),
         KeyBinding::new(FIND_KEY, Find, c),
-        KeyBinding::new("f", MarkFinished, Some(NOT_TYPING)),
-        KeyBinding::new("o", OpenAnyway, Some(NOT_TYPING)),
-        KeyBinding::new("space", ToggleCheck, Some(NOT_TYPING)),
+        KeyBinding::new("f", FitSelection, Some(NOT_TYPING)),
+        KeyBinding::new("o", OpenRun, Some(NOT_TYPING)),
         KeyBinding::new("n", NextMatch, Some(NOT_TYPING)),
         KeyBinding::new("c", CopyPath, Some(NOT_TYPING)),
         KeyBinding::new("?", Help, Some(NOT_TYPING)),
@@ -99,6 +102,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("j", NextRow, Some(NOT_TYPING)),
         KeyBinding::new("k", PrevRow, Some(NOT_TYPING)),
         KeyBinding::new("0", FitRun, Some(NOT_TYPING)),
+        KeyBinding::new("[", PrevFlag, Some(NOT_TYPING)),
+        KeyBinding::new("]", NextFlag, Some(NOT_TYPING)),
         KeyBinding::new("+", ZoomIn, Some(NOT_TYPING)),
         KeyBinding::new("=", ZoomIn, Some(NOT_TYPING)),
         KeyBinding::new("shift-=", ZoomIn, Some(NOT_TYPING)),
@@ -111,6 +116,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 enum Shown {
+    Inspector(Entity<crate::inspector::Inspector>),
     Run(Entity<RunView>),
     Source(Entity<SourceView>),
 }
@@ -120,9 +126,11 @@ pub struct Shell {
     tab: Tab,
     /// Pages opened over the tab. Back pops one; a tab change clears them.
     stack: Vec<Shown>,
-    signoff: Entity<SignoffView>,
+    findings: Entity<crate::findings::Board>,
     runs: Entity<RunsView>,
     agents: Entity<AgentsView>,
+    search: Entity<crate::discover::Discover>,
+    compare: Entity<crate::compare::Compare>,
     settings: Entity<SettingsView>,
     focus: FocusHandle,
     /// The Ctrl+K popup, while open.
@@ -139,16 +147,22 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let signoff = cx.new(|cx| SignoffView::new(store.clone(), window, cx));
+        let findings = cx.new(|cx| crate::findings::Board::new(store.clone(), window, cx));
         let runs = cx.new(|cx| RunsView::new(store.clone(), window, cx));
         let agents = cx.new(|cx| AgentsView::new(store.clone(), window, cx));
+        let search = cx.new(|cx| crate::discover::Discover::new(store.clone(), window, cx));
+        let compare = cx.new(|cx| crate::compare::Compare::new(store.clone(), window, cx));
         let settings = cx.new(|cx| SettingsView::new(store.clone(), cx));
         let subs = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
-            cx.observe(&signoff, |_, _, cx| cx.notify()),
             cx.subscribe_in(&nav, window, |this, _, e: &NavEvent, window, cx| {
                 match e {
                     NavEvent::Go(page) => this.go(page.clone(), cx),
+                    NavEvent::Compare(id, i) => {
+                        this.compare
+                            .update(cx, |v, cx| v.focus_run(id, *i, window, cx));
+                        this.go(Page::Tab(Tab::Compare), cx);
+                    }
                     NavEvent::Back => this.back(window, cx),
                 }
                 window.focus(&this.focus, cx);
@@ -162,11 +176,13 @@ impl Shell {
         window.focus(&focus, cx);
         Shell {
             store,
-            tab: Tab::Signoff,
+            tab: Tab::Runs,
+            findings,
             stack: Vec::new(),
-            signoff,
             runs,
             agents,
+            search,
+            compare,
             settings,
             find: None,
             help: false,
@@ -178,6 +194,9 @@ impl Shell {
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         match page {
             Page::Tab(tab) => {
+                if tab == Tab::Search {
+                    self.search.update(cx, |s, cx| s.activate(cx));
+                }
                 self.tab = tab;
                 self.stack.clear();
             }
@@ -189,6 +208,11 @@ impl Shell {
                 let store = self.store.clone();
                 let v = cx.new(|cx| RunView::new(store, session_id, title, agent, cx));
                 self.stack.push(Shown::Run(v));
+            }
+            Page::Inspector(id, agent, pair) => {
+                let index = self.store.read(cx).index();
+                let v = cx.new(|cx| crate::inspector::Inspector::new(index, id, agent, pair, cx));
+                self.stack.push(Shown::Inspector(v));
             }
             Page::Source(req) => {
                 let v = cx.new(|cx| SourceView::new(*req, cx));
@@ -202,6 +226,10 @@ impl Shell {
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.take().is_some() || std::mem::take(&mut self.help) {
             window.focus(&self.focus, cx);
+        } else if let Some(Shown::Inspector(v)) = self.stack.last()
+            && v.update(cx, |v, cx| v.close(cx))
+        {
+            // Keep the inspection open while dismissing evidence.
         } else if let Some(r) = self.run()
             && r.update(cx, |r, cx| r.clear_selection(cx))
         {
@@ -211,6 +239,9 @@ impl Shell {
             && s.update(cx, |s, cx| s.close_detail(cx))
         {
             // Esc closes the line detail pane before it goes back.
+        } else if self.stack.is_empty() && self.tab == Tab::Search {
+            window.focus(&self.focus, cx);
+            self.search.update(cx, |s, cx| s.close(cx));
         } else if self.stack.is_empty()
             && self.tab == Tab::Agents
             && self.agents.update(cx, |a, cx| a.clear_selection(cx))
@@ -237,17 +268,21 @@ impl Shell {
         cx.notify();
     }
 
-    /// Where J, K and Enter act: the table on screen, if any.
+    /// Route J/K to the topmost view.
     fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
         if let Some(s) = self.source() {
             s.update(cx, |s, cx| s.step(by, cx));
+            return;
+        }
+        if let Some(run) = self.run() {
+            run.update(cx, |v, cx| v.step_call(by, cx));
             return;
         }
         if !self.stack.is_empty() {
             return;
         }
         match self.tab {
-            Tab::Signoff => self.signoff.update(cx, |v, cx| v.step_row(by, cx)),
+            Tab::Search => self.search.update(cx, |s, cx| s.step(by, cx)),
             Tab::Runs => self.runs.update(cx, |v, cx| v.step_row(by, cx)),
             Tab::Agents => self.agents.update(cx, |v, cx| v.step_row(by, cx)),
             _ => {}
@@ -283,25 +318,30 @@ impl Shell {
             line(k("keys.help"), k("shortcuts.show")).into_any_element(),
         ];
         let here = match (self.stack.last(), self.tab) {
+            (Some(Shown::Inspector(_)), _) => vec![(k("delegation.keys"), k("delegation.step"))],
             (Some(Shown::Source(_)), _) => vec![
                 (k("keys.rows"), k("shortcuts.lines")),
                 (k("keys.enter"), k("shortcuts.line_detail")),
                 (k("keys.next_match"), k("shortcuts.next_match")),
                 (k("keys.copy"), k("shortcuts.copy")),
             ],
-            (None, Tab::Signoff) => vec![
-                (k("keys.rows"), k("shortcuts.rows")),
-                (k("keys.space"), k("shortcuts.select")),
-                (k("keys.mark"), k("shortcuts.mark")),
-                (k("keys.open"), k("shortcuts.open_anyway")),
-            ],
             (Some(Shown::Run(_)), _) => vec![
+                (k("keys.rows"), k("shortcuts.calls")),
                 (k("keys.enter"), k("shortcuts.call_detail")),
                 (k("keys.fit"), k("shortcuts.fit")),
                 (k("keys.zoom"), k("shortcuts.zoom")),
                 (k("keys.expand"), k("shortcuts.expand")),
             ],
-            (None, Tab::Runs) => vec![(k("keys.rows"), k("shortcuts.rows"))],
+            (None, Tab::Search) => vec![
+                (k("keys.rows"), k("shortcuts.rows")),
+                (k("search.slash"), k("search.edit")),
+                (k("search.toggle"), k("shortcuts.line_detail")),
+                (k("keys.open"), k("shortcuts.open_run")),
+            ],
+            (None, Tab::Runs) => vec![
+                (k("keys.rows"), k("shortcuts.rows")),
+                (k("keys.open"), k("shortcuts.open_run")),
+            ],
             (None, Tab::Agents) => vec![
                 (k("keys.rows"), k("shortcuts.rows")),
                 (k("keys.enter"), k("shortcuts.open_run")),
@@ -313,6 +353,7 @@ impl Shell {
         };
         if !here.is_empty() {
             let title = match (self.stack.last(), self.tab) {
+                (Some(Shown::Inspector(_)), _) => t!("delegation.title"),
                 (Some(Shown::Source(_)), _) => t!("source.title"),
                 (Some(Shown::Run(_)), _) => t!("run.title"),
                 (_, tab) => t!(tab.title_key()),
@@ -337,10 +378,6 @@ impl Shell {
         self.go(Page::Tab(tab), cx);
     }
 
-    fn on_signoff(&self) -> bool {
-        self.stack.is_empty() && self.tab == Tab::Signoff
-    }
-
     /// The run breakdown, when it is the page on screen.
     fn run(&self) -> Option<Entity<RunView>> {
         match self.stack.last() {
@@ -358,24 +395,9 @@ impl Shell {
 
     fn render_top(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
-        let badge = self.signoff.read(cx).badge(cx);
         let tabs = Tab::ALL.iter().enumerate().map(|(i, &tab)| {
             let on = tab == self.tab;
-            let mut label = div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(t!(tab.key()).to_string());
-            if tab == Tab::Signoff && badge > 0 {
-                label = label.child(
-                    div()
-                        .px(px(5.))
-                        .bg(t.trace)
-                        .text_color(t.on_trace)
-                        .text(Text::Caption)
-                        .child(format::count(badge as u64)),
-                );
-            }
+            let label = t!(tab.key()).to_string();
             div()
                 .id(("tab", i))
                 .h_full()
@@ -590,7 +612,7 @@ impl Shell {
                 let text = match f {
                     Failure::NoCacheDir => t!("error.no_cache").to_string(),
                     Failure::Index(d) => t!("error.index", detail = d).to_string(),
-                    Failure::SignOff(d) => t!("error.signoff", detail = d).to_string(),
+                    Failure::Groups(d) => t!("error.groups", detail = d).to_string(),
                 };
                 column()
                     .child(div().text(Text::Body).child(text))
@@ -613,20 +635,18 @@ impl Shell {
             return state;
         }
         match self.stack.last() {
+            Some(Shown::Inspector(v)) => return v.clone().into_any_element(),
             Some(Shown::Source(v)) => return v.clone().into_any_element(),
             Some(Shown::Run(v)) => return v.clone().into_any_element(),
             None => {}
         }
         match self.tab {
-            Tab::Signoff => self.signoff.clone().into_any_element(),
+            Tab::Findings => self.findings.clone().into_any_element(),
             Tab::Runs => self.runs.clone().into_any_element(),
             Tab::Agents => self.agents.clone().into_any_element(),
+            Tab::Compare => self.compare.clone().into_any_element(),
             Tab::Settings => self.settings.clone().into_any_element(),
-            // Drawn by T-17 to T-20 and the settings screen.
-            other => div()
-                .text(Text::Title)
-                .child(t!(other.title_key()).to_string())
-                .into_any_element(),
+            Tab::Search => self.search.clone().into_any_element(),
         }
     }
 }
@@ -676,6 +696,16 @@ impl Render for Shell {
                     f.update(cx, |f, cx| f.step(1, cx));
                 }
             }))
+            .on_action(cx.listener(|v, _: &EditQuery, w, cx| {
+                if v.stack.is_empty() && v.tab == Tab::Search {
+                    v.search.update(cx, |s, cx| s.focus(w, cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &ToggleEvent, _, cx| {
+                if v.stack.is_empty() && v.tab == Tab::Search {
+                    v.search.update(cx, |s, cx| s.toggle(cx));
+                }
+            }))
             .on_action(cx.listener(|v, _: &OpenRow, _, cx| {
                 if let Some(s) = v.source() {
                     s.update(cx, |s, cx| s.open_selected(cx));
@@ -689,30 +719,39 @@ impl Render for Shell {
                     return;
                 }
                 match v.tab {
-                    Tab::Signoff => v.signoff.update(cx, |s, cx| s.open_selected(cx)),
+                    Tab::Search => v.search.update(cx, |s, cx| s.toggle(cx)),
                     Tab::Runs => v.runs.update(cx, |s, cx| s.open_selected(cx)),
                     Tab::Agents => v.agents.update(cx, |s, cx| s.open_selected(cx)),
                     _ => {}
                 }
             }))
-            .on_action(cx.listener(|v, _: &MarkFinished, _, cx| {
+            .on_action(cx.listener(|v, _: &FitSelection, _, cx| {
                 // F fits the timeline's selection on a run breakdown.
                 if let Some(r) = v.run() {
                     r.update(cx, |r, cx| r.fit_selection(cx));
-                } else if v.on_signoff() {
-                    v.signoff.update(cx, |s, cx| s.mark_finished(cx));
                 }
             }))
-            .on_action(cx.listener(|v, _: &OpenAnyway, _, cx| {
-                if v.on_signoff() {
-                    v.signoff.update(cx, |s, cx| s.open_selected(cx));
-                } else if v.stack.is_empty() && v.tab == Tab::Runs {
+            .on_action(cx.listener(|v, _: &OpenRun, _, cx| {
+                if v.stack.is_empty() && v.tab == Tab::Search {
+                    v.search.update(cx, |s, cx| s.open_run(cx));
+                }
+                if v.stack.is_empty() && v.tab == Tab::Runs {
                     v.runs.update(cx, |s, cx| s.open_selected(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &FitRun, _, cx| {
                 if let Some(r) = v.run() {
                     r.update(cx, |r, cx| r.fit_run(cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &PrevFlag, _, cx| {
+                if let Some(Shown::Inspector(i)) = v.stack.last() {
+                    i.update(cx, |i, cx| i.step(-1, cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &NextFlag, _, cx| {
+                if let Some(Shown::Inspector(i)) = v.stack.last() {
+                    i.update(cx, |i, cx| i.step(1, cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &ZoomIn, _, cx| {
@@ -733,11 +772,6 @@ impl Render for Shell {
             .on_action(cx.listener(|v, _: &Expand, _, cx| {
                 if let Some(r) = v.run() {
                     r.update(cx, |r, cx| r.set_open(true, cx));
-                }
-            }))
-            .on_action(cx.listener(|v, _: &ToggleCheck, _, cx| {
-                if v.on_signoff() {
-                    v.signoff.update(cx, |s, cx| s.toggle_selected(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &NextMatch, _, cx| {

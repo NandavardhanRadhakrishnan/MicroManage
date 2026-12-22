@@ -6,7 +6,7 @@ use micromanage_core::source::Source;
 /// The six tabs, in order. Ctrl+1 to Ctrl+6 open them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
-    Signoff,
+    Findings,
     Runs,
     Agents,
     Compare,
@@ -16,7 +16,7 @@ pub enum Tab {
 
 impl Tab {
     pub const ALL: [Tab; 6] = [
-        Tab::Signoff,
+        Tab::Findings,
         Tab::Runs,
         Tab::Agents,
         Tab::Compare,
@@ -26,7 +26,7 @@ impl Tab {
 
     pub fn key(self) -> &'static str {
         match self {
-            Tab::Signoff => "nav.signoff",
+            Tab::Findings => "nav.findings",
             Tab::Runs => "nav.runs",
             Tab::Agents => "nav.agents",
             Tab::Compare => "nav.compare",
@@ -38,7 +38,7 @@ impl Tab {
     /// The title of the tab's screen.
     pub fn title_key(self) -> &'static str {
         match self {
-            Tab::Signoff => "signoff.title",
+            Tab::Findings => "nav.findings",
             Tab::Runs => "runs.title",
             Tab::Agents => "agents.title",
             Tab::Compare => "compare.title",
@@ -51,6 +51,7 @@ impl Tab {
 /// What the source view opens: a number and the lines behind it.
 #[derive(Debug, Clone)]
 pub struct SourceRequest {
+    pub occurrences: std::sync::Arc<[std::sync::Arc<micromanage_core::findings::Occurrence>]>,
     /// What the number is, such as "Wall time".
     pub what: String,
     /// Whose number it is, such as a run's first prompt or an agent's name.
@@ -82,10 +83,12 @@ pub enum Page {
         title: String,
         agent: Option<usize>,
     },
+    Inspector(String, usize, Option<(String, String)>),
     Source(Box<SourceRequest>),
 }
 
 pub enum NavEvent {
+    Compare(String, usize),
     Go(Page),
     Back,
 }
@@ -104,6 +107,10 @@ pub fn init(cx: &mut App) -> Entity<Nav> {
     nav
 }
 
+pub fn compare(id: String, agent: usize, cx: &mut App) {
+    let nav = cx.global::<NavGlobal>().0.clone();
+    nav.update(cx, |_, cx| cx.emit(NavEvent::Compare(id, agent)));
+}
 pub fn go(page: Page, cx: &mut App) {
     let nav = cx.global::<NavGlobal>().0.clone();
     nav.update(cx, |_, cx| cx.emit(NavEvent::Go(page)));

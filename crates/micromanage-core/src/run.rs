@@ -98,9 +98,9 @@ pub struct Session {
 }
 
 impl Session {
-    /// A run is a top-level session that spawned at least one subagent.
+    /// Every parsed session counts as a run, including solo chats.
     pub fn is_run(&self) -> bool {
-        self.agents.len() > 1
+        !self.is_unparsed()
     }
 
     pub fn start(&self) -> Option<Ts> {
@@ -500,9 +500,9 @@ mod tests {
     }
 
     #[test]
-    fn solo_is_not_a_run() {
+    fn solo_is_a_run() {
         let s = load("s-solo", true);
-        assert!(!s.is_run());
+        assert!(s.is_run());
         assert!(s.start().unwrap() < s.end().unwrap());
     }
 

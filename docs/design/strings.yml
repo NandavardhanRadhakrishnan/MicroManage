@@ -25,12 +25,8 @@ keys:
     en: "Esc"
   enter:
     en: "Enter"
-  space:
-    en: "Space"
   rows:
     en: "J K"
-  mark:
-    en: "F"
   open:
     en: "O"
   next_match:
@@ -45,8 +41,8 @@ keys:
     en: "Left Right"
 
 nav:
-  signoff:
-    en: "Sign-off"
+  findings:
+    en: "Findings"
   runs:
     en: "Runs"
   agents:
@@ -126,49 +122,11 @@ common:
   run_count:
     en: "%{count} runs"
 
-signoff:
-  title:
-    en: "Awaiting sign-off"
-  help:
-    en: "Mark a session finished to analyse it. The app never guesses."
+runs:
   first_prompt:
     en: "First prompt"
-  last_line:
-    en: "Last line written"
-  subagents:
-    en: "Subagents"
-  no_subagents:
-    en: "none"
-  without_subagents:
-    en: "Sessions without subagents"
-  shown:
-    en: "Shown"
-  hidden:
-    en: "Hidden"
-  open_anyway:
-    en: "Open anyway"
-  mark_finished:
-    en: "Mark %{count} finished"
-  mark_finished_one:
-    en: "Mark finished"
-  select:
-    en: "Select"
   details_lines:
     en: "%{count} lines"
-  details_started:
-    en: "Started %{time}"
-  finished:
-    en: "finished"
-  not_finished:
-    en: "not finished"
-  last_lines:
-    en: "Last lines"
-  nosub_title:
-    en: "No subagents"
-  nosub_body:
-    en: "A run is a session that spawned at least one subagent. You can still open this one, but it is left out of Runs and agent history."
-
-runs:
   title:
     en: "Runs"
   summary:
@@ -226,15 +184,11 @@ run:
   fit_run:
     en: "Fit run"
   not_finished_bar:
-    en: "Not finished. Last line at %{time}"
+    en: "Last recorded line at %{time}"
   unknown_title:
     en: "%{agent} has an unknown version"
   unknown_body:
     en: "This run started before %{file} was first committed (%{commit}, %{date}). It counts in agent history and is left out of before / after."
-  unfinished_title:
-    en: "%{agent} has not finished"
-  unfinished_body:
-    en: "There is no handback, and the transcript stops at line %{line}. The figures cover only what was written. This agent is left out of agent history."
   levels:
     en: "%{count} levels deep"
   spawn_path:
@@ -319,12 +273,10 @@ agents:
     en: "Definition"
   tool_mix:
     en: "Tool calls"
-  orchestrator:
-    en: "Main session, %{project}"
   none_title:
     en: "No agent runs yet"
   none_body:
-    en: "Agent history lists the agents of runs you have signed off. Mark a session finished on the sign-off tab and its agents appear here."
+    en: "Agents appear here as soon as a session can be parsed."
   no_selection:
     en: "No runs selected"
   select_hint:
@@ -367,6 +319,16 @@ agents:
     en: "%{low} to %{high} tokens"
 
 delegation:
+  keys:
+    en: "[, ]"
+  step:
+    en: "Previous or next flag"
+  empty:
+    en: "Nothing recorded"
+  no_flags:
+    en: "No delegation flags"
+  flags:
+    en: "Flag %{n} of %{total}"
   title:
     en: "Delegation inspector"
   brief:
@@ -397,6 +359,22 @@ delegation:
     en: "Show in timeline"
 
 compare:
+  before:
+    en: "Before"
+  after:
+    en: "After"
+  runs:
+    en: "%{count} runs"
+  insufficient:
+    en: "A comparison needs runs from two committed versions of this file."
+  loading:
+    en: "Reading local Git history…"
+  unavailable:
+    en: "Could not read the file diff from local Git history."
+  identical:
+    en: "The file contents are identical."
+  matching:
+    en: "Versions matched by commit time"
   title:
     en: "Before / after"
   by_definition:
@@ -437,6 +415,28 @@ compare:
     en: "Hide runs"
 
 search:
+  missing:
+    en: "Transcript line unavailable. Refresh the index and try again."
+  slash:
+    en: "/"
+  toggle:
+    en: "Space / Enter"
+  edit:
+    en: "Edit query"
+  hint:
+    en: "Search text or try tool:Read OR tool:Write"
+  filter_hint:
+    en: "Alt-click to exclude"
+  event:
+    en: "Event / target"
+  empty:
+    en: "No events match. Change the query or time range."
+  retry:
+    en: "Retry"
+  loading:
+    en: "Searching..."
+  invalid:
+    en: "Check for misplaced operators, missing values, unknown fields or unfinished quotes."
   title:
     en: "Search"
   query:
@@ -755,8 +755,8 @@ error:
     en: "This computer has no cache folder, so there is nowhere to keep the index."
   index:
     en: "The index could not be read: %{detail}"
-  signoff:
-    en: "The sign-off could not be saved: %{detail}"
+  groups:
+    en: "Could not read groups. %{detail}"
 
 shortcuts:
   everywhere:
@@ -781,12 +781,8 @@ shortcuts:
     en: "Open the line's details"
   call_detail:
     en: "Open the selected call's details"
-  select:
-    en: "Select"
-  mark:
-    en: "Mark finished"
-  open_anyway:
-    en: "Open anyway"
+  calls:
+    en: "Next, previous call"
   next_match:
     en: "Next match"
   copy:
@@ -811,5 +807,163 @@ find:
     en: "First prompt, project or session id"
   none:
     en: "Nothing matches"
-  awaiting:
-    en: "awaiting sign-off"
+
+rollup:
+  ranking:
+    en: "Findings by cost"
+  groups:
+    en: "Groups"
+  instructions:
+    en: "Select runs, a group or matching briefs. Enter a new name to split or rename, or an existing name to merge. Exclusions only affect baselines."
+  refreshing:
+    en: "Updating groups and baselines…"
+  selected:
+    en: "%{count} selected"
+  clear:
+    en: "Clear"
+  name:
+    en: "New or existing group name"
+  assign:
+    en: "Move selected"
+  empty_name:
+    en: "Enter a group name."
+  member:
+    en: "%{agent} #%{index} · %{session}"
+  select_group:
+    en: "Select group"
+  brief:
+    en: "Same brief"
+  exclude_run:
+    en: "Exclude run"
+  exclude_group:
+    en: "Exclude group"
+  include_run:
+    en: "Include run"
+  include_group:
+    en: "Include group"
+  save_failed:
+    en: "Could not save groups. %{reason}"
+  no_config:
+    en: "Cannot find the configuration folder to save groups."
+  empty:
+    en: "No findings across these runs."
+  frequency:
+    en: "%{affected} of %{total} sessions"
+
+inspect:
+  cache:
+    en: "Modelled cache rewrite · %{tokens} tokens · %{count} writes · %{target}"
+  errors:
+    en: "Tool error · %{time} · %{tokens} issuing response tokens · %{count} · %{target}"
+  permission:
+    en: "Permission wait · %{time} · %{count} · %{target}"
+  duplicate:
+    en: "%{label} · %{time} · %{count} · %{target}"
+  rediscovery:
+    en: "Rediscovery"
+  overlap:
+    en: "Sibling overlap"
+  repeated:
+    en: "Repeated work"
+  serial:
+    en: "Serial siblings · span less longest child · %{time}"
+  context:
+    en: "Context · %{read} cached tokens · change %{delta}"
+  delegation:
+    en: "Handback · %{chars} characters for %{tokens} child tokens"
+  result:
+    en: "%{tool} result · %{chars} characters · 25,000-token cap uses a different unit"
+  compactions:
+    en: "Compaction summaries · %{count}"
+  empty:
+    en: "No findings in this chat"
+  subject:
+    en: "%{agent} · %{group}"
+  member:
+    en: "%{agent} #%{index}"
+  hit:
+    en: "Cache hit rate"
+  wait:
+    en: "Permission share"
+  repeat:
+    en: "Repeated calls"
+  error:
+    en: "Failed calls"
+  per_call:
+    en: "Tokens per call"
+  efficiency:
+    en: "Handback characters per token"
+  peak:
+    en: "Peak context / 200k"
+  baseline:
+    en: "Group median %{median} · p90 %{high} · n=%{n}"
+  no_history:
+    en: "No other eligible runs"
+  ratio:
+    en: "%{name} · %{current} · %{comparison}"
+  measures:
+    en: "Measures"
+  ratios:
+    en: "Ratios and group baselines"
+  facts:
+    en: "Measures by agent"
+  initial:
+    en: "Context at first response · %{read} cached tokens"
+
+scope:
+  search:
+    en: "Search"
+  choose_project:
+    en: "Choose a project to see its agents"
+  all:
+    en: "All agents"
+  agent:
+    en: "Agent"
+  empty:
+    en: "No findings for this agent"
+
+why:
+  title:
+    en: "Why this was flagged"
+  index:
+    en: "Match %{current} of %{total}"
+  sibling_call:
+    en: "Two children of the same parent used the same tool on the same target. The later call is flagged even if the calls ran at different times."
+  sibling_file:
+    en: "Two children of the same parent used different file tools on the same path. This flags a shared file, even if the actions or times differ."
+  lookup:
+    en: "The parent completed this lookup before spawning the child. The child repeated the same tool and target."
+  handback:
+    en: "After the child handed work back, its parent repeated the child's tool and target."
+  result:
+    en: "After the child returned a result, its parent repeated the child's tool and target. No handback call was recorded."
+  prompt:
+    en: "The parent launched the same agent type again with an identical prompt."
+  description:
+    en: "The parent launched the same agent type again with an identical description."
+  permission:
+    en: "The result's permissionDecision.source starts with user. The timeline attributes this interval to waiting for approval."
+  error:
+    en: "The tool result reports is_error = true. The first failed call in a response receives the response's token count."
+  shared:
+    en: "The tool result reports is_error = true. An earlier failure in this response already received its tokens."
+  cache:
+    en: "Model only. The same agent type wrote %{size} tokens again after %{gap} ms, inside the earlier write's %{ttl} ms lifetime. The transcript cannot confirm identical content."
+  line:
+    en: "%{label} at %{time} (line %{line})"
+  call:
+    en: "%{agent} %{tool}"
+  returned:
+    en: "Result"
+  duplicate_cost:
+    en: "The last call took %{ms} ms from issue to result. Its duration counts once, even with multiple matches."
+  missing:
+    en: "No result was recorded for the duplicate. It adds no measured time."
+  error_cost:
+    en: "The failed call took %{ms} ms. This occurrence adds %{tokens} response tokens."
+  wait_cost:
+    en: "Attributed wait intervals total %{ms} ms. Overlapping intervals count only for the earliest open call."
+  cache_cost:
+    en: "The later write contributes %{tokens} modelled rewrite tokens."
+  write:
+    en: "%{agent} cache write"

@@ -1,7 +1,8 @@
 //! The query language.
 //!
 //! ```text
-//! query  := clause*                 (all clauses must match)
+//! query  := [group ("OR" group)*]
+//! group  := clause (["AND"] clause)*
 //! clause := ["NOT"] (field ":" value | value)
 //! value  := word | "quoted words"   (a trailing * matches a prefix)
 //! ```
@@ -65,6 +66,9 @@ impl Field {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Clause {
+    /// Starts a new alternative. Otherwise this clause is ANDed with the previous one.
+    #[serde(default)]
+    pub or_before: bool,
     pub negate: bool,
     /// `None` for a bare value.
     pub field: Option<Field>,
@@ -84,6 +88,7 @@ pub enum QueryError {
     MissingValue(String),
     /// `NOT` at the end of the query.
     DanglingNot,
+    MisplacedOperator(String),
 }
 
 impl std::fmt::Display for QueryError {
@@ -93,6 +98,7 @@ impl std::fmt::Display for QueryError {
             QueryError::UnclosedQuote => write!(f, "a quote is not closed"),
             QueryError::MissingValue(n) => write!(f, "\"{n}:\" has no value"),
             QueryError::DanglingNot => write!(f, "NOT has nothing after it"),
+            QueryError::MisplacedOperator(op) => write!(f, "{op} needs a clause on each side"),
         }
     }
 }
@@ -100,7 +106,15 @@ impl std::fmt::Display for QueryError {
 pub fn parse_query(q: &str) -> Result<Query, QueryError> {
     let mut clauses = Vec::new();
     let mut negate = false;
+    let mut pending = None;
     for token in tokens(q)? {
+        if matches!(token.as_str(), "AND" | "OR") {
+            if clauses.is_empty() || pending.is_some() || negate {
+                return Err(QueryError::MisplacedOperator(token));
+            }
+            pending = Some(token);
+            continue;
+        }
         if token == "NOT" {
             negate = true;
             continue;
@@ -127,6 +141,7 @@ pub fn parse_query(q: &str) -> Result<Query, QueryError> {
             value.pop();
         }
         clauses.push(Clause {
+            or_before: pending.take().as_deref() == Some("OR"),
             negate,
             field,
             value,
@@ -136,6 +151,9 @@ pub fn parse_query(q: &str) -> Result<Query, QueryError> {
     }
     if negate {
         return Err(QueryError::DanglingNot);
+    }
+    if let Some(op) = pending {
+        return Err(QueryError::MisplacedOperator(op));
     }
     Ok(Query { clauses })
 }
@@ -174,6 +192,7 @@ mod tests {
 
     fn c(negate: bool, field: Option<Field>, value: &str, prefix: bool) -> Clause {
         Clause {
+            or_before: false,
             negate,
             field,
             value: value.into(),
@@ -215,6 +234,25 @@ mod tests {
             q.clauses[1],
             c(false, Some(Field::Target), r"C:\work\a.rs", false)
         );
+    }
+
+    #[test]
+    fn operators_are_uppercase_standalone_tokens() {
+        assert_eq!(parse_query("a AND NOT b"), parse_query("a NOT b"));
+        let q = parse_query(r#""AND" OR text:OR and or "a OR b""#).unwrap();
+        assert_eq!(q.clauses.len(), 5);
+        assert!(q.clauses[1].or_before);
+        assert_eq!(q.clauses[4].value, "a OR b");
+    }
+
+    #[test]
+    fn operators_require_both_operands() {
+        for s in ["AND a", "OR a", "a AND", "a OR", "a OR AND b", "a NOT OR b"] {
+            assert!(
+                matches!(parse_query(s), Err(QueryError::MisplacedOperator(_))),
+                "{s}"
+            );
+        }
     }
 
     #[test]

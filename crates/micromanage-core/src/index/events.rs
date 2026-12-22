@@ -57,10 +57,20 @@ pub(super) fn write(tx: &Transaction, row: &FileRow, t: &Transcript) -> rusqlite
                 .map(move |u| (u.id.as_str(), (u, r.message_id.as_str())))
         })
         .collect();
+    let durations: HashMap<_, _> = t
+        .events
+        .iter()
+        .filter_map(|e| {
+            let Event::ToolResult(r) = e else { return None };
+            let (call, _) = calls.get(r.tool_use_id.as_str())?;
+            let elapsed = r.at.ts.checked_sub(call.at.ts)?;
+            (elapsed >= 0).then_some((call.id.as_str(), elapsed))
+        })
+        .collect();
     let mut ins = tx.prepare(
         "INSERT INTO events (path, line, session_id, agent_id, agent_type, project, kind, tool,
-                             target, model, origin, ts, text, message_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                             target, model, origin, ts, text, message_id, duration_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )?;
     let mut put = |line: u32,
                    kind: &str,
@@ -70,7 +80,8 @@ pub(super) fn write(tx: &Transaction, row: &FileRow, t: &Transcript) -> rusqlite
                    origin: Option<String>,
                    ts: i64,
                    text: Option<String>,
-                   message_id: Option<&str>| {
+                   message_id: Option<&str>,
+                   call_id: Option<&str>| {
         ins.execute(params![
             row.path,
             line,
@@ -85,7 +96,8 @@ pub(super) fn write(tx: &Transaction, row: &FileRow, t: &Transcript) -> rusqlite
             origin,
             ts,
             text,
-            message_id
+            message_id,
+            call_id.and_then(|id| durations.get(id))
         ])
         .map(|_| ())
     };
@@ -101,6 +113,7 @@ pub(super) fn write(tx: &Transaction, row: &FileRow, t: &Transcript) -> rusqlite
                 m.at.ts,
                 clip(&m.text),
                 None,
+                None,
             )?,
             Event::ToolResult(r) => {
                 let call = calls.get(r.tool_use_id.as_str());
@@ -114,6 +127,7 @@ pub(super) fn write(tx: &Transaction, row: &FileRow, t: &Transcript) -> rusqlite
                     r.at.ts,
                     None,
                     call.map(|(_, m)| *m),
+                    Some(&r.tool_use_id),
                 )?
             }
             Event::Response(r) => {
@@ -128,6 +142,7 @@ pub(super) fn write(tx: &Transaction, row: &FileRow, t: &Transcript) -> rusqlite
                     first.ts,
                     clip(&r.text),
                     Some(&r.message_id),
+                    None,
                 )?;
                 for u in &r.tool_uses {
                     put(
@@ -140,6 +155,7 @@ pub(super) fn write(tx: &Transaction, row: &FileRow, t: &Transcript) -> rusqlite
                         u.at.ts,
                         None,
                         Some(&r.message_id),
+                        Some(&u.id),
                     )?;
                 }
             }

@@ -22,7 +22,6 @@ pub struct Tokens {
     pub fill_tool: Rgba,
     pub fill_wait: Rgba,
     pub soft_wait: Rgba,
-    #[allow(dead_code, reason = "sibling-overlap flags, T-18")]
     pub soft_tool: Rgba,
     pub fill_hl: Rgba,
     pub soft_hl: Rgba,

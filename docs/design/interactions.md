@@ -4,21 +4,21 @@
 
 ```mermaid
 flowchart TD
-  S[Sign-off] -->|Mark finished| R[Runs]
-  S -->|Open anyway| B[Run breakdown]
-  R -->|Open run| B
+  F[Findings] -->|Finding| V[Source view]
+  R[Runs] -->|Open run| B[Run breakdown]
   R -->|Unparsed tag| U[Unparsed reason]
   B -->|Subagent name| D[Delegation inspector]
+  V -->|Delegation inspector on a flag occurrence| D
   D -->|Show in timeline| B
   A[Agents] -->|Open run| B
   A -->|Definition version| C[Before / after]
   C -->|Dot| B
   Q[Search] -->|Open run| B
-  B & D & A & C & Q & S -->|Any number| V[Source view]
+  B & D & A & C & Q & F -->|Any number| V[Source view]
   V -->|Back or Esc| P[Previous screen, selection kept]
 ```
 
-The six tabs are always visible: Sign-off, Runs, Agents, Before / after, Search, Settings. The delegation inspector belongs to Runs. The source view keeps the tab of the screen it was opened from.
+The six tabs are always visible: Findings, Runs, Agents, Before / after, Search, Settings. The delegation inspector and source view keep the tab they were opened from. Show in timeline selects the inspected subagent and preserves the original timeline when opened from a lane.
 
 ## A number opens its transcript lines
 
@@ -50,7 +50,7 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 | Run breakdown | Tool rows open with the triangle. Tokens per turn is the second tab, for the agent selected in the timeline. |
 | Run breakdown | Details of a selected bar open in the [detail pane](#line-detail-pane) on the right |
 | Agent history | Trend is the second tab. The four most different attributes show first, then "Show 5 more". The panel on the right is always there: with nothing selected it says how to select and shows the quartile cut points (D-7), so the charts never change size. |
-| Before / after | Time and tool calls are tabs beside tokens. "Show runs" lists the runs with an unknown version. |
+| Before / after | Choose a project, group, file and two commits with runs. Agent files filter a mixed group to that definition. CLAUDE.md includes the entire scoped group. The latest two commits are selected initially. Opening a version from Agents pairs it with its predecessor or, for the earliest version, its successor. Time and tool calls are tabs beside tokens. “Show runs” lists unknown versions separately. Select a dot or an unknown run to open the run breakdown. |
 | Delegation inspector | The other call behind a flag appears in the bar at the bottom when the flag is selected |
 | Search | Fields other than the first three start closed |
 
@@ -159,7 +159,8 @@ Use Cmd in place of Ctrl on macOS. The shortcuts panel behind "?" is not drawn.
 | Enter | Open the lines behind the focused number or row | Everywhere |
 | Esc | Back, close the line detail pane, or clear the selection | Everywhere |
 | ? | Show the shortcuts for this screen | Everywhere |
-| J, K | Next, previous row | Tables, calls, search results, source view lines |
+| J, K | Next, previous row | Tables, search results, source view lines |
+| J, K | Next, previous call by start time across agents | Timeline |
 | Space | Select, or expand | Sign-off, search |
 | F, O | Mark finished, open anyway | Sign-off |
 | Left, Right | Collapse, expand an agent | Timeline |

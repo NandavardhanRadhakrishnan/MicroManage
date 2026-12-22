@@ -1,4 +1,4 @@
-//! Agent history (screens 03 and 03b): every run of one agent type side by
+//! Agent history (screens 03 and 03b): every run of one group side by
 //! side, a heatmap and a trend of them over time, and, for the runs the user
 //! selects, the attribute values more common in the selection than in the
 //! rest (Event Deltas).
@@ -22,7 +22,7 @@ use gpui::{
 use gpui_component::table::{Column, ColumnSort, DataTable, TableDelegate, TableEvent, TableState};
 use micromanage_core::deltas::{AttrValue, Delta, Quartiles, event_deltas, runs_with};
 use micromanage_core::history::{
-    self, AgentKey, Metric, RunRow, heatmap, keys, row_edges, version_marks, weekly_trend,
+    self, Metric, RunRow, heatmap, row_edges, version_marks, weekly_trend,
 };
 use micromanage_core::source::Source;
 use micromanage_core::version::DefVersion;
@@ -34,10 +34,11 @@ use crate::history_chart::{
 };
 use crate::nav::{self, MARK_TIME, MARK_TOKENS, Page, SourceRequest};
 use crate::pane::{AGENTS_PANEL, AGENTS_RUNS};
+use crate::scope::{Picker, Scoped};
 use crate::store::{Changed, Snapshot, Store};
 use crate::theme::{Text, TextStyle, Tokens, panel, space, tokens};
 use crate::widgets::{
-    ButtonKind, ROW_GROUP, button, heading, number, segmented, split_bar, stepper, unknown_tag,
+    ButtonKind, ROW_GROUP, button, heading, number, segmented, split_bar, unknown_tag,
 };
 
 /// A run: its session and the index of its agent there.
@@ -271,6 +272,7 @@ impl TableDelegate for AgentRows {
         let subject = format!("{}, {}", self.label, format::day_time(r.start));
         let right = |e: AnyElement| div().w_full().flex().justify_end().child(e);
         let req = |what: &str, value: String, sources: &[Source], marks| SourceRequest {
+            occurrences: Default::default(),
             what: t!(what).to_string(),
             subject: subject.clone(),
             value,
@@ -293,7 +295,19 @@ impl TableDelegate for AgentRows {
                     .flex()
                     .child(unknown_tag(t!("common.unknown_version").to_string(), t))
                     .into_any_element(),
-                v => div().child(version_cell(v)).into_any_element(),
+                v => {
+                    let (id, i) = run_id(r);
+                    div()
+                        .id(("compare-run", row_ix))
+                        .cursor_pointer()
+                        .underline()
+                        .child(version_cell(v))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            nav::compare(id.clone(), i, cx);
+                        })
+                        .into_any_element()
+                }
             },
             4 => {
                 let v = format::duration(r.wall_ms);
@@ -354,10 +368,9 @@ pub struct AgentsView {
     store: Entity<Store>,
     snap: Arc<Snapshot>,
     names: Arc<HashMap<String, Names>>,
-    keys: Vec<(AgentKey, usize)>,
-    key: Option<AgentKey>,
+    agent: Picker,
     /// A project slug, or every project.
-    project: Option<String>,
+    project: Picker,
     metric: Metric,
     chart: Chart,
     /// The rows in view, as indices into the snapshot's history, by start.
@@ -380,6 +393,42 @@ pub struct AgentsView {
     _subs: Vec<Subscription>,
 }
 
+fn local_groups<'a>(rows: &'a [RunRow], project: Option<&'a str>) -> impl Iterator<Item = &'a str> {
+    rows.iter()
+        .filter(move |r| Some(r.project.as_str()) == project)
+        .map(|r| r.group.as_str())
+}
+fn scoped_rows<'a>(
+    rows: &'a [RunRow],
+    project: Option<&'a str>,
+    group: Option<&'a str>,
+) -> impl Iterator<Item = (usize, &'a RunRow)> {
+    history::group_rows(rows, group).filter(move |(_, r)| project.is_none_or(|p| r.project == p))
+}
+impl Scoped for AgentsView {
+    fn project(&self) -> &Picker {
+        &self.project
+    }
+    fn agent(&self) -> &Picker {
+        &self.agent
+    }
+    fn change_project(&mut self, key: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.project.key == key {
+            return;
+        }
+        self.project.pick(key, window, cx);
+        self.agent.key = None;
+        self.refresh_agents(window, cx);
+        self.reset_selection();
+        self.refilter(cx);
+    }
+    fn change_agent(&mut self, key: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.agent.pick(key, window, cx);
+        self.reset_selection();
+        self.refilter(cx);
+    }
+}
+
 impl AgentsView {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let rows = AgentRows {
@@ -398,7 +447,9 @@ impl AgentsView {
                 .col_selectable(false)
         });
         let subs = vec![
-            cx.subscribe(&store, |this, _, _: &Changed, cx| this.reload(cx)),
+            cx.subscribe_in(&store, window, |this, _, _: &Changed, window, cx| {
+                this.reload(window, cx)
+            }),
             cx.subscribe(&table, |this, table, e: &TableEvent, cx| match e {
                 TableEvent::SelectRow(ix) => {
                     let ix = *ix;
@@ -436,9 +487,8 @@ impl AgentsView {
             store,
             snap: Arc::new(Snapshot::default()),
             names: Arc::new(HashMap::new()),
-            keys: Vec::new(),
-            key: None,
-            project: None,
+            agent: Picker::new(window, cx, Self::change_agent),
+            project: Picker::new(window, cx, Self::change_project),
             metric: Metric::WallMs,
             chart: Chart::Heatmap,
             shown: Vec::new(),
@@ -455,15 +505,15 @@ impl AgentsView {
             table,
             _subs: subs,
         };
-        v.reload(cx);
+        v.reload(window, cx);
         v
     }
 
     // ---- data -------------------------------------------------------------
 
-    /// Takes a new snapshot. The agent and project stay when they still have
+    /// Takes a new snapshot. The group and project stay when they still have
     /// runs; the selection keeps the runs that are still there.
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.snap = self.store.read(cx).snapshot.clone();
         let names: HashMap<String, Names> = self
             .snap
@@ -486,38 +536,23 @@ impl AgentsView {
             })
             .collect();
         self.names = Arc::new(names);
-        self.keys = keys(&self.snap.history);
-        if self
-            .key
-            .as_ref()
-            .is_none_or(|k| !self.keys.iter().any(|(x, _)| x == k))
-        {
-            self.key = self.keys.first().map(|(k, _)| k.clone());
-            self.project = None;
-        }
-        if let Some(p) = self.project.clone()
-            && !self.projects().contains(&p)
-        {
-            self.project = None;
-        }
+        self.project.projects(
+            self.snap
+                .findings
+                .projects
+                .iter()
+                .map(|(slug, p)| (slug.as_str(), p.name.as_str())),
+            window,
+            cx,
+        );
+        self.refresh_agents(window, cx);
         self.refilter(cx);
     }
 
-    /// The rows of the agent, every project.
-    fn key_rows(&self) -> impl Iterator<Item = (usize, &RunRow)> {
-        self.snap
-            .history
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| Some(&r.key) == self.key.as_ref())
-    }
-
-    /// The project slugs the agent ran in, by name.
-    fn projects(&self) -> Vec<String> {
-        let mut p: Vec<String> = self.key_rows().map(|(_, r)| r.project.clone()).collect();
-        p.sort_by_key(|s| self.project_name(s));
-        p.dedup();
-        p
+    fn refresh_agents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let project = self.project.key.as_deref();
+        self.agent
+            .agents(local_groups(&self.snap.history, project), window, cx);
     }
 
     /// The name of a project slug: the name of a session in it.
@@ -531,26 +566,25 @@ impl AgentsView {
     }
 
     fn label(&self) -> String {
-        match &self.key {
-            Some(AgentKey::Subagent { agent_type }) => agent_type.clone(),
-            Some(AgentKey::Orchestrator { project }) => {
-                t!("agents.orchestrator", project = self.project_name(project)).to_string()
-            }
-            None => String::new(),
-        }
+        self.agent
+            .key
+            .clone()
+            .unwrap_or_else(|| t!("scope.all").to_string())
     }
 
     fn rows_shown(&self) -> Vec<&RunRow> {
         self.shown.iter().map(|&i| &self.snap.history[i]).collect()
     }
 
-    /// Picks the rows in view after the agent or project changed.
+    /// Picks the rows in view after the group or project changed.
     fn refilter(&mut self, cx: &mut Context<Self>) {
-        let mut shown: Vec<usize> = self
-            .key_rows()
-            .filter(|(_, r)| self.project.as_ref().is_none_or(|p| &r.project == p))
-            .map(|(i, _)| i)
-            .collect();
+        let mut shown: Vec<usize> = scoped_rows(
+            &self.snap.history,
+            self.project.key.as_deref(),
+            self.agent.key.as_deref(),
+        )
+        .map(|(i, _)| i)
+        .collect();
         shown.sort_by_key(|&i| {
             let r = &self.snap.history[i];
             (r.start, r.session_id.clone(), r.agent)
@@ -593,37 +627,6 @@ impl AgentsView {
             s.refresh(cx);
         });
         cx.notify();
-    }
-
-    fn step_key(&mut self, by: isize, cx: &mut Context<Self>) {
-        if self.keys.is_empty() {
-            return;
-        }
-        let n = self.keys.len() as isize;
-        let cur = self
-            .key
-            .as_ref()
-            .and_then(|k| self.keys.iter().position(|(x, _)| x == k))
-            .map_or(0, |i| i as isize);
-        self.key = Some(self.keys[(cur + by).rem_euclid(n) as usize].0.clone());
-        self.project = None;
-        self.reset_selection();
-        self.refilter(cx);
-    }
-
-    /// Steps the project filter: all, then each project in name order.
-    fn step_project(&mut self, by: isize, cx: &mut Context<Self>) {
-        let p = self.projects();
-        let n = p.len() as isize + 1;
-        let cur = self
-            .project
-            .as_ref()
-            .and_then(|x| p.iter().position(|y| y == x))
-            .map_or(0, |i| i as isize + 1);
-        let next = (cur + by).rem_euclid(n);
-        self.project = (next > 0).then(|| p[(next - 1) as usize].clone());
-        self.reset_selection();
-        self.refilter(cx);
     }
 
     fn reset_selection(&mut self) {
@@ -1016,6 +1019,7 @@ impl AgentsView {
                 id,
                 shown,
                 Some(SourceRequest {
+                    occurrences: Default::default(),
                     what: what.clone(),
                     subject: label.clone(),
                     value: text,
@@ -1059,22 +1063,6 @@ impl AgentsView {
             );
         }
         let this = cx.entity();
-        let agent = {
-            let this = this.clone();
-            stepper("agents-key", label.clone(), t, move |by, _, cx| {
-                this.update(cx, |v, cx| v.step_key(by, cx))
-            })
-        };
-        let project = matches!(self.key, Some(AgentKey::Subagent { .. })).then(|| {
-            let label = self.project.as_deref().map_or_else(
-                || t!("common.all_projects").to_string(),
-                |p| self.project_name(p),
-            );
-            let this = this.clone();
-            stepper("agents-project", label, t, move |by, _, cx| {
-                this.update(cx, |v, cx| v.step_project(by, cx))
-            })
-        });
         let on = usize::from(self.metric != Metric::WallMs);
         let metric = segmented(
             "agents-metric",
@@ -1119,8 +1107,6 @@ impl AgentsView {
                     )
                     .child(meta),
             )
-            .child(agent)
-            .children(project)
             .child(metric)
     }
 
@@ -1204,7 +1190,10 @@ impl AgentsView {
     }
 
     fn attr_label(&self, attr: &str) -> String {
-        let orchestrator = matches!(self.key, Some(AgentKey::Orchestrator { .. }));
+        let orchestrator = self
+            .shown
+            .iter()
+            .all(|&i| self.snap.history[i].orchestrator);
         match attr {
             "model" => t!("agents.attr_model").to_string(),
             "definition_version" if orchestrator => t!("agents.attr_claude_md").to_string(),
@@ -1615,6 +1604,7 @@ impl Render for AgentsView {
                 MouseButton::Left,
                 cx.listener(|v, _: &MouseUpEvent, _, cx| v.release(cx)),
             )
+            .child(self.filter(cx))
             .child(header)
             .child(
                 AGENTS_RUNS.track(
@@ -1634,19 +1624,43 @@ impl Render for AgentsView {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use micromanage_core::attribution::{TimeSplit, Tokens as Tk};
     use micromanage_core::prices::Estimate;
     use std::collections::BTreeMap;
 
-    fn row(tools: &[(&str, u32)]) -> RunRow {
+    #[test]
+    fn project_limits_both_group_choices_and_displayed_runs() {
+        let mut rows = [row(&[]), row(&[]), row(&[])];
+        rows[1].project = "beta".into();
+        rows[2].project = "beta".into();
+        rows[2].group = "other".into();
+        let alpha = Some(rows[0].project.as_str());
+        assert_eq!(local_groups(&rows, None).count(), 0);
+        assert_eq!(
+            local_groups(&rows, alpha).collect::<Vec<_>>(),
+            ["code-reviewer"]
+        );
+        assert_eq!(scoped_rows(&rows, None, None).count(), 3);
+        assert_eq!(scoped_rows(&rows, Some("beta"), None).count(), 2);
+        assert_eq!(
+            scoped_rows(&rows, Some("beta"), Some("code-reviewer"))
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>(),
+            [1]
+        );
+        assert_eq!(scoped_rows(&rows, alpha, Some("other")).count(), 0);
+    }
+
+    pub(crate) fn row(tools: &[(&str, u32)]) -> RunRow {
         RunRow {
+            cwd: None,
+            agent_type: String::new(),
             session_id: "s".into(),
             agent: 1,
-            key: AgentKey::Subagent {
-                agent_type: "code-reviewer".into(),
-            },
+            group: "code-reviewer".into(),
+            orchestrator: false,
             start: 0,
             wall_ms: 0,
             split: TimeSplit::default(),

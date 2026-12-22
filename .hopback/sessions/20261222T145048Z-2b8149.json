@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "20261222T145048Z-2b8149",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "codex",
+  "native_session_id": "01a29e3b-d59d-7fa0-baec-88a46eb8ed61",
+  "name": "hopback build: T-21 Release packaging",
+  "objective_task_id": "T-21",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-22T14:50:48.7372938Z",
+  "ended_at": "2026-12-22T15:01:02.0504868Z",
+  "parked_at": "2026-12-22T15:00:45.1848861Z",
+  "handoff": "sessions/20261222T145048Z-2b8149.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-22T14:59:28.7504647Z",
+      "file": "sessions/20261222T145048Z-2b8149.checkpoint-1.md"
+    }
+  ]
+}

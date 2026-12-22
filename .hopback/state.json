@@ -1,26 +1,39 @@
 {
   "schema_version": 1,
-  "revision": 40,
-  "updated_at": "2026-12-21T18:22:58.5555386Z",
+  "revision": 78,
+  "updated_at": "2026-12-22T16:44:10.8282777Z",
   "updated_by": {
-    "session": "20261221T182143Z-a5b015",
-    "agent": "codex"
+    "session": "20261222T155402Z-475db3",
+    "agent": "claude-code"
   },
   "project_status": "active",
-  "mode": "between_features",
-  "bottom_line": "T-30 is done: MicroManage's direction changed. The developer's verdict on what exists is that it is a glorified json viewer - it presents transcripts in different shapes but never says where work is repeated, where context is filled, which agents are slow or which waits are avoidable. An approved design (docs/superpowers/specs/2026-12-21-micromanage-findings-design.md) adds a findings layer that names and prices recoverable waste, removes the sign-off gate, and lets the user decide what is grouped with what. Five decisions recorded (D-15 to D-19), including the removal of a CLAUDE.md hard rule. Next is T-31, which starts with an implementation plan.",
+  "mode": "mid_feature",
+  "bottom_line": "T-41 research is done: KQL is deferred to its own project (T-42) and the easy Search wins are split into T-43 to T-47, which work in today's syntax. T-38 still needs its desktop retest, and T-18 to T-38 are still uncommitted on main.",
+  "current_feature": {
+    "task_id": "T-38",
+    "why": "Autocomplete Search fields, values and operators.",
+    "stopped_at": "Enter and focus fixes implemented. Desktop retest pending.",
+    "next_step": "Verify suggestion acceptance, submission and focus in the desktop build, then commit the outstanding work."
+  },
+  "blockers": [
+    "T-18 to T-38 are uncommitted on main (last commit is T-17). Commit them, ideally one commit per task, before starting T-43."
+  ],
   "recommended_next": {
-    "task_id": "T-31",
-    "reason": "Start with the implementation plan for the approved findings design. Define how to cost repeated calls consistently, then build the core, show waste with supporting calls in one run, and roll it up across groups. This addresses the optimization gap identified in T-30."
+    "task_id": "T-43",
+    "reason": "Cheapest of the new Search tasks: copies already-parsed fields into events and sets up the schema bump the later tasks reuse. Commit the outstanding work first."
   },
   "alternatives": [
     {
-      "task_id": "T-25",
-      "reason": "A small independent navigation improvement if time is limited. It leaves the optimization gap open."
+      "task_id": "T-38",
+      "reason": "only the desktop retest remains; closes the in-progress item"
     },
     {
-      "task_id": "T-32",
-      "reason": "Moves version comparisons closer, but D-16 stages this after T-31 introduces groups to avoid reworking the migration."
+      "task_id": "T-45",
+      "reason": "numeric comparisons answer the slowest-calls question and F-33 directly"
+    },
+    {
+      "task_id": "T-39",
+      "reason": "daily 3-5 s startup delay, independent of Search"
     }
   ]
 }

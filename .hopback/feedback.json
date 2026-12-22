@@ -202,6 +202,397 @@
       "updated_at": "2026-12-21T17:02:25.7990215Z",
       "source_session": "20261221T163547Z-24b4c4",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-15",
+      "type": "question",
+      "text": "what are we blocked on ?",
+      "about": [
+        "T-31"
+      ],
+      "status": "answered",
+      "answer": "No known blocker. The app compiled and its 46 tests passed. Final verification and review were in progress.",
+      "created_at": "2026-12-21T18:38:15.6798364Z",
+      "updated_at": "2026-12-21T18:38:15.6798364Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-16",
+      "type": "question",
+      "text": "so t31 is done ?",
+      "about": [
+        "T-31"
+      ],
+      "status": "answered",
+      "answer": "Both views and copied-call correction implemented. Verification still underway before completion.",
+      "created_at": "2026-12-21T18:38:51.3483114Z",
+      "updated_at": "2026-12-21T18:38:51.3483114Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-17",
+      "type": "question",
+      "text": "u cant group findings by the subagent can u ?",
+      "about": [
+        "T-31"
+      ],
+      "status": "answered",
+      "answer": "The roll-up groups by agent name by default but shows all groups together. Selecting a subagent in a run does not filter findings.",
+      "created_at": "2026-12-21T18:43:36.0495284Z",
+      "updated_at": "2026-12-21T18:43:36.0495284Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-18",
+      "type": "request",
+      "text": "like i want to see findings of a subagent",
+      "about": [
+        "T-31"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-33"
+      ],
+      "created_at": "2026-12-21T18:43:36.1305491Z",
+      "updated_at": "2026-12-21T18:44:17.7029448Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-19",
+      "type": "request",
+      "text": "the current group by agents this is a bit too broad since we have a left right picker there can be millions of agent types we better prefix by folder/project and then agents within them instead of giving one big list",
+      "about": [
+        "T-33"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-35"
+      ],
+      "created_at": "2026-12-21T18:53:05.5647226Z",
+      "updated_at": "2026-12-21T19:04:59.139137Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-20",
+      "type": "request",
+      "text": "also the findings itself i click on a finding like sibling overlap it shows me the lines but how did u classify the overlap is not shown",
+      "about": [
+        "T-31"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-34"
+      ],
+      "created_at": "2026-12-21T18:53:05.6255785Z",
+      "updated_at": "2026-12-21T18:58:36.3434355Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-21",
+      "type": "question",
+      "text": "for 1 is there a existing picker type ?",
+      "about": [
+        "T-33"
+      ],
+      "status": "answered",
+      "answer": "Yes. The installed gpui-component 1.0.0 provides searchable Select and ComboBox. The app currently uses a stepper.",
+      "created_at": "2026-12-21T18:59:04.6732979Z",
+      "updated_at": "2026-12-21T18:59:04.6732979Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-22",
+      "type": "question",
+      "text": "no i mean existing picker type within the design system we are using bigboard ?",
+      "about": [
+        "T-33"
+      ],
+      "status": "answered",
+      "answer": "Yes. The Big Board Selector has step arrows and a clickable value opening a listbox (bundle.css lines 133-150). Our stepper implements only arrows. The handoff specifies Select plus arrows.",
+      "created_at": "2026-12-21T19:00:51.606884Z",
+      "updated_at": "2026-12-21T19:00:51.606884Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-23",
+      "type": "question",
+      "text": "what approval do u need ?",
+      "status": "answered",
+      "answer": "No further approval is needed for the requested project-first filtering. The previous response incorrectly described a pending approval.",
+      "created_at": "2026-12-21T19:04:59.0532129Z",
+      "updated_at": "2026-12-21T19:04:59.0532129Z",
+      "source_session": "20261221T182348Z-992d67",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-24",
+      "type": "bug",
+      "text": "in findings we have a projects and then agent but in agents we have agents and then project order is opposite, also in findnings u can click either project or agent and the dropdown opens that is not there in other places",
+      "about": [
+        "T-36"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-36"
+      ],
+      "created_at": "2026-12-22T13:35:58.2977168Z",
+      "updated_at": "2026-12-22T13:36:28.7274362Z",
+      "source_session": "20261222T131957Z-daab51",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-25",
+      "type": "bug",
+      "text": "what changed in the defination thing does not let u scroll to show entire change",
+      "about": [
+        "T-19"
+      ],
+      "status": "accepted",
+      "note": "Added both scrollbars and non-shrinking diff rows under a fixed header. Scroll position is scoped to the selected file and commits. Fixture startup passed on micromanage-f25.exe. Interactive verification pending.",
+      "created_at": "2026-12-22T13:57:11.2095121Z",
+      "updated_at": "2026-12-22T13:59:03.2644752Z",
+      "source_session": "20261222T134550Z-0c3f7f",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-26",
+      "type": "request",
+      "text": "instead of pagination can we infinite scroll",
+      "about": [
+        "T-20"
+      ],
+      "status": "accepted",
+      "note": "Replaced Search pagination with a virtual list that fetches more rows automatically.",
+      "created_at": "2026-12-22T14:36:05.4255447Z",
+      "updated_at": "2026-12-22T14:38:47.6013203Z",
+      "source_session": "20261222T142217Z-5c23c4",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-27",
+      "type": "bug",
+      "text": "there is no scrollbar itself",
+      "about": [
+        "T-20"
+      ],
+      "status": "accepted",
+      "note": "Attached always-visible vertical scrollbars to overflowing Search results and fields. Added drag extent regression test.",
+      "created_at": "2026-12-22T14:43:08.8273146Z",
+      "updated_at": "2026-12-22T14:45:49.3883847Z",
+      "source_session": "20261222T142217Z-5c23c4",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-28",
+      "type": "request",
+      "text": "the search lang has to separeters add something like or or and",
+      "about": [
+        "T-20"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-37"
+      ],
+      "created_at": "2026-12-22T14:49:48.8657835Z",
+      "updated_at": "2026-12-22T14:49:56.289184Z",
+      "source_session": "20261222T142217Z-5c23c4",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-29",
+      "type": "request",
+      "text": "search bar has no auto complete for both key  and value",
+      "about": [
+        "T-20"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-38"
+      ],
+      "created_at": "2026-12-22T14:49:48.9680617Z",
+      "updated_at": "2026-12-22T14:49:56.3781663Z",
+      "source_session": "20261222T142217Z-5c23c4",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-30",
+      "type": "bug",
+      "text": "every start even tho has already index all runs takes abt 3-5 secs",
+      "status": "converted",
+      "converted_to": [
+        "T-39"
+      ],
+      "created_at": "2026-12-22T14:49:49.031926Z",
+      "updated_at": "2026-12-22T14:49:56.4447509Z",
+      "source_session": "20261222T142217Z-5c23c4",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-31",
+      "type": "bug",
+      "text": "autocomplete for both key and value shows a dropdown which i can use arrow keys to nav but to insert that suggesstion i have to hit enter which inserts it but also searches. also hitting enter removes the cursor",
+      "about": [
+        "T-38"
+      ],
+      "status": "accepted",
+      "note": "Enter now accepts or submits exclusively, keeping input focus. Desktop retest pending.",
+      "created_at": "2026-12-22T15:40:00.0007645Z",
+      "updated_at": "2026-12-22T15:42:23.6612219Z",
+      "source_session": "20261222T151957Z-3b7479",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-32",
+      "type": "request",
+      "text": "also the auto complete does not suggest OR and AND.",
+      "about": [
+        "T-38"
+      ],
+      "status": "accepted",
+      "note": "AND and OR suggested after complete clauses, with prefix tests.",
+      "created_at": "2026-12-22T15:40:00.0842765Z",
+      "updated_at": "2026-12-22T15:42:23.72325Z",
+      "source_session": "20261222T151957Z-3b7479",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-33",
+      "type": "question",
+      "text": "how do i query by duration like \u003e or \u003c",
+      "status": "converted",
+      "answer": "Search does not support duration comparisons. The time range filters event timestamps, not elapsed time. duration:\u003e5s is an unknown field and duration\u003e5s is treated as plain text.",
+      "converted_to": [
+        "T-45"
+      ],
+      "created_at": "2026-12-22T15:45:19.013325Z",
+      "updated_at": "2026-12-22T16:43:50.5858033Z",
+      "source_session": "20261222T151957Z-3b7479",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-34",
+      "type": "question",
+      "text": "what can be queried ?",
+      "status": "answered",
+      "answer": "Search supports agent_type, tool, kind, model, project, session, origin, target and text. Bare terms search text and target. Use AND, OR, NOT, quotes and trailing * on exact fields. Event time is controlled by the time picker. Duration comparisons are unsupported.",
+      "created_at": "2026-12-22T15:46:18.5312052Z",
+      "updated_at": "2026-12-22T15:46:18.5312052Z",
+      "source_session": "20261222T151957Z-3b7479",
+      "recorded_by": "codex"
+    },
+    {
+      "id": "F-35",
+      "type": "question",
+      "text": "explain the schema in the raw lines, and also what we store and how we parsed the raw lines to form the schema we have",
+      "about": [
+        "T-41"
+      ],
+      "status": "answered",
+      "answer": "Raw lines are one JSON object each: an envelope (type, uuid, parentUuid, timestamp, sessionId, version, cwd, gitBranch) plus a type-specific body. assistant lines carry message.id/model/content/usage, one content block per line with usage repeated; user lines carry text or tool_result blocks plus line-level toolUseResult and permissionDecision; system, attachment and ~28 metadata types also occur. The gate parser validates each line, merges assistant lines by message.id into one Response (usage from the last line), turns each tool_result block into a ToolResult (char count, error, permission, agent launch) and text into a UserMsg with an origin. The index stores files (with the whole parsed Transcript as JSON, including full tool inputs), messages and copies for dedupe across resumed files, and a flat events table (four kinds, nine fields, duration_ms, text clipped to 2000 chars, file and line). Dropped: tool result content, most of toolUseResult, thinking text, system lines (incl. turn_duration), attachments, api-request params, parentUuid.",
+      "created_at": "2026-12-22T16:01:34.0412207Z",
+      "updated_at": "2026-12-22T16:01:34.0412207Z",
+      "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-36",
+      "type": "question",
+      "text": "how similar is codex's logs ? cos this all seems very specific to how anthropic writes logs",
+      "about": [
+        "T-41"
+      ],
+      "status": "answered",
+      "answer": "Same idea, different shape. Both are local JSONL per session with subagents in separate files and calls paired to results by id. Codex 0.179 (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl) wraps everything as {timestamp, type, ordinal, payload}, writes one line per item rather than per content block, puts usage on separate cumulative token_count/token_usage_record lines, stores tool arguments as JSON strings (most calls are one 'exec' tool), records explicit started/completed ms per item and turn duration plus time-to-first-token, logs the base instructions, links subagents by parent_thread_id, and encrypts reasoning. No field path is shared with Claude Code. The design spec lists Codex as a non-goal for now, a likely next step.",
+      "created_at": "2026-12-22T16:11:55.7433389Z",
+      "updated_at": "2026-12-22T16:11:55.7433389Z",
+      "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-37",
+      "type": "question",
+      "text": "give me a few more examples of what ppl would usually query and how we handle them",
+      "about": [
+        "T-41"
+      ],
+      "status": "answered",
+      "answer": "Listed about 18 typical queries (slow calls, slow responses, permission waits, cache misses, large results, thinking, failed calls, stderr, interrupted calls, error text, most-read files, subagent prompts, branch, version, stop_reason, model, origin, compaction). Four groups: works today (target, tool, model, origin); parsed but not in events (is_error, permission, result chars, usage, stop_reason, input.*, branch, version); derived (response duration, preceded-by); discarded at parse (result text, toolUseResult stdout/stderr/interrupted). Most need numeric comparisons and sorting, and most are in the second group, which is cheap to add. Raw line storage is only needed for the last group.",
+      "created_at": "2026-12-22T16:13:34.826036Z",
+      "updated_at": "2026-12-22T16:13:34.826036Z",
+      "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-38",
+      "type": "request",
+      "text": "lets add a group by clause or something similar so u can get counts against file; same maybe with wildcard matching (to some extent lets see complexity); maybe project tokens used; rest seems aligned too, ig for language reference u can look at azure kql (kusto query lang) we dont need to copy exact one to one but it does support a lot of what i am asking, query/project data within lines etc",
+      "about": [
+        "T-41",
+        "T-40"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-42",
+        "T-43",
+        "T-44",
+        "T-45",
+        "T-46",
+        "T-47"
+      ],
+      "created_at": "2026-12-22T16:21:08.2169177Z",
+      "updated_at": "2026-12-22T16:43:50.522532Z",
+      "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-39",
+      "type": "question",
+      "text": "is there a language which is very similar to kql",
+      "about": [
+        "T-41"
+      ],
+      "status": "answered",
+      "answer": "Closest in syntax: Elastic ES|QL, OpenSearch PPL, Splunk SPL (all Java or proprietary) and runreveal/pql (a KQL subset compiled to SQL, written in Go). The only one embeddable in a Rust app is PRQL (Apache-2.0, ~11k stars, active, pure Rust, compiles to SQLite SQL). PRQL is pipe-based like KQL but spelled differently (from/filter/select/group+aggregate/sort) and has no built-in dot access into JSON columns.",
+      "created_at": "2026-12-22T16:28:59.3792883Z",
+      "updated_at": "2026-12-22T16:28:59.3792883Z",
+      "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-40",
+      "type": "question",
+      "text": "prql does not support dot notation though right ? is there some other way to get fields within json ? cos in kql u just do parse_json(json string).field1.nestedField",
+      "about": [
+        "T-41"
+      ],
+      "status": "answered",
+      "answer": "Correct, tested with prqlc 0.13.14: input.command fails with 'Unknown name'. JSON fields work through s-strings or a user function that compiles to SQLite json_extract, including nested and array paths ($.edits[0].old_string). Upstream issue #14 'JSON queries' is still open. Also found: PRQL's interval literal (30seconds) compiles to INTERVAL 30 SECOND, which SQLite rejects.",
+      "created_at": "2026-12-22T16:35:05.4950023Z",
+      "updated_at": "2026-12-22T16:35:05.4950023Z",
+      "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-41",
+      "type": "question",
+      "text": "even the kusto dll does it give u sql directly ?",
+      "about": [
+        "T-41"
+      ],
+      "status": "answered",
+      "answer": "No. Kusto.Language gives a syntax tree, a semantic model (types, resolved columns and functions), diagnostics, completions and formatting. It never produces SQL and never runs a query. The only SQL-related feature in Kusto goes the other way: the server's explain operator turns SQL into KQL. With the DLL we would still write the tree-to-SQLite translation; it saves the parser and gives type checking and completions.",
+      "created_at": "2026-12-22T16:37:26.1076799Z",
+      "updated_at": "2026-12-22T16:37:26.1076799Z",
+      "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code"
     }
   ]
 }

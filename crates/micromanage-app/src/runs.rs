@@ -1,4 +1,4 @@
-//! Runs (screen 09): every signed-off run, newest first, with its time split.
+//! Runs (screen 09): every session, newest first, with its time split.
 //! Unparsed runs are listed with their reason and count nothing.
 
 use std::path::Path;
@@ -17,14 +17,15 @@ use rust_i18n::t;
 
 use crate::format;
 use crate::nav::{self, MARK_TIME, MARK_TOKENS, Page, SourceRequest};
+use crate::scope::Picker;
 use crate::store::{Changed, Store};
 use crate::theme::{Text, TextStyle, panel, space, tokens};
 use crate::widgets::{
-    ButtonKind, ROW_GROUP, button, code, json_text, legend, number, split_bar, stepper, unknown_tag,
+    ButtonKind, ROW_GROUP, button, code, json_text, legend, number, split_bar, unknown_tag,
 };
 
 const COLS: [(&str, f32, bool); 7] = [
-    ("signoff.first_prompt", 430., false),
+    ("runs.first_prompt", 430., false),
     ("common.project", 120., false),
     ("common.started", 140., false),
     ("time.wall", 100., true),
@@ -164,6 +165,7 @@ impl TableDelegate for Rows {
         let subject = prompt(r);
         let right = |e: gpui::AnyElement| div().w_full().flex().justify_end().child(e);
         let req = |what: &str, value: String, sources: &[Source]| SourceRequest {
+            occurrences: Default::default(),
             what: t!(what).to_string(),
             subject: subject.clone(),
             value,
@@ -290,7 +292,7 @@ pub struct RunsView {
     store: Entity<Store>,
     table: Entity<TableState<Rows>>,
     /// `None` shows every project.
-    project: Option<String>,
+    project: Picker,
     _subs: Vec<Subscription>,
 }
 
@@ -310,7 +312,9 @@ impl RunsView {
                 .col_selectable(false)
         });
         let subs = vec![
-            cx.subscribe(&store, |this, _, _: &Changed, cx| this.reload(cx)),
+            cx.subscribe_in(&store, window, |this, _, _: &Changed, window, cx| {
+                this.reload(window, cx)
+            }),
             cx.subscribe(&table, |_, table, e: &TableEvent, cx| {
                 if let TableEvent::SelectRow(ix) = e {
                     let ix = *ix;
@@ -346,28 +350,29 @@ impl RunsView {
         let mut v = RunsView {
             store,
             table,
-            project: None,
+            project: Picker::new(window, cx, Self::change_project),
             _subs: subs,
         };
-        v.reload(cx);
+        v.reload(window, cx);
         v
     }
 
-    fn projects(&self, cx: &App) -> Vec<String> {
-        let mut p: Vec<String> = self
-            .store
-            .read(cx)
-            .snapshot
-            .runs
-            .iter()
-            .map(|r| r.session.project_name.clone())
-            .collect();
-        p.sort();
-        p.dedup();
-        p
+    fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let snap = self.store.read(cx).snapshot.clone();
+        self.project.projects(
+            snap.runs
+                .iter()
+                .map(|r| (r.session.project.as_str(), r.session.project_name.as_str())),
+            window,
+            cx,
+        );
+        self.refilter(cx);
     }
-
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    fn change_project(&mut self, key: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.project.pick(key, window, cx);
+        self.refilter(cx);
+    }
+    fn refilter(&mut self, cx: &mut Context<Self>) {
         let rows: Vec<RunSummary> = self
             .store
             .read(cx)
@@ -376,8 +381,9 @@ impl RunsView {
             .iter()
             .filter(|r| {
                 self.project
+                    .key
                     .as_ref()
-                    .is_none_or(|p| &r.session.project_name == p)
+                    .is_none_or(|p| &r.session.project == p)
             })
             .cloned()
             .collect();
@@ -393,20 +399,6 @@ impl RunsView {
             state.refresh(cx);
         });
         cx.notify();
-    }
-
-    /// Steps the project filter: all, then each project in name order.
-    fn step_project(&mut self, by: isize, cx: &mut Context<Self>) {
-        let p = self.projects(cx);
-        let n = p.len() as isize + 1;
-        let cur = self
-            .project
-            .as_ref()
-            .and_then(|x| p.iter().position(|y| y == x))
-            .map_or(0, |i| i as isize + 1);
-        let next = (cur + by).rem_euclid(n);
-        self.project = (next > 0).then(|| p[(next - 1) as usize].clone());
-        self.reload(cx);
     }
 
     /// J and K: the next or previous row.
@@ -450,6 +442,7 @@ impl RunsView {
         };
         let reason = u.reason.clone();
         let view = SourceRequest {
+            occurrences: Default::default(),
             what: t!("runs.unparsed_title").to_string(),
             subject: format::short_path(
                 &file,
@@ -531,14 +524,12 @@ impl Render for RunsView {
         let all = &self.store.read(cx).snapshot.runs;
         let unparsed = all.iter().filter(|r| r.split.is_none()).count();
         let parsed = all.len() - unparsed;
-        let label = self
-            .project
-            .clone()
-            .unwrap_or_else(|| t!("common.all_projects").to_string());
         let this = cx.entity();
-        let filter = stepper("proj-step", label, t, move |by, _, cx| {
-            this.update(cx, |v, cx| v.step_project(by, cx))
-        });
+        let filter =
+            self.project
+                .control("proj-step", &t!("common.project"), cx, move |by, w, cx| {
+                    this.update(cx, |v, cx| v.change_project(v.project.next(by), w, cx))
+                });
         let reason = {
             let state = self.table.read(cx);
             let d = state.delegate();

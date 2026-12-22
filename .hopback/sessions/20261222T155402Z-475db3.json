@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "20261222T155402Z-475db3",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "8dc7494a-73a7-4fb3-9409-ef158954d35a",
+  "name": "hopback build: T-41 Brainstorm querying and projecting raw t",
+  "objective_task_id": "T-41",
+  "status": "active",
+  "launched": true,
+  "started_at": "2026-12-22T15:54:02.7877908Z",
+  "checkpoints": [
+    {
+      "at": "2026-12-22T16:44:19.5791183Z",
+      "file": "sessions/20261222T155402Z-475db3.checkpoint-1.md"
+    }
+  ]
+}

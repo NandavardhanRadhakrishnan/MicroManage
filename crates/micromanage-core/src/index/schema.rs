@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension};
 
 /// Bump when the stored shape changes. Everything but `signoff` is rebuilt.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 5;
 
 const DERIVED: &str = "
 CREATE TABLE files (
@@ -46,7 +46,8 @@ CREATE TABLE events (
     origin      TEXT,
     ts          INTEGER NOT NULL,
     text        TEXT,
-    message_id  TEXT
+    message_id  TEXT,
+    duration_ms INTEGER
 );
 CREATE INDEX events_path ON events(path);
 CREATE INDEX events_ts ON events(ts);

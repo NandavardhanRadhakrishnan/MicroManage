@@ -2,18 +2,22 @@
 //! computes no metrics of its own.
 
 mod agents;
+mod compare;
 mod detail_pane;
+mod discover;
 mod find;
+mod findings;
 mod format;
 mod history_chart;
+mod inspector;
 mod nav;
 mod pane;
 mod run_view;
 mod runs;
+mod scope;
 mod settings;
 mod settings_view;
 mod shell;
-mod signoff;
 mod source_view;
 mod store;
 mod theme;
@@ -91,7 +95,7 @@ mod tests {
         // A missing key comes back as the key itself.
         let src = [
             include_str!("shell.rs"),
-            include_str!("signoff.rs"),
+            include_str!("findings.rs"),
             include_str!("runs.rs"),
             include_str!("source_view.rs"),
             include_str!("widgets.rs"),
@@ -102,8 +106,10 @@ mod tests {
             include_str!("history_chart.rs"),
             include_str!("format.rs"),
             include_str!("run_view.rs"),
+            include_str!("inspector.rs"),
             include_str!("detail_pane.rs"),
         ]
+        .map(|module| module.split("#[cfg(test)]").next().unwrap())
         .concat();
         let mut missing = Vec::new();
         for (i, _) in src.match_indices('"') {
@@ -111,6 +117,7 @@ mod tests {
             let Some(end) = rest.find('"') else { continue };
             let key = &rest[..end];
             let looks_like_key = key.contains('.')
+                && !key.ends_with(".toml")
                 && key
                     .chars()
                     .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_')

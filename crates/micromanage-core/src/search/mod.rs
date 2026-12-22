@@ -27,6 +27,7 @@ pub struct EventRow {
     pub model: Option<String>,
     pub origin: Option<String>,
     pub ts: Ts,
+    pub duration_ms: Option<i64>,
     pub file: String,
     pub line: u32,
     pub text: Option<String>,
@@ -37,6 +38,7 @@ pub struct SearchResult {
     pub rows: Vec<EventRow>,
     /// All matches, not only the rows returned.
     pub total: u64,
+    pub runs: u64,
 }
 
 /// Escapes `%`, `_` and `\` for a LIKE pattern with `ESCAPE '\'`.
@@ -59,7 +61,13 @@ fn where_sql(q: &Query, range: Option<(Ts, Ts)>) -> (String, Vec<Value>) {
             .to_string(),
     ];
     let mut args: Vec<Value> = Vec::new();
+    // SQLite binds AND before OR. Enclose the entire expression so global
+    // filters (including pagination) always apply to every alternative.
+    let mut expression = String::new();
     for c in &q.clauses {
+        if !expression.is_empty() {
+            expression.push_str(if c.or_before { " OR " } else { " AND " });
+        }
         let cond = match c.field {
             None => {
                 let pat = format!(
@@ -86,11 +94,13 @@ fn where_sql(q: &Query, range: Option<(Ts, Ts)>) -> (String, Vec<Value>) {
             }
         };
         // A missing value never matches, and NOT of it does.
-        parts.push(if c.negate {
-            format!("NOT coalesce({cond}, 0)")
-        } else {
-            format!("coalesce({cond}, 0)")
-        });
+        if c.negate {
+            expression.push_str("NOT ");
+        }
+        expression.push_str(&format!("coalesce({cond}, 0)"));
+    }
+    if !expression.is_empty() {
+        parts.push(format!("({expression})"));
     }
     if let Some((from, to)) = range {
         parts.push("e.ts BETWEEN ? AND ?".to_string());
@@ -110,17 +120,41 @@ impl Index {
         offset: usize,
     ) -> Result<SearchResult> {
         let (w, args) = where_sql(q, range);
-        let total: i64 = self.conn.query_row(
-            &format!("SELECT COUNT(*) FROM events e WHERE {w}"),
+        let (total, runs) = self.conn.query_row(
+            &format!("SELECT COUNT(*), COUNT(DISTINCT e.session_id) FROM events e WHERE {w}"),
             rusqlite::params_from_iter(args.iter()),
-            |r| r.get(0),
+            |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
         )?;
-        let mut all = args;
+        let rows = self.event_rows(w, args, limit, offset)?;
+        Ok(SearchResult { rows, total, runs })
+    }
+
+    /// Continue in stable timestamp/id order without recounting earlier matches.
+    pub fn search_after(
+        &self,
+        q: &Query,
+        range: Option<(Ts, Ts)>,
+        after: (Ts, i64),
+        limit: usize,
+    ) -> Result<Vec<EventRow>> {
+        let (mut w, mut args) = where_sql(q, range);
+        w.push_str(" AND (e.ts, e.id) > (?, ?)");
+        args.extend([Value::Integer(after.0), Value::Integer(after.1)]);
+        self.event_rows(w, args, limit, 0)
+    }
+
+    fn event_rows(
+        &self,
+        w: String,
+        mut all: Vec<Value>,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<EventRow>> {
         all.push(Value::Integer(limit as i64));
         all.push(Value::Integer(offset as i64));
         let mut stmt = self.conn.prepare(&format!(
             "SELECT e.id, e.session_id, e.agent_id, e.agent_type, e.project, e.kind, e.tool, e.target,
-                    e.model, e.origin, e.ts, e.path, e.line, e.text
+                    e.model, e.origin, e.ts, e.path, e.line, e.text, e.duration_ms
              FROM events e WHERE {w} ORDER BY e.ts, e.id LIMIT ? OFFSET ?"
         ))?;
         let rows = stmt
@@ -140,13 +174,11 @@ impl Index {
                     file: r.get(11)?,
                     line: r.get(12)?,
                     text: r.get(13)?,
+                    duration_ms: r.get(14)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(SearchResult {
-            rows,
-            total: total as u64,
-        })
+        Ok(rows)
     }
 
     /// Match counts in `buckets` equal time slices of `range` (or of the matches'
@@ -203,7 +235,45 @@ impl Index {
         field: Field,
         limit: usize,
     ) -> Result<Vec<(String, u64)>> {
-        let (w, mut args) = where_sql(q, None);
+        self.field_counts_in(q, None, field, limit)
+    }
+
+    /// Rank representable values within the time range independently of the unfinished query.
+    pub fn suggest_values(
+        &self,
+        field: Field,
+        prefix: &str,
+        range: Option<(Ts, Ts)>,
+    ) -> Result<Vec<String>> {
+        let (w, mut args) = where_sql(&Query::default(), range);
+        let col = field.column();
+        // A short excerpt is sufficient for substring fields.
+        let value = if field.is_substring() {
+            format!("substr(e.{col},1,96)")
+        } else {
+            format!("e.{col}")
+        };
+        args.push(Value::Text(format!("{}%", like_escape(prefix))));
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {value}, COUNT(*) AS n FROM events e
+             WHERE {w} AND {value} LIKE ? ESCAPE '\\'
+             AND {value} <> '' AND instr({value}, '\"') = 0
+             AND instr({value}, char(10)) = 0 AND instr({value}, char(13)) = 0
+             AND substr({value},-1) <> '*'
+             GROUP BY 1 ORDER BY n DESC, 1 LIMIT 6"
+        ))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn field_counts_in(
+        &self,
+        q: &Query,
+        range: Option<(Ts, Ts)>,
+        field: Field,
+        limit: usize,
+    ) -> Result<Vec<(String, u64)>> {
+        let (w, mut args) = where_sql(q, range);
         let col = field.column();
         args.push(Value::Integer(limit as i64));
         let mut stmt = self.conn.prepare(&format!(
@@ -233,6 +303,35 @@ mod tests {
     }
 
     #[test]
+    fn suggestions_match_the_field_prefix_and_range() {
+        let index = indexed_fixtures();
+        let tools = index.suggest_values(Field::Tool, "rea", None).unwrap();
+        assert!(tools.iter().any(|t| t == "Read"));
+        assert!(
+            index
+                .suggest_values(Field::Tool, "%", None)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            index
+                .suggest_values(Field::Tool, "", Some((0, 1)))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            index.suggest_values(Field::Kind, "tool_u", None).unwrap(),
+            ["tool_use"]
+        );
+        assert!(
+            !index
+                .suggest_values(Field::Session, "", None)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn search_by_tool() {
         let index = indexed_fixtures();
         assert_eq!(total(&index, "tool:Read kind:tool_use"), 7);
@@ -241,6 +340,19 @@ mod tests {
             total(&index, "tool:read kind:tool_use"),
             0,
             "field values match exactly"
+        );
+    }
+
+    #[test]
+    fn and_binds_before_or_and_range_applies_to_both() {
+        let index = indexed_fixtures();
+        let s = "tool:Read AND kind:tool_use OR kind:tool_result NOT tool:Read";
+        let expected = 7 + total(&index, "kind:tool_result NOT tool:Read");
+        assert_eq!(total(&index, s), expected);
+        assert_eq!(index.search(&q(s), Some((0, 0)), 0, 0).unwrap().total, 0);
+        assert_eq!(
+            total(&index, "tool:Read OR tool:Read"),
+            total(&index, "tool:Read")
         );
     }
 
@@ -306,6 +418,25 @@ mod tests {
     }
 
     #[test]
+    fn continuing_search_preserves_ties_and_filters() {
+        let index = indexed_fixtures();
+        let query = q("NOT kind:user");
+        let all = index.search(&query, None, 10000, 0).unwrap().rows;
+        let range = Some((all[1].ts, all[all.len() - 2].ts));
+        let expected = index.search(&query, range, 10000, 0).unwrap().rows;
+        assert!(expected.windows(2).any(|w| w[0].ts == w[1].ts));
+        let mut loaded = index.search(&query, range, 1, 0).unwrap().rows;
+        for _ in 0..expected.len() {
+            let last = loaded.last().unwrap();
+            let more = index
+                .search_after(&query, range, (last.ts, last.id), 1)
+                .unwrap();
+            loaded.extend(more);
+        }
+        assert_eq!(loaded, expected);
+    }
+
+    #[test]
     fn range_narrows() {
         let index = indexed_fixtures();
         let all = index.search(&q("kind:user"), None, 1000, 0).unwrap();
@@ -335,6 +466,22 @@ mod tests {
                 .iter()
                 .all(|b| b.1 == 0)
         );
+    }
+
+    #[test]
+    fn discover_counts_cover_all_pages_in_range() {
+        let index = indexed_fixtures();
+        let query = q("kind:tool_use");
+        let all = index.search(&query, None, 1000, 0).unwrap();
+        assert!(all.rows.iter().any(|r| r.duration_ms.is_some()));
+        let span = Some((all.rows[0].ts, all.rows[all.rows.len() / 2].ts));
+        let page = index.search(&query, span, 1, 0).unwrap();
+        let counts = index
+            .field_counts_in(&query, span, Field::Session, 1000)
+            .unwrap();
+        assert!(page.total < all.total && page.total > 1);
+        assert_eq!(counts.len() as u64, page.runs);
+        assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), page.total);
     }
 
     #[test]

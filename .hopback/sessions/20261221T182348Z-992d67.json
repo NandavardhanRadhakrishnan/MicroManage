@@ -7,7 +7,28 @@
   "native_session_id": "01a299d8-775a-72f3-967f-8e930da788f1",
   "name": "hopback build: T-31 Findings and measures layer, with the pe",
   "objective_task_id": "T-31",
-  "status": "active",
+  "status": "parked",
   "launched": true,
-  "started_at": "2026-12-21T18:23:48.3672082Z"
+  "started_at": "2026-12-21T18:23:48.3672082Z",
+  "ended_at": "2026-12-21T19:13:08.6233321Z",
+  "parked_at": "2026-12-21T19:11:43.4532234Z",
+  "handoff": "sessions/20261221T182348Z-992d67.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-21T18:40:13.8983691Z",
+      "file": "sessions/20261221T182348Z-992d67.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-21T18:47:37.7565002Z",
+      "file": "sessions/20261221T182348Z-992d67.checkpoint-2.md"
+    },
+    {
+      "at": "2026-12-21T19:03:35.2159394Z",
+      "file": "sessions/20261221T182348Z-992d67.checkpoint-3.md"
+    },
+    {
+      "at": "2026-12-21T19:08:26.3661134Z",
+      "file": "sessions/20261221T182348Z-992d67.checkpoint-4.md"
+    }
+  ]
 }

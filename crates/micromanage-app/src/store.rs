@@ -1,7 +1,6 @@
 //! Holds what the screens show. Indexing and every calculation run in core on
 //! a background thread; the store only hands the results to the screens.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -11,9 +10,7 @@ use gpui::{Context, EventEmitter};
 use micromanage_core::discovery::config_dir;
 use micromanage_core::history;
 use micromanage_core::index::{Index, default_index_path};
-use micromanage_core::overview::{
-    RunSummary, SessionSummary, StatusCounts, runs_list, signoff_list, status_counts,
-};
+use micromanage_core::overview::{RunSummary, StatusCounts, runs_list, status_counts};
 use micromanage_core::prices::default_table;
 use micromanage_core::version::VersionResolver;
 
@@ -22,10 +19,11 @@ use crate::settings::Settings;
 /// Everything the screens read, built in one pass.
 #[derive(Debug, Default)]
 pub struct Snapshot {
-    pub signoff: Vec<SessionSummary>,
+    pub findings: micromanage_core::findings::Report,
+    pub groups: micromanage_core::findings::Groups,
     pub runs: Vec<RunSummary>,
     pub counts: StatusCounts,
-    /// One row per finished agent of every signed-off run (Agents screen).
+    /// One row per agent of every parsed run (Agents screen).
     pub history: Vec<history::RunRow>,
 }
 
@@ -47,7 +45,7 @@ pub enum Phase {
 pub enum Failure {
     NoCacheDir,
     Index(String),
-    SignOff(String),
+    Groups(String),
 }
 
 pub struct Store {
@@ -57,7 +55,7 @@ pub struct Store {
     pub snapshot: Arc<Snapshot>,
     index: Option<Arc<Mutex<Index>>>,
     stop: Arc<AtomicBool>,
-    busy: bool,
+    pub(crate) busy: bool,
 }
 
 /// Sent when a new snapshot is in, so screens can rebuild their rows.
@@ -105,7 +103,7 @@ fn build(
     total: &AtomicUsize,
 ) -> Outcome {
     let e = |x: micromanage_core::index::IndexError| Failure::Index(x.to_string());
-    let (sessions, awaiting) = {
+    let sessions = {
         let mut idx = index.lock().map_err(|p| Failure::Index(p.to_string()))?;
         if update && folder.is_dir() {
             idx.update(folder, stop, &|p| {
@@ -117,14 +115,20 @@ fn build(
         if idx.counts().map_err(e)?.files == 0 {
             return Ok(None);
         }
-        let awaiting: HashSet<String> = idx.awaiting_signoff().map_err(e)?.into_iter().collect();
-        (idx.sessions().map_err(e)?, awaiting)
+        idx.sessions().map_err(e)?
     };
-    let rows = history::rows(&sessions, &mut VersionResolver::new(), &default_table());
+    let groups = crate::findings::load()?;
+    let rows = history::rows(
+        &sessions,
+        &groups,
+        &mut VersionResolver::new(),
+        &default_table(),
+    );
     Ok(Some(Snapshot {
-        signoff: signoff_list(&sessions, &awaiting),
-        runs: runs_list(&sessions, &awaiting, &default_table()),
-        counts: status_counts(&sessions, &awaiting, &rows),
+        findings: micromanage_core::findings::analyze(&sessions, &groups),
+        groups,
+        runs: runs_list(&sessions, &default_table()),
+        counts: status_counts(&sessions, &rows),
         history: rows,
     }))
 }
@@ -262,28 +266,5 @@ impl Store {
     /// are kept.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
-    }
-
-    /// The user's sign-off. Only the user decides a session is finished.
-    pub fn mark_finished(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
-        if ids.is_empty() {
-            return;
-        }
-        let Some(index) = self.index.clone() else {
-            return;
-        };
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as i64);
-        let ok = index
-            .lock()
-            .map_err(|p| p.to_string())
-            .and_then(|mut i| i.mark_finished(&ids, now).map_err(|e| e.to_string()));
-        if let Err(detail) = ok {
-            self.phase = Phase::Failed(Failure::SignOff(detail));
-            cx.notify();
-            return;
-        }
-        self.refresh(false, cx);
     }
 }

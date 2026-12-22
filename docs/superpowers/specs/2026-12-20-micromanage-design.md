@@ -4,7 +4,7 @@ Date: 2026-12-20 · Status: scope agreed, not yet planned
 
 ## Intent
 
-People who run the same Claude Code agents over and over for real tasks can't see inside a run. Until now the only option was asking Claude to read the logs and explain them afterwards, which gives an answer that can change from one asking to the next and can't be checked. MicroManage is a free, local, native desktop app. It reads Claude Code transcripts from finished runs and **calculates** where time and tokens went, and how orchestrators and subagents behaved toward each other. The user decides whether an agent improved. MicroManage only shows the data.
+People who run the same Claude Code agents over and over for real tasks can't see inside a run. Until now the only option was asking Claude to read the logs and explain them afterwards, which gives an answer that can change from one asking to the next and can't be checked. MicroManage is a free, local, native desktop app. It reads Claude Code transcripts from every chat and **calculates** where time and tokens went, and how orchestrators and subagents behaved toward each other. The user decides whether an agent improved. MicroManage only shows the data.
 
 The name is the joke (the user gets to be the toxic manager of their agents). The app itself has no persona, no roasts, and no themed commentary.
 
@@ -27,7 +27,7 @@ The name is the joke (the user gets to be the toxic manager of their agents). Th
 
 ## Non-goals (for now)
 
-- Watching runs live. Only finished runs are shown.
+- Watching runs live. The app analyses the indexed snapshot.
 - Codex, Cursor, or any agent besides Claude Code (Codex writes local session files, so it's a likely next step).
 - SDK or OpenTelemetry instrumentation.
 - Teams, accounts, hosting, sync, payment.
@@ -37,7 +37,7 @@ The name is the joke (the user gets to be the toxic manager of their agents). Th
 
 - **Any AI or model call, for any reason.** No agent inside it, no API key, no "summarise this run".
 - Any number produced by anything except parsing, arithmetic and exact matching. Same input always gives the same output.
-- MicroManage judging whether an agent improved.
+- Ranking runs or agents by consumption. Only recoverable waste is ranked.
 - Turning into another token-cost counter (ccusage, tokscale and codeburn already fill that space).
 - Transcript data leaving the machine. There are no network calls at all.
 - Silently showing wrong numbers when Claude Code changes its transcript format.
@@ -100,8 +100,10 @@ Goals 3–5 set MicroManage apart. Goals 1, 2 and 6 are the basics people expect
 
 ## Builder's calls (settled while writing; open to change)
 
-- **Run definition:** a top-level session counts as a run only if it spawned at least one subagent. Other sessions are hidden by default behind a toggle.
-- **Finished (decided by the user):** MicroManage never guesses that a top-level session is over. New sessions wait in an "awaiting sign-off" list until the user marks them finished, and only then are they analysed as runs. A subagent counts as finished when its meta has `finished: true`.
+- **Run definition**
+  Every chat is visible. Each parsed top-level session is a run, including chats without subagents.
+- **Completion**
+  Include unfinished agents. Only report liveness from direct observation. Never infer it from idle time or a recent file timestamp.
 - **Grouping:** subagent `agentType` is the unit of comparison. The top-level orchestrator is grouped per project.
 - **Worktree projects** (`<project>--claude-worktrees-<branch>`) group under their parent project, with the branch kept as an attribute.
 - **Uncommitted definitions:** runs whose definition can't be matched to a commit are labelled "unknown version", never guessed.

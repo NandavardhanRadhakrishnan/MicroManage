@@ -8,6 +8,7 @@ pub mod breakdown;
 pub mod deltas;
 pub mod detect;
 pub mod discovery;
+pub mod findings;
 pub mod history;
 pub mod index;
 pub mod line_detail;

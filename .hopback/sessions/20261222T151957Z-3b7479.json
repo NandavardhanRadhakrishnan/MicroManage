@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "20261222T151957Z-3b7479",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "codex",
+  "native_session_id": "01a29e56-8105-7263-bb84-f91ef50af906",
+  "name": "hopback build: T-38 Autocomplete Search field names and valu",
+  "objective_task_id": "T-38",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-22T15:19:57.3074562Z",
+  "ended_at": "2026-12-22T15:49:03.6633003Z",
+  "parked_at": "2026-12-22T15:48:46.0833291Z",
+  "handoff": "sessions/20261222T151957Z-3b7479.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-22T15:34:59.415689Z",
+      "file": "sessions/20261222T151957Z-3b7479.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-22T15:42:23.8445239Z",
+      "file": "sessions/20261222T151957Z-3b7479.checkpoint-2.md"
+    }
+  ]
+}

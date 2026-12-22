@@ -536,6 +536,35 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn warm_reload_keeps_handbacks_and_v3_reparses_every_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.sqlite3");
+        let mut index = Index::open(&db).unwrap();
+        let files = update(&mut index, &fixtures()).parsed;
+        drop(index);
+
+        let mut index = Index::open(&db).unwrap();
+        assert_eq!(update(&mut index, &fixtures()).reused, files);
+        let session = index.session("s-background").unwrap().unwrap();
+        let handback = session
+            .agents
+            .iter()
+            .flat_map(|a| &a.handbacks)
+            .next()
+            .unwrap();
+        assert_eq!(handback.handback_chars, Some(15));
+        index
+            .conn
+            .execute("UPDATE meta SET value = 3 WHERE key = 'schema_version'", [])
+            .unwrap();
+        drop(index);
+
+        let mut index = Index::open(&db).unwrap();
+        assert_eq!(index.counts().unwrap().files, 0);
+        assert_eq!(update(&mut index, &fixtures()).parsed, files);
+    }
+
+    #[test]
     fn touching_a_file_reparses_only_it() {
         let dir = temp_projects();
         let projects = dir.path().join("projects");

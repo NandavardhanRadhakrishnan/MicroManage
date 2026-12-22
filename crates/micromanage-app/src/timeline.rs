@@ -189,6 +189,19 @@ pub fn pan(view: View, by_ms: i64, run: (Ts, Ts)) -> View {
     .clamp(run)
 }
 
+/// Keep the current zoom unless the call itself is longer than the view.
+pub fn reveal(view: View, span: (Ts, Ts), run: (Ts, Ts)) -> View {
+    if span.0 >= view.start && span.1 <= view.end() && span.0 < view.end() {
+        return view;
+    }
+    let len = view.len.max(span.1 - span.0);
+    View {
+        start: span.0 - (len - (span.1 - span.0)) / 2,
+        len,
+    }
+    .clamp(run)
+}
+
 /// The view for a dragged range of times.
 pub fn range(a: Ts, b: Ts, run: (Ts, Ts)) -> View {
     let (s, e) = (a.min(b), a.max(b));

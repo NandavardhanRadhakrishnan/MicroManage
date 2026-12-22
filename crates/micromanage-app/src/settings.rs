@@ -32,7 +32,7 @@ pub struct Settings {
 impl Global for Settings {}
 
 /// `<config>/micromanage/settings.toml`.
-fn path() -> Option<PathBuf> {
+pub(crate) fn path() -> Option<PathBuf> {
     let env = |k: &str| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())

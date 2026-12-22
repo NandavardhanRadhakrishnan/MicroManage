@@ -1,4 +1,4 @@
-//! Ctrl+K: find a run or a session waiting for sign-off by its first prompt,
+//! Ctrl+K: find any session by its first prompt,
 //! project or session id. Matching is plain, case-insensitive text search.
 
 use gpui::{
@@ -12,7 +12,6 @@ use crate::format;
 use crate::nav::{self, Page};
 use crate::store::Store;
 use crate::theme::{Text, TextStyle, panel, space, tokens};
-use crate::widgets::unknown_tag;
 
 /// Rows shown at most.
 const SHOWN: usize = 12;
@@ -22,10 +21,9 @@ pub struct Hit {
     pub session_id: String,
     pub prompt: String,
     pub project: String,
-    pub awaiting: bool,
 }
 
-/// Every session the screens list, runs first, then those awaiting sign-off.
+/// Every session in Runs, newest first.
 fn candidates(store: &Store) -> Vec<Hit> {
     let snap = &store.snapshot;
     let prompt = |p: &Option<micromanage_core::source::Traced<String>>, id: &str| {
@@ -37,15 +35,8 @@ fn candidates(store: &Store) -> Vec<Hit> {
         session_id: r.session.session_id.clone(),
         prompt: prompt(&r.session.first_prompt, &r.session.session_id),
         project: r.session.project_name.clone(),
-        awaiting: false,
     });
-    let waiting = snap.signoff.iter().map(|s| Hit {
-        session_id: s.session_id.clone(),
-        prompt: prompt(&s.first_prompt, &s.session_id),
-        project: s.project_name.clone(),
-        awaiting: true,
-    });
-    runs.chain(waiting).collect()
+    runs.collect()
 }
 
 /// Hits whose prompt, project or session id holds every word of the query.
@@ -161,10 +152,6 @@ impl Render for FindView {
                         .text_color(t.ink_muted)
                         .child(h.project.clone()),
                 )
-                .children(
-                    h.awaiting
-                        .then(|| unknown_tag(t!("find.awaiting").to_string(), t)),
-                )
                 .on_click(cx.listener(move |v, _, _, cx| v.open(i, cx)));
             if i == self.current {
                 row.bg(t.soft_hl).border_l_3().border_color(t.fill_hl)
@@ -210,7 +197,6 @@ mod tests {
             session_id: id.into(),
             prompt: prompt.into(),
             project: project.into(),
-            awaiting: false,
         }
     }
 

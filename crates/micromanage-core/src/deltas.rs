@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::history::{AgentKey, RunRow, percentile};
+use crate::history::{RunRow, percentile};
 use crate::version::DefVersion;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -101,10 +101,7 @@ fn attrs(rows: &[&RunRow]) -> Attrs {
     );
     // An orchestrator's definition is CLAUDE.md, so it is only added apart
     // for subagents.
-    if rows
-        .iter()
-        .any(|r| matches!(r.key, AgentKey::Subagent { .. }))
-    {
+    if rows.iter().any(|r| !r.orchestrator) {
         text.insert(
             "claude_md".into(),
             rows.iter().map(|r| version_text(&r.claude_md)).collect(),
@@ -245,11 +242,12 @@ mod tests {
             tool_counts.insert("Read".to_string(), reads);
         }
         RunRow {
+            cwd: None,
+            agent_type: String::new(),
             session_id: id.into(),
             agent: 1,
-            key: AgentKey::Subagent {
-                agent_type: "code-reviewer".into(),
-            },
+            group: "code-reviewer".into(),
+            orchestrator: false,
             start: 0,
             wall_ms: 0,
             split: TimeSplit::default(),
@@ -388,9 +386,7 @@ mod tests {
     fn orchestrators_have_no_separate_claude_md() {
         let mut rows = eight();
         for r in &mut rows {
-            r.key = AgentKey::Orchestrator {
-                project: "-work-alpha".into(),
-            };
+            r.orchestrator = true;
         }
         let refs: Vec<&RunRow> = rows.iter().collect();
         let (deltas, _) = event_deltas(&refs, &sel(&["s1"]));

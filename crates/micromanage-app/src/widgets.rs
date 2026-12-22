@@ -103,6 +103,27 @@ pub fn stepper(
     t: &Tokens,
     on_step: impl Fn(isize, &mut Window, &mut App) + Clone + 'static,
 ) -> Div {
+    with_arrows(
+        id,
+        div()
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .text(Text::Body)
+            .whitespace_nowrap()
+            .child(label.into()),
+        t,
+        on_step,
+    )
+}
+
+/// Big Board selector frame shared by plain steppers and searchable selectors.
+pub fn with_arrows(
+    id: &'static str,
+    center: impl IntoElement,
+    t: &Tokens,
+    on_step: impl Fn(isize, &mut Window, &mut App) + Clone + 'static,
+) -> Div {
     let arrow = |i: usize, glyph: &'static str, by: isize| {
         let step = on_step.clone();
         div()
@@ -126,15 +147,12 @@ pub fn stepper(
         .child(arrow(0, "◂", -1))
         .child(
             div()
-                .px(px(12.))
                 .border_l_1()
                 .border_r_1()
                 .border_color(t.ink)
                 .flex()
                 .items_center()
-                .text(Text::Body)
-                .whitespace_nowrap()
-                .child(label.into()),
+                .child(center),
         )
         .child(arrow(1, "▸", 1))
 }
@@ -201,7 +219,7 @@ pub fn number(
     let lines = counted_lines(&req.sources);
     let (ink, label, board) = (t.ink, t.label, t.board);
     let tip = t!(
-        "signoff.details_lines",
+        "runs.details_lines",
         count = crate::format::count(lines as u64)
     )
     .to_string();

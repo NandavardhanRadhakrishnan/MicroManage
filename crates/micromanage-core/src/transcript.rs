@@ -20,6 +20,8 @@ pub struct Transcript {
     pub git_branch: Option<String>,
     /// In file order of each event's first line.
     pub events: Vec<Event>,
+    /// Compaction metadata in file order, including lines without timestamps.
+    pub summaries: Vec<LineRef>,
     /// Line types the parser did not recognise and skipped, with counts.
     pub ignored_line_types: BTreeMap<String, u32>,
 }
@@ -148,6 +150,8 @@ pub struct ToolUse {
     pub id: String,
     pub name: String,
     pub input: serde_json::Value,
+    /// Unicode scalar count of a SubagentHandback's input.message, if present.
+    pub handback_chars: Option<u64>,
     pub at: At,
 }
 
@@ -161,6 +165,8 @@ impl ToolUse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolResult {
     pub tool_use_id: String,
+    /// Unicode scalar count of result text, excluding non-text blocks.
+    pub chars: u64,
     pub at: At,
     pub is_error: bool,
     pub permission: Option<Permission>,

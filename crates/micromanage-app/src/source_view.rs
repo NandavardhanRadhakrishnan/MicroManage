@@ -15,6 +15,7 @@ use gpui::{
     Render, ScrollStrategy, StatefulInteractiveElement, Styled, Subscription,
     UniformListScrollHandle, Window, div, px, uniform_list,
 };
+use micromanage_core::findings::{Occurrence, Rule};
 use micromanage_core::source::{LineKind, LineRef, SourceRole, by_file, line_kind, read_lines};
 use rust_i18n::t;
 
@@ -31,6 +32,7 @@ const LINE_CHARS: usize = 600;
 
 pub struct SourceView {
     req: SourceRequest,
+    occurrence: usize,
     files: Vec<(Arc<str>, BTreeMap<u32, SourceRole>)>,
     file: usize,
     /// Lines of the selected file. `None` when it could not be read.
@@ -44,6 +46,39 @@ pub struct SourceView {
     /// The detail pane is on screen, showing the selected line.
     detail_open: bool,
     _sub: Subscription,
+}
+
+fn explanation(event: &Occurrence) -> String {
+    rule_text(event.rule, event.tokens)
+}
+pub fn rule_text(rule: Rule, tokens: u64) -> String {
+    match rule {
+        Rule::SiblingCall => t!("why.sibling_call"),
+        Rule::SiblingFile => t!("why.sibling_file"),
+        Rule::ParentLookup => t!("why.lookup"),
+        Rule::AfterHandback => t!("why.handback"),
+        Rule::AfterResult => t!("why.result"),
+        Rule::SamePrompt => t!("why.prompt"),
+        Rule::SameDescription => t!("why.description"),
+        Rule::Permission => t!("why.permission"),
+        Rule::Error { shared: true } => t!("why.shared"),
+        Rule::Error { shared: false } => t!("why.error"),
+        Rule::Cache { ttl_ms, gap_ms } => {
+            t!("why.cache", ttl = ttl_ms, gap = gap_ms, size = tokens)
+        }
+    }
+    .to_string()
+}
+
+fn cost(event: &Occurrence) -> String {
+    match event.rule {
+        Rule::Permission => t!("why.wait_cost", ms = event.ms),
+        Rule::Error { .. } => t!("why.error_cost", ms = event.ms, tokens = event.tokens),
+        Rule::Cache { .. } => t!("why.cache_cost", tokens = event.tokens),
+        _ if event.end.is_none() => t!("why.missing"),
+        _ => t!("why.duplicate_cost", ms = event.ms),
+    }
+    .to_string()
 }
 
 fn home() -> Option<String> {
@@ -67,6 +102,7 @@ impl SourceView {
             }
         });
         let mut v = SourceView {
+            occurrence: 0,
             req,
             files,
             file: 0,
@@ -233,6 +269,35 @@ impl SourceView {
         detail.track(parts.track(panes, px(0.)), px(0.))
     }
 
+    fn show_evidence(&mut self, at: &LineRef, cx: &mut Context<Self>) {
+        if let Some(i) = self.files.iter().position(|(file, _)| *file == at.file) {
+            self.select_file(i, cx);
+            self.select_line(at.line, false, cx);
+        }
+    }
+
+    fn evidence_link(
+        &self,
+        i: usize,
+        label: String,
+        at: &micromanage_core::transcript::At,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let t = tokens(cx);
+        let line = at.line.clone();
+        let time = chrono::DateTime::from_timestamp_millis(at.ts)
+            .map(|dt| dt.format("%H:%M:%S%.3f UTC").to_string())
+            .unwrap_or_else(|| at.ts.to_string());
+        div()
+            .id(("evidence", i))
+            .cursor_pointer()
+            .text(Text::Data)
+            .text_color(t.label)
+            .hover(|r| r.bg(t.soft_hl))
+            .child(t!("why.line", label = label, time = time, line = line.line).to_string())
+            .on_click(cx.listener(move |v, _, _, cx| v.show_evidence(&line, cx)))
+    }
+
     fn render_parts(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
         let total: usize = self.files.iter().map(|(_, r)| r.len()).sum();
@@ -248,7 +313,11 @@ impl SourceView {
             .gap(px(8.))
             .child(
                 div()
-                    .text(Text::Hero)
+                    .text(if self.req.occurrences.is_empty() {
+                        Text::Hero
+                    } else {
+                        Text::Data
+                    })
                     .text_color(t.readout)
                     .child(self.req.value.clone()),
             )
@@ -258,6 +327,80 @@ impl SourceView {
                     .text_color(t.ink_muted)
                     .child(self.req.subject.clone()),
             );
+        if let Some(event) = self.req.occurrences.get(self.occurrence) {
+            let n = self.req.occurrences.len();
+            col = col.child(
+                div()
+                    .text(Text::Caption)
+                    .text_color(t.label)
+                    .child(t!("why.title").to_string()),
+            );
+            if n > 1 {
+                let this = cx.entity();
+                col = col.child(crate::widgets::stepper(
+                    "occurrence",
+                    t!("why.index", current = self.occurrence + 1, total = n).to_string(),
+                    t,
+                    move |delta, _, cx| {
+                        this.update(cx, |v, cx| {
+                            v.occurrence =
+                                (v.occurrence as isize + delta).rem_euclid(n as isize) as usize;
+                            if let Some(p) = v.req.occurrences[v.occurrence].points.first() {
+                                v.show_evidence(&p.at.line.clone(), cx);
+                            }
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
+            col = col
+                .child(div().text(Text::Body).child(explanation(event)))
+                .child(
+                    div()
+                        .text(Text::Caption)
+                        .text_color(t.ink_muted)
+                        .child(event.session.clone()),
+                );
+            for (i, link) in event.delegations.iter().enumerate() {
+                let session = event.session.clone();
+                let agent = link.agent;
+                let pair = (link.call_id.clone(), link.other_id.clone());
+                let mut label = t!("delegation.title").to_string();
+                if event.delegations.len() > 1 {
+                    label.push_str(&format!(" - {}", event.points[i].agent));
+                }
+                col = col.child(button(
+                    ("inspect", i),
+                    label,
+                    ButtonKind::Outline,
+                    true,
+                    t,
+                    move |_, _, cx| {
+                        nav::go(
+                            nav::Page::Inspector(session.clone(), agent, Some(pair.clone())),
+                            cx,
+                        )
+                    },
+                ));
+            }
+            for (i, p) in event.points.iter().enumerate() {
+                let label = if matches!(event.rule, Rule::Cache { .. }) {
+                    t!("why.write", agent = &p.agent).to_string()
+                } else {
+                    t!("why.call", agent = &p.agent, tool = &p.tool).to_string()
+                };
+                col = col.child(self.evidence_link(i, label, &p.at, cx));
+            }
+            if let Some(end) = &event.end {
+                col = col.child(self.evidence_link(
+                    event.points.len(),
+                    t!("why.returned").to_string(),
+                    end,
+                    cx,
+                ));
+            }
+            col = col.child(div().text(Text::Body).child(cost(event)));
+        }
         if counted < total {
             col = col.child(
                 div().text(Text::Data).child(
@@ -317,7 +460,13 @@ impl SourceView {
             .sized(panel(t), cx)
             .h_full()
             .p(space::PANEL_PAD)
-            .child(col.child(div().pt(px(12.)).child(header).children(rows)))
+            .child(
+                div()
+                    .id("source-parts-scroll")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .child(col.child(div().pt(px(12.)).child(header).children(rows))),
+            )
     }
 
     fn render_lines(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -533,5 +682,45 @@ impl Render for SourceView {
             .gap(space::GAP)
             .child(header)
             .child(self.track(panes, cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_rules_explain_their_classification_and_cost() {
+        let mut messages = std::collections::BTreeSet::new();
+        for rule in [
+            Rule::SiblingCall,
+            Rule::SiblingFile,
+            Rule::ParentLookup,
+            Rule::AfterHandback,
+            Rule::AfterResult,
+            Rule::SamePrompt,
+            Rule::SameDescription,
+            Rule::Permission,
+            Rule::Error { shared: false },
+            Rule::Error { shared: true },
+            Rule::Cache {
+                ttl_ms: 300000,
+                gap_ms: 42,
+            },
+        ] {
+            let event = Occurrence {
+                session: "test".into(),
+                delegations: vec![],
+                rule,
+                points: vec![],
+                ms: 15,
+                tokens: 100,
+                end: None,
+            };
+            let reason = explanation(&event);
+            assert!(!reason.contains("%{") && !reason.starts_with("why."));
+            assert!(messages.insert(reason));
+            let value = cost(&event);
+            assert!(!value.contains("%{") && !value.starts_with("why."));
+        }
     }
 }

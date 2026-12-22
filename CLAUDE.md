@@ -26,14 +26,14 @@ UI text comes from `docs/design/strings.yml`, loaded by `rust_i18n::i18n!` in `m
 
 ## What this is
 
-A free, local, native desktop app (Rust + GPUI) that reads **finished** Claude Code transcripts and shows deterministic metrics for repeated agent runs: where time and tokens go, and how orchestrators delegate to subagents. The "toxic manager" theme is only the name. The app has no persona or commentary.
+A free, local, native desktop app (Rust + GPUI) that reads Claude Code transcripts and shows deterministic metrics for repeated agent runs: where time and tokens go, and how orchestrators delegate to subagents. The "toxic manager" theme is only the name. The app has no persona or commentary.
 
 ## Hard rules
 
 - **No AI or model calls, anywhere.** No API keys, no summarisation, no LLM-generated text or numbers. Everything is parsing, arithmetic and exact matching, and the same input must give the same output.
 - **No network access.** Transcript data never leaves the machine.
-- **Show, don't judge.** Never score runs or declare an agent "improved". The user decides.
-- **The user decides when a session is finished.** Never infer it from idle time. New sessions wait in an "awaiting sign-off" list until the user marks them done.
+- **Rank recoverable waste only.** Show measures with context. Never rank agents or runs by consumption.
+- **Every chat is visible.** Analyse all parsed sessions, including solo chats and unfinished agents. Never infer liveness from idle time or file modification time.
 - **Fail loudly on unknown transcript formats.** Mark a run "unparsed (version X)" rather than counting it partially.
 - Every number shown must be traceable back to the transcript lines it came from.
 

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "20261222T142217Z-5c23c4",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "codex",
+  "native_session_id": "01a29e21-b8c6-7e92-8bd4-2bcdb738880c",
+  "name": "hopback build: T-20 Search (Discover) view",
+  "objective_task_id": "T-20",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-22T14:22:17.6613784Z",
+  "ended_at": "2026-12-22T14:50:46.8343523Z",
+  "parked_at": "2026-12-22T14:50:35.3451763Z",
+  "handoff": "sessions/20261222T142217Z-5c23c4.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-22T14:23:49.5351004Z",
+      "file": "sessions/20261222T142217Z-5c23c4.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-22T14:33:16.9499933Z",
+      "file": "sessions/20261222T142217Z-5c23c4.checkpoint-2.md"
+    },
+    {
+      "at": "2026-12-22T14:38:48.2171437Z",
+      "file": "sessions/20261222T142217Z-5c23c4.checkpoint-3.md"
+    },
+    {
+      "at": "2026-12-22T14:45:49.9650637Z",
+      "file": "sessions/20261222T142217Z-5c23c4.checkpoint-4.md"
+    }
+  ]
+}

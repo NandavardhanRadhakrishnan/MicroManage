@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "20261222T140352Z-5ff5da",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "codex",
+  "native_session_id": "01a29e10-dada-75f0-9831-31f9cd20db15",
+  "name": "hopback build: T-18 Delegation inspector view",
+  "objective_task_id": "T-18",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-22T14:03:52.2168883Z",
+  "ended_at": "2026-12-22T14:22:14.7167933Z",
+  "parked_at": "2026-12-22T14:21:02.3356038Z",
+  "handoff": "sessions/20261222T140352Z-5ff5da.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-22T14:13:48.2014602Z",
+      "file": "sessions/20261222T140352Z-5ff5da.checkpoint-1.md"
+    }
+  ]
+}

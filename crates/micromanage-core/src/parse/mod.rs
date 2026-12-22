@@ -108,6 +108,42 @@ mod tests {
     }
 
     #[test]
+    fn result_text_and_untimed_summaries() {
+        let lines = r#"{"type":"summary","summary":"earlier work"}
+{"type":"user","uuid":"u","timestamp":"2026-11-02T09:00:00Z","version":"2","message":{"content":[{"type":"tool_result","tool_use_id":"x","content":[{"type":"text","text":"🙂"},{"type":"image","source":{}},{"type":"text","text":"a"}]},{"type":"tool_result","tool_use_id":"y","content":"🙂a"}]}}
+{"type":"summary"}"#;
+        let ParseOutcome::Parsed(t) = parse_str("x".into(), lines) else {
+            panic!()
+        };
+        assert_eq!("🙂a".chars().count(), 2);
+        assert_eq!(
+            t.tool_results().map(|r| r.chars).collect::<Vec<_>>(),
+            [2, 2]
+        );
+        assert_eq!(
+            t.summaries.iter().map(|s| s.line).collect::<Vec<_>>(),
+            [1, 3]
+        );
+        assert!(t.summaries.iter().all(|s| s.file == t.file));
+        assert_eq!(t.events.len(), 2);
+    }
+
+    #[test]
+    fn handback_counts_only_message_text() {
+        let t = parsed(&subagent_file("s-background", "doc-writer"));
+        let handback = t
+            .tool_uses()
+            .find(|u| u.name == "SubagentHandback")
+            .unwrap();
+        assert_eq!(handback.handback_chars, Some(15));
+        assert!(
+            t.tool_uses()
+                .filter(|u| u.name != "SubagentHandback")
+                .all(|u| u.handback_chars.is_none())
+        );
+    }
+
+    #[test]
     fn split_response_is_one_message() {
         let t = parsed(&session_file("s-orchestrator"));
         assert_eq!(t.responses().count(), 5);

@@ -4,7 +4,7 @@
 //! Versions are matched by commit time: the newest commit that touched the file
 //! at or before the run started. If the file has uncommitted changes now, runs
 //! after its last commit are "unknown version" (D-2). A version is never guessed.
-//! Only local `git log` and `git status` are used.
+//! Matching and definition diffs use only local git history.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -151,6 +151,38 @@ impl VersionResolver {
     }
 }
 
+/// Read the selected file only, without invoking configured diff helpers.
+pub fn definition_diff(dir: &Path, file: &str, a: &str, b: &str) -> Option<String> {
+    if ![a, b]
+        .iter()
+        .all(|h| matches!(h.len(), 40 | 64) && h.bytes().all(|c| c.is_ascii_hexdigit()))
+        || file.contains(['\\', ':'])
+        || file.split('/').any(|s| matches!(s, "" | ".." | "."))
+    {
+        return None;
+    }
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "--literal-pathspecs",
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--no-renames",
+            a,
+            b,
+            "--",
+            file,
+        ])
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,6 +242,18 @@ mod tests {
 
     const AGENT: &str = ".claude/agents/code-reviewer.md";
     const S: i64 = 1_000; // ms per second
+
+    #[test]
+    fn diff_is_limited_to_selected_definition() {
+        let repo = Repo::new();
+        repo.commit_file("CLAUDE.md", "old", 1_700_000_000);
+        repo.commit_file("other", "unrelated", 1_700_000_001);
+        repo.commit_file("CLAUDE.md", "new", 1_700_000_002);
+        let dir = repo.path();
+        let h = file_history(&dir, "CLAUDE.md");
+        let diff = definition_diff(&dir, "CLAUDE.md", &h.commits[1].0, &h.commits[0].0).unwrap();
+        assert!(diff.contains("-old") && diff.contains("+new") && !diff.contains("unrelated"));
+    }
 
     #[test]
     fn matches_commit_before_run() {

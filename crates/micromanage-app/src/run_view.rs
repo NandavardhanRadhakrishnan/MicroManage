@@ -7,7 +7,7 @@
 //! that opens on a selected bar (T-29).
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -23,6 +23,7 @@ use gpui_component::table::ColumnSort;
 use gpui_component::{Icon, IconName};
 use micromanage_core::attribution::{Category, Segment, Tokens, WaitKind};
 use micromanage_core::breakdown::{Call, Lane, RunBreakdown, breakdown, first_open};
+use micromanage_core::findings::{Fact, Finding, Kind, Ratio, Report};
 use micromanage_core::prices::{Estimate, default_table};
 use micromanage_core::source::{Source, Traced};
 use micromanage_core::time::Ts;
@@ -72,6 +73,64 @@ enum Sel {
         lane: usize,
         calls: Vec<usize>,
     },
+}
+
+/// Start time, lane and call index give simultaneous calls a stable order.
+type CallKey = (Ts, usize, usize);
+
+fn call_order(b: &RunBreakdown) -> Vec<CallKey> {
+    let mut order = Vec::with_capacity(b.calls);
+    for (lane, l) in b.lanes.iter().enumerate() {
+        order.extend(l.calls.iter().enumerate().map(|(i, c)| (c.start, lane, i)));
+    }
+    order.sort_unstable();
+    order
+}
+
+fn adjacent_call(
+    order: &[CallKey],
+    b: &RunBreakdown,
+    sel: Option<&Sel>,
+    forward: bool,
+) -> Option<CallKey> {
+    let index = match sel {
+        None => {
+            if forward {
+                0
+            } else {
+                order.len()
+            }
+        }
+        Some(Sel::Agent(lane)) => {
+            let calls = &b.lanes[*lane].calls;
+            if !calls.is_empty() {
+                let i = if forward { 0 } else { calls.len() - 1 };
+                return Some((calls[i].start, *lane, i));
+            }
+            order.partition_point(|k| k.0 < b.lanes[*lane].span.0)
+        }
+        Some(Sel::Bar { lane, bar }) => {
+            let start = b.lanes[*lane].bars[*bar].start;
+            order.partition_point(|k| k.0 < start)
+        }
+        Some(Sel::Calls { lane, calls }) => {
+            // A mouse click can select a merged group. Step past its outer edge.
+            let i = *if forward {
+                calls.last()?
+            } else {
+                calls.first()?
+            };
+            let key = (b.lanes[*lane].calls[i].start, *lane, i);
+            order.binary_search(&key).ok()? + usize::from(forward)
+        }
+    };
+    order
+        .get(if forward {
+            index
+        } else {
+            index.checked_sub(1)?
+        })
+        .copied()
 }
 
 impl Sel {
@@ -126,6 +185,7 @@ enum Drag {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TokenTab {
+    Findings,
     PerAgent,
     PerTurn,
 }
@@ -133,6 +193,7 @@ enum TokenTab {
 impl TokenTab {
     fn ix(self) -> usize {
         match self {
+            TokenTab::Findings => unreachable!("findings have no sortable columns"),
             TokenTab::PerAgent => 0,
             TokenTab::PerTurn => 1,
         }
@@ -140,12 +201,15 @@ impl TokenTab {
 }
 
 pub struct RunView {
+    session_id: String,
+    inspection: Inspection,
     title: String,
     load: Load,
     view: View,
     /// Lanes whose tool rows are shown.
     open: HashSet<usize>,
     sel: Option<Sel>,
+    call_order: Vec<CallKey>,
     tab: TokenTab,
     /// The sorted column of each token table, by [`TokenTab::ix`].
     token_sort: [Option<(usize, ColumnSort)>; 2],
@@ -167,7 +231,7 @@ pub struct RunView {
 }
 
 enum Loaded {
-    Ready(Box<RunBreakdown>),
+    Ready(Box<RunBreakdown>, Inspection),
     Unparsed,
     Missing,
     Failed(String),
@@ -181,6 +245,8 @@ impl RunView {
         agent: Option<usize>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let id = session_id.clone();
+        let snapshot = store.read(cx).snapshot.clone();
         let index = store.read(cx).index();
         let task = cx.background_executor().spawn(async move {
             let Some(index) = index else {
@@ -193,7 +259,13 @@ impl RunView {
             match session {
                 Ok(Some(s)) if s.is_unparsed() => Loaded::Unparsed,
                 Ok(Some(s)) => match breakdown(&s, &default_table()) {
-                    Some(b) => Loaded::Ready(Box::new(b)),
+                    Some(b) => {
+                        let names = b.lanes.iter().map(|l| (l.agent, lane_name(l))).collect();
+                        Loaded::Ready(
+                            Box::new(b),
+                            inspection(&snapshot.findings, &session_id, &names),
+                        )
+                    }
                     None => Loaded::Missing,
                 },
                 Ok(None) => Loaded::Missing,
@@ -204,10 +276,12 @@ impl RunView {
             let loaded = task.await;
             this.update(cx, |v, cx| {
                 v.load = match loaded {
-                    Loaded::Ready(b) => {
+                    Loaded::Ready(b, rows) => {
+                        v.inspection = rows;
                         let b = Arc::new(*b);
                         v.view = View::whole((b.start, b.end));
                         v.open = first_open(&b).into_iter().collect();
+                        v.call_order = call_order(&b);
                         // Opened for one agent: that agent starts selected.
                         v.sel = agent
                             .and_then(|a| b.lanes.iter().position(|l| l.agent == a))
@@ -230,12 +304,15 @@ impl RunView {
             }
         });
         RunView {
+            session_id: id,
             title,
             load: Load::Reading,
             view: View { start: 0, len: 1 },
             open: HashSet::new(),
             sel: None,
-            tab: TokenTab::PerAgent,
+            call_order: Vec::new(),
+            inspection: Default::default(),
+            tab: TokenTab::Findings,
             token_sort: [None, None],
             drag: None,
             plot: Rc::new(Cell::new(Bounds::default())),
@@ -276,6 +353,32 @@ impl RunView {
     }
 
     // ---- selection and zoom -------------------------------------------------
+
+    pub fn step_call(&mut self, by: isize, cx: &mut Context<Self>) {
+        let Some(b) = self.data() else { return };
+        let Some((_, lane, i)) = adjacent_call(&self.call_order, &b, self.sel.as_ref(), by > 0)
+        else {
+            return;
+        };
+        let l = &b.lanes[lane];
+        let call = &l.calls[i];
+        self.open.insert(lane);
+        self.sel = Some(Sel::Calls {
+            lane,
+            calls: vec![i],
+        });
+        if let Some(tool) = l.tools.iter().position(|t| t.name == call.name)
+            && let Some(ix) = self
+                .rows(&b)
+                .iter()
+                .position(|r| *r == Row::Tool(lane, tool))
+        {
+            self.rows_scroll.scroll_to_item(ix);
+        }
+        self.view = timeline::reveal(self.view, (call.start, call.end), (b.start, b.end));
+        self.sync_detail(cx);
+        cx.notify();
+    }
 
     /// The time span of the selection.
     fn sel_span(&self, b: &RunBreakdown) -> Option<((Ts, Ts), Pad)> {
@@ -447,6 +550,7 @@ impl RunView {
                     .collect();
                 Some(SpanView {
                     source: SourceRequest {
+                        occurrences: Default::default(),
                         what: title.clone(),
                         subject,
                         value: format::duration(s.end - s.start),
@@ -471,6 +575,7 @@ impl RunView {
                     .flat_map(|c| c.sources.iter().cloned())
                     .collect();
                 let source = SourceRequest {
+                    occurrences: Default::default(),
                     what: call_title(first),
                     subject,
                     value: format::duration(end - start),
@@ -753,6 +858,7 @@ impl RunView {
                 )
                 .collect();
             view_transcript = Some(SourceRequest {
+                occurrences: Default::default(),
                 what: t!("common.view_transcript").to_string(),
                 subject: self.title.clone(),
                 value: String::new(),
@@ -809,6 +915,7 @@ impl RunView {
             "run-wall",
             format::duration(wall.value.wall_ms),
             Some(SourceRequest {
+                occurrences: Default::default(),
                 what: t!("time.wall").to_string(),
                 subject: subject.clone(),
                 value: format::duration(wall.value.wall_ms),
@@ -850,6 +957,7 @@ impl RunView {
                                     ("run-part", i),
                                     v.clone(),
                                     Some(SourceRequest {
+                                        occurrences: Default::default(),
                                         what: t!(keys[i]).to_string(),
                                         subject: subject.clone(),
                                         value: v,
@@ -1098,14 +1206,12 @@ impl RunView {
                 ),
         );
 
-        let mut list = div()
-            .id("run-rows-inner")
-            .flex()
-            .flex_col()
-            .on_scroll(cx.listener(|v, e: &ScrollEvent, w, cx| v.scroll(e, w, cx)));
-        for (ix, row) in rows.iter().copied().enumerate() {
-            list = list.child(self.render_row(b, row, ix, name_w, deepest, drag, cx));
-        }
+        // ScrollHandle indexes direct children, including newly expanded tools.
+        let list = rows
+            .into_iter()
+            .enumerate()
+            .map(|(ix, row)| self.render_row(b, row, ix, name_w, deepest, drag, cx))
+            .collect::<Vec<_>>();
         let grid_plot = self.plot.clone();
         body = body.child(
             div()
@@ -1129,7 +1235,8 @@ impl RunView {
                         .track_scroll(&self.rows_scroll)
                         .flex()
                         .flex_col()
-                        .child(list)
+                        .on_scroll(cx.listener(|v, e: &ScrollEvent, w, cx| v.scroll(e, w, cx)))
+                        .children(list)
                         // Empty space below the rows clears the selection.
                         .child(
                             div()
@@ -1191,6 +1298,7 @@ impl RunView {
         let t = tokens(cx);
         let lane_ix = row.lane();
         let lane = &b.lanes[lane_ix];
+        let agent = lane.agent;
         let level = lane.depth.min(MAX_INDENT_LEVEL - 1);
         let indent = level as f32 * INDENT;
         let subject = self.title.clone();
@@ -1200,6 +1308,7 @@ impl RunView {
                 let open = self.open.contains(&l);
                 let wall = format::duration(lane.wall.value);
                 let wall_req = SourceRequest {
+                    occurrences: Default::default(),
                     what: t!("time.wall").to_string(),
                     subject: format!("{} · {}", lane_name(lane), subject),
                     value: wall.clone(),
@@ -1243,6 +1352,13 @@ impl RunView {
                             .cursor_pointer()
                             .on_click(cx.listener(move |v, _, _, cx| {
                                 v.sel = Some(Sel::Agent(l));
+                                if agent != 0 {
+                                    nav::go(
+                                        nav::Page::Inspector(v.session_id.clone(), agent, None),
+                                        cx,
+                                    );
+                                }
+                                v.tab = TokenTab::Findings;
                                 v.detail_open = false;
                                 cx.notify();
                             }))
@@ -1328,7 +1444,7 @@ impl RunView {
                 }))
                 .child(t!(key).to_string().to_uppercase())
         };
-        let head = div()
+        let mut head = div()
             .h(px(36.))
             .flex_none()
             .px(space::PANEL_PAD)
@@ -1336,6 +1452,7 @@ impl RunView {
             .gap(px(24.))
             .border_b_1()
             .border_color(t.frame)
+            .child(tab("run-findings", "nav.findings", TokenTab::Findings))
             .child(tab(
                 "run-tab-agent",
                 "run.tab_per_agent",
@@ -1353,6 +1470,84 @@ impl RunView {
             .flex()
             .flex_col();
         match self.tab {
+            TokenTab::Findings => {
+                let lane = self.sel.as_ref().map(|sel| &b.lanes[sel.lane()]);
+                let scope = lane.map(|l| l.agent);
+                if let Some(l) = lane {
+                    head = head.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(space::GAP)
+                            .child(div().truncate().text(Text::Data).child(lane_name(l)))
+                            .child(button(
+                                "all-run-agents",
+                                t!("scope.all"),
+                                ButtonKind::Outline,
+                                true,
+                                t,
+                                cx.listener(|v, _, _, cx| {
+                                    v.sel = None;
+                                    v.detail_open = false;
+                                    cx.notify();
+                                }),
+                            )),
+                    );
+                }
+                let rows = self.inspection.get(&scope).cloned().unwrap_or_default();
+                let list = gpui::uniform_list(
+                    ("inspection", scope.map_or(0, |i| i + 1)),
+                    rows.len(),
+                    move |range, _, _| {
+                        range
+                            .map(|i| {
+                                let req = rows[i].as_ref();
+                                if req.sources.is_empty() {
+                                    return div()
+                                        .h(px(32.))
+                                        .flex()
+                                        .items_center()
+                                        .px(space::PANEL_PAD)
+                                        .bg(t.soft_hl)
+                                        .text(Text::Data)
+                                        .child(req.value.clone())
+                                        .into_any_element();
+                                }
+                                div()
+                                    .group(ROW_GROUP)
+                                    .h(px(32.))
+                                    .px(space::PANEL_PAD)
+                                    .flex()
+                                    .items_center()
+                                    .gap(space::GAP)
+                                    .text(Text::Data)
+                                    .border_b_1()
+                                    .border_color(t.rule)
+                                    .child(
+                                        div()
+                                            .w(px(190.))
+                                            .flex_none()
+                                            .truncate()
+                                            .text_color(t.ink_muted)
+                                            .child(req.subject.clone()),
+                                    )
+                                    .child(div().flex_1().min_w_0().truncate().child(number(
+                                        ("inspect", i),
+                                        req.value.clone(),
+                                        Some(req.clone()),
+                                        false,
+                                        t,
+                                    )))
+                                    .into_any_element()
+                            })
+                            .collect()
+                    },
+                )
+                .size_full();
+                table = div().id("run-inspect").flex_1().min_h_0().child(list);
+            }
             TokenTab::PerAgent => {
                 let max = b
                     .lanes
@@ -1467,7 +1662,216 @@ impl RunView {
 
 // ---- free helpers -----------------------------------------------------------
 
-fn lane_name(l: &Lane) -> String {
+pub(crate) fn finding_text(f: &Finding) -> String {
+    let target = f.target.replace('\u{1f}', " ").replace(['\n', '\r'], " ");
+    let ms = format::duration(f.ms as i64);
+    match f.kind {
+        Kind::Cache => t!(
+            "inspect.cache",
+            tokens = f.tokens,
+            count = f.count,
+            target = target
+        ),
+        Kind::Error => t!(
+            "inspect.errors",
+            tokens = f.tokens,
+            count = f.count,
+            time = ms,
+            target = target
+        ),
+        Kind::Permission => t!(
+            "inspect.permission",
+            time = ms,
+            count = f.count,
+            target = target
+        ),
+        kind => {
+            let label = match kind {
+                Kind::Rediscovery => t!("inspect.rediscovery"),
+                Kind::Overlap => t!("inspect.overlap"),
+                _ => t!("inspect.repeated"),
+            };
+            t!(
+                "inspect.duplicate",
+                label = label,
+                time = ms,
+                count = f.count,
+                target = target
+            )
+        }
+    }
+    .to_string()
+}
+
+fn metric_text(r: Ratio, value: f64) -> String {
+    match r {
+        Ratio::TokensPerCall => format!("{value:.1}"),
+        Ratio::HandbackPerToken => format!("{value:.5}"),
+        _ => format!("{:.2}%", value * 100.),
+    }
+}
+
+fn fact_text(f: &Fact) -> String {
+    match f {
+        Fact::SerialMs(ms) => t!("inspect.serial", time = format::duration(*ms)),
+        Fact::Context { read, change } => t!(
+            "inspect.context",
+            read = read,
+            delta = format!("{change:+}")
+        ),
+        Fact::Delegation { chars, tokens } => {
+            t!("inspect.delegation", chars = chars, tokens = tokens)
+        }
+        Fact::Result { tool, chars } => t!("inspect.result", tool = tool, chars = chars),
+        Fact::Compactions(n) => t!("inspect.compactions", count = n),
+    }
+    .to_string()
+}
+
+// Each row and its evidence are shared between the full list and one lane.
+type Inspection = BTreeMap<Option<usize>, Arc<Vec<Arc<SourceRequest>>>>;
+fn inspection(report: &Report, session: &str, names: &BTreeMap<usize, String>) -> Inspection {
+    let mut lists: BTreeMap<_, Vec<Arc<SourceRequest>>> =
+        names.keys().map(|&i| (Some(i), vec![])).collect();
+    lists.insert(None, vec![]);
+    let mut rows = Vec::new();
+    let section = |key: &str| SourceRequest {
+        occurrences: Default::default(),
+        subject: String::new(),
+        what: String::new(),
+        value: t!(key).to_string(),
+        sources: vec![],
+        marks: &[],
+    };
+    let mut append = |rows: Vec<(usize, SourceRequest)>, header: Option<&str>| {
+        let mut seen = HashSet::new();
+        for (agent, req) in rows {
+            let req = Arc::new(req);
+            for scope in [None, Some(agent)] {
+                let list = lists.entry(scope).or_default();
+                if let Some(key) = header
+                    && seen.insert(scope)
+                {
+                    list.push(Arc::new(section(key)));
+                }
+                list.push(req.clone());
+            }
+        }
+        if header.is_none() {
+            for (scope, list) in &mut lists {
+                if list.is_empty() {
+                    list.push(Arc::new(section(if scope.is_some() {
+                        "scope.empty"
+                    } else {
+                        "inspect.empty"
+                    })));
+                }
+            }
+        }
+    };
+    for (m, f) in report.ranked(session) {
+        rows.push((
+            m.index,
+            SourceRequest {
+                occurrences: f.occurrences.clone().into(),
+                subject: names[&m.index].clone(),
+                what: t!("nav.findings").to_string(),
+                value: finding_text(f),
+                sources: f.sources.clone(),
+                marks: match f.kind {
+                    Kind::Cache => MARK_TOKENS,
+                    Kind::Error => &["is_error", "timestamp"],
+                    _ => MARK_TIME,
+                },
+            },
+        ));
+    }
+    append(rows, None);
+    let mut rows = Vec::new();
+    let members: Vec<_> = report
+        .members
+        .iter()
+        .filter(|m| m.session == session)
+        .collect();
+    for m in &members {
+        let subject = t!(
+            "inspect.subject",
+            agent = &names[&m.index],
+            group = &m.group
+        )
+        .to_string();
+        for (&key, current) in &m.ratios {
+            let what = t!(match key {
+                Ratio::CacheHit => "inspect.hit",
+                Ratio::WaitShare => "inspect.wait",
+                Ratio::RepeatShare => "inspect.repeat",
+                Ratio::ErrorShare => "inspect.error",
+                Ratio::TokensPerCall => "inspect.per_call",
+                Ratio::HandbackPerToken => "inspect.efficiency",
+                Ratio::PeakShare => "inspect.peak",
+            })
+            .to_string();
+            let mut sources = current.sources.clone();
+            let comparison = if let Some(base) = report.baseline(m, key) {
+                sources.extend(base.sources);
+                t!(
+                    "inspect.baseline",
+                    median = metric_text(key, base.value.median),
+                    high = metric_text(key, base.value.p90),
+                    n = base.value.n
+                )
+            } else {
+                t!("inspect.no_history")
+            };
+            rows.push((
+                m.index,
+                SourceRequest {
+                    occurrences: Default::default(),
+                    subject: subject.clone(),
+                    what: what.clone(),
+                    value: t!(
+                        "inspect.ratio",
+                        name = what,
+                        current = metric_text(key, current.value),
+                        comparison = comparison
+                    )
+                    .to_string(),
+                    sources,
+                    marks: &[],
+                },
+            ));
+        }
+    }
+    append(rows, Some("inspect.ratios"));
+    let mut rows = Vec::new();
+    for m in members {
+        for fact in &m.measures {
+            rows.push((
+                m.index,
+                SourceRequest {
+                    occurrences: Default::default(),
+                    subject: names[&m.index].clone(),
+                    what: t!("inspect.measures").to_string(),
+                    value: match &fact.value {
+                        Fact::Context { read, .. } if fact.sources.len() == 1 => {
+                            t!("inspect.initial", read = read).to_string()
+                        }
+                        other => fact_text(other),
+                    },
+                    sources: fact.sources.clone(),
+                    marks: &[],
+                },
+            ));
+        }
+    }
+    append(rows, Some("inspect.facts"));
+    lists
+        .into_iter()
+        .map(|(scope, rows)| (scope, Arc::new(rows)))
+        .collect()
+}
+
+pub(crate) fn lane_name(l: &Lane) -> String {
     match l.ordinal {
         Some(n) => format!("{} #{n}", l.agent_type),
         None => l.agent_type.clone(),
@@ -1543,7 +1947,7 @@ fn wait_kind(kind: WaitKind) -> String {
 }
 
 /// A call's target on one line, or its tool when it has none.
-fn call_title(c: &Call) -> String {
+pub(crate) fn call_title(c: &Call) -> String {
     Some(format::one_line(&c.target))
         .filter(|x| !x.is_empty())
         .map(|x| crate::widgets::clip(x, 90).to_string())
@@ -1551,7 +1955,10 @@ fn call_title(c: &Call) -> String {
 }
 
 /// A call's times, target and outcome, for the detail pane.
-fn call_facts(c: &Call, when: &dyn Fn(Ts, Ts) -> Vec<(String, String)>) -> Vec<(String, String)> {
+pub(crate) fn call_facts(
+    c: &Call,
+    when: &dyn Fn(Ts, Ts) -> Vec<(String, String)>,
+) -> Vec<(String, String)> {
     let k = |key: &str| t!(key).to_string();
     let mut facts = when(c.start, c.end);
     if !c.target.is_empty() {
@@ -1573,7 +1980,7 @@ fn call_facts(c: &Call, when: &dyn Fn(Ts, Ts) -> Vec<(String, String)>) -> Vec<(
 
 /// The lines behind a call: its `tool_use` line, then its result line, which
 /// also holds the permission answer when the user was asked.
-fn call_lines(c: &Call) -> Vec<(String, micromanage_core::source::LineRef)> {
+pub(crate) fn call_lines(c: &Call) -> Vec<(String, micromanage_core::source::LineRef)> {
     c.sources
         .iter()
         .enumerate()
@@ -1748,6 +2155,7 @@ fn token_row(
     let v = tk.value;
     let req = |what: &str, value: String| {
         Some(SourceRequest {
+            occurrences: Default::default(),
             what: t!(what).to_string(),
             subject: subject.to_string(),
             value,
@@ -2165,7 +2573,13 @@ fn row_canvas(
                     for g in tool_groups(lane, ti, view, w) {
                         let r = rect(o, g.x0, mid - 6.0, g.x1 - g.x0, 12.0);
                         window.paint_quad(fill(r, t.fill_tool));
-                        if !sel_calls.is_empty() && g.items == sel_calls {
+                        if let [i] = sel_calls.as_slice() {
+                            if g.items.contains(i) {
+                                let c = &lane.calls[*i];
+                                outline_at = timeline::bar_x(c.start, c.end, view, w, 2.0)
+                                    .map(|(a, b)| rect(o, a, mid - 8.0, b - a, 16.0));
+                            }
+                        } else if g.items == sel_calls {
                             outline_at = Some(rect(o, g.x0, mid - 8.0, g.x1 - g.x0, 16.0));
                         }
                     }
@@ -2265,6 +2679,92 @@ impl Render for RunView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steps_across_lanes_in_both_directions_without_wrapping() {
+        use micromanage_core::index::Index;
+        let mut index = Index::open_in_memory().unwrap();
+        let projects = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../micromanage-core/tests/fixtures/claude/projects");
+        index
+            .update(&projects, &Default::default(), &|_| {})
+            .unwrap();
+        let session = index.session("s-orchestrator").unwrap().unwrap();
+        let mut b = breakdown(&session, &default_table()).unwrap();
+        b.lanes.truncate(2);
+        b.lanes[0].calls = vec![call(false, &[1]), call(false, &[2])];
+        b.lanes[1].calls = vec![call(false, &[3])];
+        b.lanes[0].calls[1].start = 2000;
+        let order = call_order(&b);
+        assert_eq!(order, [(1000, 0, 0), (1000, 1, 0), (2000, 0, 1)]);
+        let step = |sel: Option<&Sel>, forward| adjacent_call(&order, &b, sel, forward);
+        assert_eq!(step(None, true), Some(order[0]));
+        assert_eq!(step(None, false), Some(order[2]));
+        assert_eq!(step(Some(&Sel::Agent(1)), true), Some(order[1]));
+        for (ix, &(_, lane, i)) in order.iter().enumerate() {
+            let sel = Sel::Calls {
+                lane,
+                calls: vec![i],
+            };
+            assert_eq!(step(Some(&sel), true), order.get(ix + 1).copied());
+            assert_eq!(step(Some(&sel), false), ix.checked_sub(1).map(|j| order[j]));
+        }
+        let group = Sel::Calls {
+            lane: 0,
+            calls: vec![0, 1],
+        };
+        assert_eq!(step(Some(&group), true), None);
+        assert_eq!(step(Some(&group), false), None);
+        assert_eq!(adjacent_call(&[], &b, None, false), None);
+    }
+
+    #[test]
+    fn reveal_keeps_visible_calls_still_and_centers_distant_calls() {
+        let run = (0, 100_000);
+        let view = View {
+            start: 10_000,
+            len: 10_000,
+        };
+        assert_eq!(timeline::reveal(view, (12_000, 14_000), run), view);
+        for span in [
+            (0, 1),
+            (20_000, 20_000),
+            (65_000, 70_000),
+            (80_000, 100_000),
+        ] {
+            let shown = timeline::reveal(view, span, run);
+            assert!(shown.start <= span.0 && shown.end() >= span.1);
+            assert_eq!(shown.len, view.len.max(span.1 - span.0));
+        }
+    }
+
+    #[test]
+    fn inspection_isolates_two_instances_of_the_same_agent() {
+        use micromanage_core::{findings::analyze, index::Index};
+        let mut index = Index::open_in_memory().unwrap();
+        let projects = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../micromanage-core/tests/fixtures/claude/projects");
+        index
+            .update(&projects, &Default::default(), &|_| {})
+            .unwrap();
+        let session = index.session("s-respawn").unwrap().unwrap();
+        let b = breakdown(&session, &default_table()).unwrap();
+        let names: BTreeMap<_, _> = b.lanes.iter().map(|l| (l.agent, lane_name(l))).collect();
+        let mut report = analyze(&[session], &Default::default());
+        assert_eq!(report.members[1].agent, report.members[2].agent);
+        report.members[1].findings.clear();
+        let lists = inspection(&report, "s-respawn", &names);
+        assert_eq!(lists[&Some(1)][0].value, t!("scope.empty"));
+        assert!(lists[&None].iter().any(|r| r.what == t!("nav.findings")));
+        for i in [1, 2] {
+            let rows = &lists[&Some(i)];
+            assert!(rows.iter().any(|r| r.what == t!("inspect.measures")));
+            for row in rows.iter().filter(|r| !r.subject.is_empty()) {
+                assert!(row.subject.starts_with(&names[&i]));
+                assert!(lists[&None].iter().any(|r| Arc::ptr_eq(row, r)));
+            }
+        }
+    }
 
     fn tk(input: u64, thinking: Option<u64>) -> Traced<Tokens> {
         Traced::new(

@@ -1,10 +1,6 @@
-//! What the sign-off list, the Runs list and the bottom bar show. Every value
-//! keeps the lines it came from, so the app only formats and never computes.
-//!
-//! The user decides when a session is finished. `awaiting` is the set of
-//! top-level sessions not signed off yet, from [`crate::index::Index::awaiting_signoff`].
+//! Runs and status counts for the entire folder. Each number keeps its sources.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -19,7 +15,7 @@ use crate::time::Ts;
 use crate::transcript::{Event, Origin};
 use crate::version::DefVersion;
 
-/// One subagent of a session, as listed beside the sign-off table.
+/// One subagent of a session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubagentSummary {
     /// Index into [`Session::agents`].
@@ -79,7 +75,6 @@ pub struct RunSummary {
 /// The counts in the bottom bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct StatusCounts {
-    pub awaiting: usize,
     pub unparsed: usize,
     pub unknown_version: usize,
 }
@@ -182,36 +177,10 @@ pub fn summarise(s: &Session) -> SessionSummary {
     }
 }
 
-fn last_line_desc(a: &SessionSummary, b: &SessionSummary) -> std::cmp::Ordering {
-    let ts = |s: &SessionSummary| s.last_line.as_ref().map(|t| t.value);
-    ts(b)
-        .cmp(&ts(a))
-        .then_with(|| a.session_id.cmp(&b.session_id))
-}
-
-/// Sessions waiting for the user's sign-off, newest last line first. Sessions
-/// without subagents are included; the app hides them unless asked.
-pub fn signoff_list(sessions: &[Session], awaiting: &HashSet<String>) -> Vec<SessionSummary> {
-    let mut out: Vec<SessionSummary> = sessions
-        .iter()
-        .filter(|s| awaiting.contains(&s.session_id))
-        .map(summarise)
-        .collect();
-    out.sort_by(last_line_desc);
-    out
-}
-
-/// Signed-off runs, newest start first. An unparsed session that was signed
-/// off is listed too, because whether it is a run cannot be read; it counts
-/// nothing.
-pub fn runs_list(
-    sessions: &[Session],
-    awaiting: &HashSet<String>,
-    prices: &PriceTable,
-) -> Vec<RunSummary> {
+/// Every chat, newest start first. Unparsed sessions contribute no metrics.
+pub fn runs_list(sessions: &[Session], prices: &PriceTable) -> Vec<RunSummary> {
     let mut out: Vec<RunSummary> = sessions
         .iter()
-        .filter(|s| !awaiting.contains(&s.session_id) && (s.is_run() || s.is_unparsed()))
         .map(|s| {
             let session = summarise(s);
             if s.is_unparsed() {
@@ -239,19 +208,9 @@ pub fn runs_list(
     out
 }
 
-/// The bottom bar: sessions awaiting sign-off, unparsed sessions, and agent
-/// runs whose definition version is unknown. `rows` comes from
-/// [`crate::history::rows`].
-pub fn status_counts(
-    sessions: &[Session],
-    awaiting: &HashSet<String>,
-    rows: &[RunRow],
-) -> StatusCounts {
+/// The bottom bar counts sessions with parse errors and agents with unknown versions.
+pub fn status_counts(sessions: &[Session], rows: &[RunRow]) -> StatusCounts {
     StatusCounts {
-        awaiting: sessions
-            .iter()
-            .filter(|s| awaiting.contains(&s.session_id))
-            .count(),
         unparsed: sessions.iter().filter(|s| s.is_unparsed()).count(),
         unknown_version: rows
             .iter()
@@ -272,43 +231,16 @@ pub fn counted_lines(sources: &[Source]) -> usize {
 mod tests {
     use super::*;
     use crate::history::rows;
-    use crate::index::Index;
     use crate::prices::default_table;
     use crate::version::VersionResolver;
 
-    fn setup(signed: &[&str]) -> (Vec<Session>, HashSet<String>) {
-        let mut index: Index = crate::index::tests::indexed_fixtures();
-        let ids: Vec<String> = signed.iter().map(|s| s.to_string()).collect();
-        index.mark_finished(&ids, 0).unwrap();
-        let awaiting = index.awaiting_signoff().unwrap().into_iter().collect();
-        (index.sessions().unwrap(), awaiting)
-    }
-
-    fn ids(v: &[SessionSummary]) -> Vec<&str> {
-        v.iter().map(|s| s.session_id.as_str()).collect()
-    }
-
-    #[test]
-    fn signoff_lists_only_awaiting_newest_first() {
-        let (sessions, awaiting) = setup(&["s-orchestrator", "s-background"]);
-        let list = signoff_list(&sessions, &awaiting);
-        let got = ids(&list);
-        assert!(!got.contains(&"s-orchestrator"));
-        assert!(!got.contains(&"s-background"));
-        assert!(got.contains(&"s-solo"));
-        assert_eq!(got.len(), 9);
-        let ts: Vec<Option<Ts>> = list
-            .iter()
-            .map(|s| s.last_line.as_ref().map(|t| t.value))
-            .collect();
-        let mut sorted = ts.clone();
-        sorted.sort_by(|a, b| b.cmp(a));
-        assert_eq!(ts, sorted);
+    fn setup() -> Vec<Session> {
+        crate::index::tests::indexed_fixtures().sessions().unwrap()
     }
 
     #[test]
     fn summary_has_prompt_span_and_subagents() {
-        let (sessions, _) = setup(&[]);
+        let sessions = setup();
         let s = sessions
             .iter()
             .find(|s| s.session_id == "s-orchestrator")
@@ -337,7 +269,7 @@ mod tests {
 
     #[test]
     fn project_names_come_from_the_working_directory() {
-        let (sessions, _) = setup(&[]);
+        let sessions = setup();
         let name = |id: &str| project_name(sessions.iter().find(|s| s.session_id == id).unwrap());
         assert_eq!(name("s-orchestrator"), "alpha");
         // The worktree groups under its main project.
@@ -346,7 +278,7 @@ mod tests {
 
     #[test]
     fn same_type_subagents_are_numbered_in_spawn_order() {
-        let (sessions, _) = setup(&[]);
+        let sessions = setup();
         let s = sessions
             .iter()
             .find(|s| s.session_id == "s-respawn")
@@ -364,7 +296,7 @@ mod tests {
 
     #[test]
     fn unfinished_subagent_is_not_finished() {
-        let (sessions, _) = setup(&[]);
+        let sessions = setup();
         let s = sessions
             .iter()
             .find(|s| s.session_id == "s-unfinished")
@@ -376,7 +308,7 @@ mod tests {
 
     #[test]
     fn unparsed_session_keeps_its_reason_and_version() {
-        let (sessions, _) = setup(&[]);
+        let sessions = setup();
         let s = sessions
             .iter()
             .find(|s| s.session_id == "s-unknown-format")
@@ -387,18 +319,14 @@ mod tests {
     }
 
     #[test]
-    fn runs_list_holds_signed_off_runs_and_unparsed() {
-        let (sessions, awaiting) = setup(&[
-            "s-orchestrator",
-            "s-solo",
-            "s-unknown-format",
-            "s-background",
-        ]);
-        let runs = runs_list(&sessions, &awaiting, &default_table());
-        let got: Vec<&str> = runs.iter().map(|r| r.session.session_id.as_str()).collect();
-        // s-solo has no subagents, so it is not a run.
-        assert_eq!(got.len(), 3);
-        assert!(!got.contains(&"s-solo"));
+    fn runs_list_includes_every_chat() {
+        let sessions = setup();
+        let runs = runs_list(&sessions, &default_table());
+        assert_eq!(runs.len(), sessions.len());
+        for id in ["s-solo", "s-unfinished"] {
+            let run = runs.iter().find(|r| r.session.session_id == id).unwrap();
+            assert!(run.split.is_some() && run.tokens.is_some());
+        }
         let orch = runs
             .iter()
             .find(|r| r.session.session_id == "s-orchestrator")
@@ -426,14 +354,14 @@ mod tests {
 
     #[test]
     fn status_counts_come_from_sessions_and_rows() {
-        let (sessions, awaiting) = setup(&["s-orchestrator"]);
+        let sessions = setup();
         let r = rows(
             &sessions,
+            &crate::findings::Groups::default(),
             &mut VersionResolver::new(),
             &crate::prices::default_table(),
         );
-        let c = status_counts(&sessions, &awaiting, &r);
-        assert_eq!(c.awaiting, 10);
+        let c = status_counts(&sessions, &r);
         assert_eq!(c.unparsed, 2);
         // Fixture cwds are not git repositories, so every version is unknown.
         assert_eq!(c.unknown_version, r.len());

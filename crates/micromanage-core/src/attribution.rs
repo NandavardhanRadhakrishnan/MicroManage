@@ -149,6 +149,15 @@ struct Point<'a> {
 
 /// The time segments of one agent, in order.
 pub fn segments(session: &Session, agent: usize) -> Vec<Segment> {
+    segments_with_waits(session, agent, |_, _, _, _| {})
+}
+
+// Report the winning call before adjacent segments are coalesced by category.
+pub(crate) fn segments_with_waits(
+    session: &Session,
+    agent: usize,
+    mut wait: impl FnMut(&str, i64, &crate::source::LineRef, &crate::source::LineRef),
+) -> Vec<Segment> {
     let a = &session.agents[agent];
     let t = &a.transcript;
     let results: HashMap<&str, &crate::transcript::ToolResult> = t
@@ -244,6 +253,9 @@ pub fn segments(session: &Session, agent: usize) -> Vec<Segment> {
             }
         );
         let category = if let Some((id, _)) = open.iter().min_by_key(|(_, start)| *start) {
+            if calls[id].1 == Category::Waiting(WaitKind::Permission) {
+                wait(id, next.ts - cur.ts, cur.line, next.line);
+            }
             calls[id].1.clone()
         } else if matches!(next.kind, Kind::Assistant { .. }) {
             Category::Model

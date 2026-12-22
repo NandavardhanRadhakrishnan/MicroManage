@@ -132,6 +132,24 @@ pub struct Call {
 }
 
 impl Call {
+    pub fn from_use(u: &ToolUse, res: Option<&crate::transcript::ToolResult>, end: Ts) -> Self {
+        let mut sources = vec![counted(&u.at.line)];
+        if let Some(r) = res {
+            sources.push(counted(&r.at.line));
+        }
+        Call {
+            id: u.id.clone(),
+            name: u.name.clone(),
+            target: call_target(u),
+            start: u.at.ts,
+            end: res.map_or(end, |r| r.at.ts).max(u.at.ts),
+            has_result: res.is_some(),
+            is_error: res.is_some_and(|r| r.is_error),
+            asked_user: res.and_then(|r| r.permission) == Some(Permission::AskedUser),
+            sources,
+        }
+    }
+
     pub fn ms(&self) -> i64 {
         self.end - self.start
     }
@@ -242,21 +260,7 @@ fn lane(session: &Session, agent: usize, ordinal: Option<u32>, prices: &PriceTab
         .flat_map(|r| r.tool_uses.iter())
         .map(|u| {
             let res = results.get(u.id.as_str()).copied();
-            let mut sources = vec![counted(&u.at.line)];
-            if let Some(r) = res {
-                sources.push(counted(&r.at.line));
-            }
-            Call {
-                id: u.id.clone(),
-                name: u.name.clone(),
-                target: call_target(u),
-                start: u.at.ts,
-                end: res.map_or(span.1, |r| r.at.ts).max(u.at.ts),
-                has_result: res.is_some(),
-                is_error: res.is_some_and(|r| r.is_error),
-                asked_user: res.and_then(|r| r.permission) == Some(Permission::AskedUser),
-                sources,
-            }
+            Call::from_use(u, res, span.1)
         })
         .collect();
     calls.sort_by(|x, y| (x.start, &x.sources[0].at).cmp(&(y.start, &y.sources[0].at)));
@@ -282,8 +286,7 @@ fn lane(session: &Session, agent: usize, ordinal: Option<u32>, prices: &PriceTab
         .iter()
         .map(|m| Traced::new(m.at.ts, vec![counted(&m.at.line)]))
         .collect();
-    // Only a subagent's meta says whether it finished. The top level is
-    // finished when the user signs it off, which is not a transcript fact.
+    // No top-level liveness inference. Mark only a recorded subagent endpoint.
     let unfinished = if a.agent_id.is_some() && !a.finished {
         last.clone()
     } else {
