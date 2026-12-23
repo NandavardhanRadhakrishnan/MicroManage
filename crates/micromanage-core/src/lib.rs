@@ -18,6 +18,7 @@ pub mod line_detail;
 pub mod overview;
 pub mod parse;
 pub mod prices;
+pub mod references;
 pub mod run;
 pub mod search;
 pub mod source;
