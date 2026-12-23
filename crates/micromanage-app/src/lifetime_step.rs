@@ -19,6 +19,8 @@ use rust_i18n::t;
 use crate::detail_pane::{SpanSection, SpanView};
 use crate::format;
 use crate::lifetime_items::{kind_swatch, row_name};
+use crate::lifetime_marks::reference_note;
+use crate::lifetime_open::opens_here;
 use crate::lifetime_view::{Data, LifetimeView, Side, notice};
 use crate::nav::{MARK_TIME, MARK_TOKENS, SourceRequest};
 use crate::run_view::{call_facts, call_lines, call_title};
@@ -93,7 +95,7 @@ fn when(start: Ts, end: Ts) -> Vec<(String, String)> {
 }
 
 /// Steps count from 0 in code and from 1 on screen.
-fn step_no(step: usize) -> String {
+pub(crate) fn step_no(step: usize) -> String {
     format::count(step as u64 + 1)
 }
 
@@ -185,7 +187,7 @@ fn call_view(c: &Call, agent: String, subject: String) -> SpanView {
 
 /// The tool and what it worked on. A call without a target is titled by its
 /// tool, which is not said twice.
-fn call_name(c: &Call) -> String {
+pub(crate) fn call_name(c: &Call) -> String {
     let title = call_title(c);
     if title == c.name {
         title
@@ -194,7 +196,7 @@ fn call_name(c: &Call) -> String {
     }
 }
 
-fn counted(at: &micromanage_core::source::LineRef) -> Source {
+pub(crate) fn counted(at: &micromanage_core::source::LineRef) -> Source {
     Source {
         at: at.clone(),
         role: SourceRole::Counted,
@@ -253,7 +255,8 @@ fn titled(title: Div) -> Div {
 }
 
 impl LifetimeView {
-    /// O: the selected item's first line.
+    /// O: the selected item. A tool's result or a handback opens with its
+    /// references, and any other item opens its first line.
     pub fn open_item(&mut self, cx: &mut Context<Self>) {
         if let Some(row) = self.item {
             self.open_row(row, cx);
@@ -262,6 +265,9 @@ impl LifetimeView {
 
     fn open_row(&mut self, row: usize, cx: &mut Context<Self>) {
         let Some(d) = self.data() else { return };
+        if d.page.rows.get(row).is_some() && self.open_here(&d, row, cx) {
+            return;
+        }
         let Some(source) = d.page.rows.get(row).and_then(|r| r.sources.first()) else {
             return;
         };
@@ -298,7 +304,7 @@ impl LifetimeView {
     pub(crate) fn follow_step(&mut self, cx: &mut Context<Self>) {
         match self.side {
             Side::Card => {}
-            Side::Detail => self.show(Side::Card, cx),
+            Side::Detail | Side::Item | Side::ItemLine => self.show(Side::Card, cx),
             Side::Output => self.open_output(cx),
             Side::Prompt => {
                 self.show(Side::Card, cx);
@@ -311,7 +317,8 @@ impl LifetimeView {
         match self.side {
             Side::Card => self.render_card(d, cx),
             Side::Prompt => self.render_prompt(d, cx),
-            Side::Output | Side::Detail => self.detail.clone().into_any_element(),
+            Side::Output | Side::Detail | Side::ItemLine => self.detail.clone().into_any_element(),
+            Side::Item => self.render_item(d, cx),
         }
     }
 
@@ -385,6 +392,42 @@ impl LifetimeView {
             out.push(notice(None, title, vec![line], t));
         }
         out
+    }
+
+    /// The selected item: its name, its references, and how to open it.
+    fn render_selected(&self, d: &Data, cx: &mut Context<Self>) -> Option<Div> {
+        let t = tokens(cx);
+        let row = self.item?;
+        let r = &d.page.rows[row];
+        let name = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(kind_swatch(r.kind, t))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(row_name(&r.name, d)),
+            );
+        let open = opens_here(r.kind).then(|| {
+            div().pt(px(8.)).flex().child(button(
+                "life-open-item",
+                t!("life.open_selected"),
+                ButtonKind::Outline,
+                true,
+                t,
+                cx.listener(|v, _, _, cx| v.open_item(cx)),
+            ))
+        });
+        let note = reference_note(&d.page, row, t);
+        Some(
+            section(t!("life.sel_h").to_string(), t)
+                .child(name)
+                .children(note.map(|n| div().pt(px(4.)).text_color(t.ink_muted).child(n)))
+                .children(open),
+        )
     }
 
     fn render_new(&self, d: &Data, cx: &mut Context<Self>) -> Div {
@@ -540,6 +583,7 @@ impl LifetimeView {
                     .flex_col()
                     .gap(px(14.))
                     .children(self.step_notices(d, t))
+                    .children(self.render_selected(d, cx))
                     .child(self.render_new(d, cx))
                     .child(self.render_calls(d, cx))
                     .child(self.render_tokens(d, t))

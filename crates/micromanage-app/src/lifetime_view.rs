@@ -25,6 +25,7 @@ use crate::detail_pane::{DetailEvent, DetailPane};
 use crate::format;
 use crate::lifetime_items::{Cols, ROW_H};
 use crate::lifetime_motion::{Change, Motion, centred};
+use crate::lifetime_open::{Opened, after_close};
 use crate::nav::{self, MARK_TIME, Page, SourceRequest, Tab};
 use crate::pane::{LIFETIME_PANE, LIFETIME_STEP};
 use crate::run_view::{lane_name, short_models};
@@ -110,6 +111,10 @@ pub(crate) enum Side {
     Output,
     /// An item's line, or a call.
     Detail,
+    /// The selected item, with its references.
+    Item,
+    /// A line opened from `Item`.
+    ItemLine,
 }
 
 /// The step `by` away, stopping at both ends.
@@ -221,6 +226,8 @@ pub struct LifetimeView {
     /// The same for the stacks.
     pub(crate) stack_plot: Rc<Cell<Bounds<Pixels>>>,
     pub(crate) side: Side,
+    /// The item in `Side::Item`, and behind `Side::ItemLine`.
+    pub(crate) opened: Option<Rc<Opened>>,
     /// A line, a call or the step's output.
     pub(crate) detail: Entity<DetailPane>,
     pub(crate) prompt: UniformListScrollHandle,
@@ -280,7 +287,7 @@ impl LifetimeView {
         let detail = cx.new(|_| DetailPane::new());
         let detail_sub = cx.subscribe(&detail, |v, _, e: &DetailEvent, cx| {
             if let DetailEvent::Close = e {
-                v.show(Side::Card, cx);
+                v.show(after_close(v.side), cx);
             }
         });
         LifetimeView {
@@ -303,6 +310,7 @@ impl LifetimeView {
             plot: Rc::default(),
             stack_plot: Rc::default(),
             side: Side::Card,
+            opened: None,
             detail,
             prompt: UniformListScrollHandle::new(),
             card: ScrollHandle::new(),
@@ -428,7 +436,7 @@ impl LifetimeView {
     /// Esc: closes the pane, then clears the item. False when neither is there.
     pub fn close(&mut self, cx: &mut Context<Self>) -> bool {
         if self.side != Side::Card {
-            self.show(Side::Card, cx);
+            self.show(after_close(self.side), cx);
             return true;
         }
         let had = self.item.take().is_some();

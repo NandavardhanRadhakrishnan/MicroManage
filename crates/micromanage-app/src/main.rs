@@ -14,6 +14,7 @@ mod lifetime_axis;
 mod lifetime_items;
 mod lifetime_marks;
 mod lifetime_motion;
+mod lifetime_open;
 mod lifetime_stack;
 mod lifetime_step;
 mod lifetime_view;

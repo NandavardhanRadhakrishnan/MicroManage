@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use gpui::{Div, IntoElement, ParentElement, PathBuilder, Rgba, Styled, canvas, div, point, px};
 use micromanage_core::lifetime_page::{Kind, LifetimePage};
-use micromanage_core::references::Outcome;
+use micromanage_core::references::{Outcome, Trace};
 use rust_i18n::t;
 
 use crate::format;
@@ -114,6 +114,15 @@ pub fn diamond_icon(t: &Tokens) -> impl IntoElement + use<> {
     .flex_none()
 }
 
+/// Says that a share is a minimum, when not every step was searched.
+pub fn at_least(trace: &Trace, share: String) -> String {
+    if trace.late {
+        t!("life.ref_at_least", share = share).to_string()
+    } else {
+        share
+    }
+}
+
 /// The last visible reference and the share of values, or why there is none.
 /// `None` when no step is recorded.
 pub fn reference_lines(page: &LifetimePage, row: usize) -> Option<Vec<String>> {
@@ -126,14 +135,10 @@ pub fn reference_lines(page: &LifetimePage, row: usize) -> Option<Vec<String>> {
         Outcome::Referenced { last } => last,
     };
     let (k, n) = (count(trace.referenced()), count(trace.values.len()));
-    let share = if trace.late {
-        t!("life.ref_values_least", k = k, n = n)
-    } else {
-        t!("life.ref_values", k = k, n = n)
-    };
+    let share = t!("life.ref_values", k = k, n = n).to_string();
     Some(vec![
         t!("life.tt_last", step = count(last + 1)).to_string(),
-        share.to_string(),
+        at_least(trace, share),
     ])
 }
 
@@ -202,6 +207,21 @@ mod tests {
         assert_eq!(of(&|n| *n == Name::Output { step: Some(2) }), [none]);
         assert_eq!(of(&call("Edit")), [t!("life.nothing_new").to_string()]);
         assert_eq!(reference_lines(&data("s-solo", 0).page, 0), None);
+    }
+
+    #[test]
+    fn a_share_can_be_a_minimum() {
+        let share = |late| {
+            let trace = Trace {
+                late,
+                ..Default::default()
+            };
+            at_least(&trace, "3 of 4".into())
+        };
+        assert_eq!(
+            (share(false), share(true)),
+            ("3 of 4".into(), "At least 3 of 4".into())
+        );
     }
 
     #[test]

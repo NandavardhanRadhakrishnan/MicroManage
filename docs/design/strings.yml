@@ -1144,12 +1144,20 @@ life:
     en: "No visible reference found, but an earlier step was not recorded"
   ref_values:
     en: "%{k} of %{n} values referenced"
-  ref_values_least:
-    en: "At least %{k} of %{n} values referenced"
+  ref_at_least:
+    en: "At least %{share}"
   ref_lines:
-    en: "%{k} of %{n} lines"
+    en: "%{k} of %{n} lines with new values referenced"
   ref_fields:
-    en: "%{k} of %{n} fields"
+    en: "%{k} of %{n} fields with new values referenced"
+  ref_steps:
+    en: "%{count} steps"
+  ref_step_list:
+    en: "Steps %{steps}"
+  open_selected:
+    en: "Open"
+  own_text:
+    en: "Text"
   at_step:
     en: "step %{step}"
   n_sub:
