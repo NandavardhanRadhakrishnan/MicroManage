@@ -1040,6 +1040,23 @@
       "source_session": "20261223T093629Z-5ccd4e",
       "recorded_by": "claude-code",
       "origin": "user_requested"
+    },
+    {
+      "id": "T-61",
+      "title": "Review T-55: references and the opened item",
+      "description": "Independent review of T-55 on main, range ee2dd8d..e80317c, against docs/superpowers/plans/2026-12-23-lifetime-page-references.md and its Review Focus. The first review was stopped before it reported. Also check four cases it was looking at, none confirmed as a problem: a transcript rewritten while its page is open, a tool result that is only an image, a marked value running past the 2,000-character cut, and an item referenced thousands of times. Fix what matters, with a failing test first.",
+      "type": "improvement",
+      "priority": "high",
+      "status": "planned",
+      "rank": 61,
+      "depends_on": [
+        "T-55"
+      ],
+      "created_at": "2026-12-23T19:07:17.7875604Z",
+      "updated_at": "2026-12-23T19:07:17.7875604Z",
+      "source_session": "20261223T161812Z-168827",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
     }
   ]
 }
