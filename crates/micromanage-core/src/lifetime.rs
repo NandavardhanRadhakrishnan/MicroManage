@@ -9,6 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::context::{Message, NotRecorded, Requests, Role, Shape};
+use crate::run::Session;
 use crate::source::{LineRef, Source, SourceRole, Traced};
 use crate::transcript::{At, Origin, Response, ToolUse, Transcript, Usage};
 
@@ -319,6 +320,19 @@ fn usage(r: &Response) -> Traced<Usage> {
         })
         .collect();
     Traced::new(r.usage, sources)
+}
+
+/// One agent's lifetime. Reads its transcript file again for the recorded
+/// requests. Steps come from the indexed transcript, so lines written since
+/// then add none, and a half-written last line is skipped.
+pub fn load(session: &Session, agent: usize) -> std::io::Result<Lifetime> {
+    let t = &session
+        .agents
+        .get(agent)
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no such agent"))?
+        .transcript;
+    let lines = crate::source::read_lines(std::path::Path::new(&*t.file))?;
+    Ok(build(t, &Requests::read(t.file.clone(), &lines)))
 }
 
 pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
@@ -679,6 +693,63 @@ mod tests {
         );
         assert_eq!(l.steps[1].cache.sources.len(), 2);
         assert_eq!(l.steps[2].cache.reach, Reach::Unknown);
+    }
+    fn indexed(projects: &std::path::Path, session: &str) -> Session {
+        let mut index = crate::index::Index::open_in_memory().unwrap();
+        index
+            .update(
+                projects,
+                &std::sync::atomic::AtomicBool::new(false),
+                &|_| {},
+            )
+            .unwrap();
+        index.session(session).unwrap().unwrap()
+    }
+    fn beta() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/claude/lifetime/projects")
+    }
+    /// `l-short` alone, in a temp folder that tests may change.
+    fn short_copy() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("-work-beta/l-short.jsonl");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::copy(path("l-short"), &file).unwrap();
+        (dir, file)
+    }
+    #[test]
+    fn loads_main_agent_and_subagent() {
+        let s = indexed(&beta(), "l-parent");
+        assert_eq!(s.agents.len(), 2);
+        for (agent, count) in [(0, 1), (1, 2)] {
+            let l = load(&s, agent).unwrap();
+            assert_eq!(l.steps.len(), count);
+            assert!(l.steps.iter().all(|s| s.context.is_ok()));
+        }
+        assert!(load(&s, 2).is_err());
+    }
+    #[test]
+    fn grown_file_adds_no_steps() {
+        let (dir, file) = short_copy();
+        let s = indexed(dir.path(), "l-short");
+        let before = load(&s, 0).unwrap();
+        let lines = crate::source::read_lines(&file).unwrap();
+        let last = lines
+            .iter()
+            .rev()
+            .find(|l| l.contains(r#""type":"assistant""#))
+            .unwrap();
+        let mut grown = std::fs::read_to_string(&file).unwrap();
+        grown.push_str(&last.replace("msg_a3", "msg_a4"));
+        grown.push_str("\n{\"type\":\"assi");
+        std::fs::write(&file, grown).unwrap();
+        assert_eq!(load(&s, 0).unwrap(), before);
+    }
+    #[test]
+    fn deleted_file_is_an_error() {
+        let (dir, file) = short_copy();
+        let s = indexed(dir.path(), "l-short");
+        std::fs::remove_file(file).unwrap();
+        assert!(load(&s, 0).is_err());
     }
     #[test]
     fn same_input_same_output() {
