@@ -201,6 +201,20 @@ fn counted(at: &micromanage_core::source::LineRef) -> Source {
     }
 }
 
+/// The time from the run's start to the step's, and the line it is on.
+fn started(d: &Data, step: usize) -> (String, Vec<Source>) {
+    let start = &d.page.life.steps[step].start;
+    let text = format::duration(start.ts - d.run.start);
+    (text, vec![counted(&start.line)])
+}
+
+/// The lines of every new item, behind their count.
+fn new_sources(d: &Data, new: &[usize]) -> Vec<Source> {
+    new.iter()
+        .flat_map(|&row| d.page.rows[row].sources.iter().cloned())
+        .collect()
+}
+
 /// A clickable line of the card.
 fn entry(
     id: &'static str,
@@ -226,12 +240,16 @@ fn entry(
 
 /// A part of the card: a heading and what is under it.
 fn section(title: String, t: &Tokens) -> Div {
+    titled(heading(title, t))
+}
+
+fn titled(title: Div) -> Div {
     div()
         .flex_none()
         .flex()
         .flex_col()
         .text(Text::Data)
-        .child(heading(title, t).pb(px(4.)))
+        .child(title.pb(px(4.)))
 }
 
 impl LifetimeView {
@@ -378,8 +396,14 @@ impl LifetimeView {
                     .child(unknown_tag(t!("life.nr").to_string(), t)),
             );
         };
-        let title = t!("life.tab_new", count = format::count(new.len() as u64)).to_string();
-        section(title, t).children(new.iter().map(|&row| {
+        let title = t!("life.tab_new", count = format::count(new.len() as u64)).to_uppercase();
+        let title = self.traced(d, "life-new-count", title, new_sources(d, new), &[], t);
+        let title = div()
+            .group(ROW_GROUP)
+            .flex()
+            .text_color(t.label)
+            .child(title);
+        titled(title).children(new.iter().map(|&row| {
             let r = &d.page.rows[row];
             let name = row_name(&r.name, d);
             let size = format::count(r.chars);
@@ -464,6 +488,8 @@ impl LifetimeView {
     fn render_card(&self, d: &Arc<Data>, cx: &mut Context<Self>) -> AnyElement {
         let t = tokens(cx);
         let s = &d.page.life.steps[self.step];
+        let (time, sources) = started(d, self.step);
+        let time = self.traced(d, "life-step-time", time, sources, MARK_TIME, t);
         let buttons = div()
             .flex_none()
             .flex()
@@ -490,6 +516,7 @@ impl LifetimeView {
             .flex_col()
             .child(
                 div()
+                    .group(ROW_GROUP)
                     .h(px(36.))
                     .flex_none()
                     .px(space::PANEL_PAD)
@@ -499,12 +526,7 @@ impl LifetimeView {
                     .border_b_1()
                     .border_color(t.frame)
                     .child(heading(t!("life.step_title", step = step_no(self.step)), t))
-                    .child(
-                        div()
-                            .text(Text::Data)
-                            .text_color(t.ink_muted)
-                            .child(format::duration(s.start.ts - d.run.start)),
-                    ),
+                    .child(div().text(Text::Data).text_color(t.ink_muted).child(time)),
             )
             .child(
                 div()
@@ -717,6 +739,27 @@ mod tests {
     fn one_item_left_is_not_plural() {
         assert!(left_text(1, 104).starts_with("1 item and 104"));
         assert!(left_text(2, 104).starts_with("2 items and 104"));
+    }
+
+    #[test]
+    fn the_title_and_the_new_count_open_their_lines() {
+        let d = data("l-short", 0);
+        let start = &d.page.life.steps[1].start;
+        let (text, sources) = started(&d, 1);
+        assert_eq!(text, format::duration(start.ts - d.run.start));
+        assert_eq!(sources, vec![counted(&start.line)]);
+
+        let new = d.page.steps[1].new.as_ref().unwrap();
+        let sources = new_sources(&d, new);
+        assert!(!new.is_empty());
+        for row in new {
+            assert!(
+                d.page.rows[*row]
+                    .sources
+                    .iter()
+                    .all(|s| sources.contains(s))
+            );
+        }
     }
 
     #[test]
