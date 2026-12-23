@@ -70,16 +70,30 @@ fn generator_is_deterministic() {
         .status()
         .unwrap();
     assert!(status.success());
-    let (mut want, mut got) = (Vec::new(), Vec::new());
-    files(&fixtures().join("projects"), &mut want);
-    files(&out.path().join("projects"), &mut got);
-    assert_eq!(want.len(), got.len());
-    for (w, g) in want.iter().zip(&got) {
-        assert_eq!(
-            std::fs::read(w).unwrap(),
-            std::fs::read(g).unwrap(),
-            "{}",
-            w.display()
-        );
+    for folder in ["projects", "lifetime/projects"] {
+        let (mut want, mut got) = (Vec::new(), Vec::new());
+        files(&fixtures().join(folder), &mut want);
+        files(&out.path().join(folder), &mut got);
+        assert_eq!(want.len(), got.len());
+        for (w, g) in want.iter().zip(&got) {
+            assert_eq!(
+                std::fs::read(w).unwrap(),
+                std::fs::read(g).unwrap(),
+                "{}",
+                w.display()
+            );
+        }
+    }
+}
+#[test]
+fn lifetime_files_are_json() {
+    let mut all = Vec::new();
+    files(&fixtures().join("lifetime/projects"), &mut all);
+    all.retain(|p| p.extension().is_some_and(|e| e == "jsonl"));
+    assert_eq!(all.len(), 6);
+    for p in all {
+        for line in std::fs::read_to_string(p).unwrap().lines() {
+            serde_json::from_str::<serde_json::Value>(line).unwrap();
+        }
     }
 }

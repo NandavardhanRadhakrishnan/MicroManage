@@ -619,6 +619,94 @@ def build():
             s_unknown_format(), s_truncated(), s_orphan(), s_resumed(solo), s_worktree()]
 
 
+def digest(message):
+    encoded = json.dumps(message, separators=(",", ":"), ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def recorded(t, prefix, count):
+    def record(kind, **fields):
+        t.raw(dict(t._base("api-request" + kind), **fields))
+
+    def text(value):
+        return {"type": "text", "text": value}
+
+    prompt = "Check the files"
+    t.user(prompt)
+    first = {"role": "user", "content": [text("Reminder"), text(prompt)]}
+    record("-blob", hash=digest(first), message=first)
+    tail = [first]
+    base, keep = None, 0
+    for n in range(1, count + 1):
+        key = prefix + str(n)
+        t.clock.adv(1000)
+        if n == 1 or key == "c4":
+            tools = [{"name": name, "input_schema": {}} for name in ("Read", "Grep", "Agent")]
+            if key == "c4":
+                tools.pop()
+            shape = {"system": [text("Review files")], "tools": tools}
+            record("-shape", shapeHash=digest(shape), shape=shape)
+        if key == "d4":
+            keep = 1
+        if key == "d6":
+            t.raw(dict(t._base("system"), subtype="compact_boundary"))
+            base, keep = None, 0
+            tail = [{"role": "user", "content": "Earlier work"}]
+            record("-blob", hash=digest(tail[0]), message=tail[0])
+        if key == "g5":
+            base, keep, tail = "g1", 1, []
+        if key not in ("g2", "g3"):
+            fields = {"base": base, "keep": keep} if base else {}
+            last = keep + len(tail) - 1
+            record("", id=key, querySource="agent", shapeHash=digest(shape),
+                   params={"model": SONNET}, tail=["missing"] if key == "g4" else list(map(digest, tail)),
+                   cacheControl=[{"path": ["system", 0], "value": {}},
+                                 {"path": ["messages", last, "content", 0], "value": {}}], **fields)
+            base, keep = key, last + 1
+        names = ["Read"]
+        if prefix == "a":
+            names = ["Read", "Grep"] if n == 1 else []
+        if prefix == "p":
+            names = ["Agent"]
+        calls = []
+        results = []
+        for i, name in enumerate(names or [None]):
+            args = {"file_path": "demo.rs"}
+            if name == "Agent":
+                args = {"subagent_type": "reviewer", "prompt": prompt, "description": "Review"}
+            block = ("tool_use", name, args) if name else ("text", "Done")
+            read = {"c2": 100, "c3": 200, "c5": 99}.get(key, 0)
+            t.response(key + str(i), SONNET, [block], U(10, 20, 100, read),
+                       stop="tool_use" if name else "end_turn")
+            line = json.loads(t.lines.pop())
+            line["message"]["id"] = "msg_" + key
+            line["apiBlockIndex"] = i
+            if key != "g2":
+                line["requestRef"] = key
+            calls.extend(line["message"]["content"])
+            t.raw(line)
+            if name:
+                t.clock.adv(100)
+                t.result(calls[-1]["id"], "result " + key)
+                results.extend(json.loads(t.lines[-1])["message"]["content"])
+        if prefix == "a" and n < count:
+            t.user("continue")
+            results.append(text("continue"))
+        tail = [{"role": "assistant", "content": calls}, {"role": "user", "content": results}]
+    return calls[0].get("id")
+
+
+def lifetime_sessions():
+    for name, prefix, count in [("short", "a", 3), ("cache", "c", 5), ("leave", "d", 6),
+                                ("gaps", "g", 5), ("parent", "p", 1)]:
+        session = Session("-work-beta", "l-" + name, 30, cwd="/work/beta")
+        tool = recorded(session.main, prefix, count)
+        if name == "parent":
+            _, child = session.child("reviewer", meta("reviewer", "Review", tool))
+            recorded(child, "r", 2)
+        yield session
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
@@ -628,6 +716,8 @@ def main():
         shutil.rmtree(projects)
     for s in build():
         s.write(out)
+    for s in lifetime_sessions():
+        s.write(os.path.join(out, "lifetime"))
 
 
 if __name__ == "__main__":

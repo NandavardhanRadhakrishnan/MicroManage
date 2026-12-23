@@ -45,3 +45,13 @@ Tokens are deduped by `message.id` with the last line's usage. "Per line" is the
 Tool calls in `s-orchestrator`: Read 5, Grep 1, Agent 1, Task 1, Bash 1, Write 1. Across all parsed sessions, `tool:Read` matches 7 calls. The copy of `s-solo`'s Read in `s-resumed` is not counted again.
 
 Expected flags in `s-orchestrator`: rediscovery (code-reviewer reads `parser.rs`), sibling overlap (both children read `lexer.rs`), repeated work (the parent reads `lexer.rs` after the handbacks). `s-respawn` has one repeated-work flag for the second `code-reviewer` spawn.
+
+## Recorded requests in `claude/lifetime/projects/-work-beta`
+
+| Session | Steps | What it pins |
+|---|---|---|
+| `l-short` | `a1`: Read and Grep in one response, written as assistant, result, assistant, result. `a2`: text only, after the user sends `continue`. `a3`: after a second `continue`. | A blob for the first prompt, with a reminder text block before the user's text. Two results merged into one user message. An interleaved response. The same text twice. |
+| `l-cache` | `c1` to `c5`, each with one Read | `c2` and `c3` read exactly what the step before them ended at. `c4` has a new shape and reads 0. `c5` reads a number that matches no earlier step. |
+| `l-leave` | `d1` to `d6`, each with one Read | `d4`'s request keeps 1 message and drops the rest, with no compaction. A `compact_boundary` line sits before `d6`, whose request has no base and starts from a summary message. |
+| `l-gaps` | `g1` to `g5` | `g2` has no `requestRef`. `g3` names a request that does not exist. `g4`'s tail has a hash that resolves to nothing. `g5` is recorded, with `g1`'s request as its base. |
+| `l-parent` | One Agent call to a `reviewer` subagent with 2 steps | A request chain in a subagent file |
