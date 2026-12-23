@@ -975,3 +975,361 @@ why:
     en: "The later write contributes %{tokens} modelled rewrite tokens."
   write:
     en: "%{agent} cache write"
+
+# >>> life
+life:
+  title:
+    en: "Lifetime"
+  k_prev:
+    en: "◂"
+  k_next:
+    en: "▸"
+  k_flag_prev:
+    en: "["
+  k_flag_next:
+    en: "]"
+  arrow:
+    en: "→"
+  k_esc:
+    en: "Esc"
+  context_chars:
+    en: "Context, in characters"
+  out_handback:
+    en: "Handback %{n}"
+  lines_fold:
+    en: "Lines %{a} to %{b}"
+  steps:
+    en: "Steps"
+  k_system:
+    en: "System prompt"
+  k_tools:
+    en: "Tool definitions"
+  k_brief:
+    en: "Brief from %{agent}"
+  k_follow:
+    en: "Follow-up from %{agent}"
+  k_output:
+    en: "Output of step %{step}"
+  k_handback:
+    en: "Handback from %{agent}"
+  k_changed:
+    en: "File changed: %{file}"
+  k_agent_types:
+    en: "Agent types"
+  k_git_status:
+    en: "Git status"
+  k_user:
+    en: "Message from the user"
+  k_started:
+    en: "%{agent} started"
+  k_sent:
+    en: "Message sent to %{agent}"
+  k_summary:
+    en: "Summary of the conversation so far"
+  kind_fixed:
+    en: "System and tools"
+  kind_msg:
+    en: "Messages"
+  kind_out:
+    en: "Own output"
+  kind_res:
+    en: "Tool results"
+  kind_hb:
+    en: "Handbacks"
+  kind_note:
+    en: "Notes"
+  legend_faded:
+    en: "Paler: no visible reference after it"
+  legend_cache:
+    en: "Cache reach"
+  legend_hint:
+    en: "Blue ◇ is a hint"
+  hint_help:
+    en: "A hint means a distinctive value from the item appears again later. An agent can use something without quoting it."
+  f_steps:
+    en: "%{count} steps"
+  f_spawned:
+    en: "Spawned at %{agent} step %{step}"
+  f_handback_one:
+    en: "1 handback"
+  f_handbacks:
+    en: "%{count} handbacks"
+  f_main:
+    en: "Main agent"
+  f_peak:
+    en: "Largest context %{chars} chars"
+  axis_chars:
+    en: "chars"
+  axis_step:
+    en: "Step"
+  col_step:
+    en: "Step"
+  col_calls:
+    en: "Calls"
+  col_new:
+    en: "New"
+  col_prompt:
+    en: "Prompt"
+  col_cache:
+    en: "Cached"
+  col_output:
+    en: "Output"
+  col_flags:
+    en: "Flags"
+  col_item:
+    en: "Item"
+  col_size:
+    en: "Size, chars"
+  col_arrived:
+    en: "Arrived"
+  col_last:
+    en: "Last reference"
+  col_refd:
+    en: "Referenced"
+  col_inbrief:
+    en: "In the brief"
+  col_again:
+    en: "Found again"
+  ev_brief:
+    en: "Brief from %{agent} step %{step}"
+  ev_handback:
+    en: "Handback %{n} to %{agent} step %{step}"
+  ev_follow_s:
+    en: "Follow-up"
+  ev_follow:
+    en: "Follow-up from %{agent} step %{step}"
+  ev_user:
+    en: "Message from the user"
+  ev_compact:
+    en: "Context compacted"
+  ev_hb_in:
+    en: "Handback %{n} from %{agent}"
+  ev_sendmsg:
+    en: "Follow-up to %{agent}"
+  step_title:
+    en: "Step %{step}"
+  tab_context:
+    en: "Context %{count}"
+  tab_new:
+    en: "New %{count}"
+  tab_prompt:
+    en: "Prompt"
+  tab_output:
+    en: "Output"
+  cache_row:
+    en: "Cache reached here: %{read} of %{prompt} prompt tokens read from cache"
+  cache_cut_row:
+    en: "Cache cut short: %{read} of %{prompt} prompt tokens read from cache. Step %{prev} read %{prevread}."
+  tag_new:
+    en: "new"
+  no_ref:
+    en: "no visible reference"
+  ref_lines:
+    en: "%{k} of %{n} lines"
+  ref_fields:
+    en: "%{k} of %{n} fields"
+  at_step:
+    en: "step %{step}"
+  n_sub:
+    en: "%{count} subagents"
+  col_nr:
+    en: "Context and cache"
+  flag_n:
+    en: "Flag %{i} of %{n}"
+  ev_repeated:
+    en: "%{child} made this call at step %{cstep}. %{parent} made it again at its step %{pstep}, %{gap} after the handback."
+  ev_sibling:
+    en: "%{sibling} made the same call at its step %{sstep}."
+  back:
+    en: "Back"
+  ev_rediscovery:
+    en: "%{parent} finished the same call at its step %{pstep}, before it spawned %{child}."
+  handed:
+    en: "What %{child} was handed"
+  parent_ctx:
+    en: "%{agent} at step %{step}"
+  parent_sum:
+    en: "%{count} items, %{chars} chars in its context"
+  brief_sum:
+    en: "%{chars} chars"
+  again_sum:
+    en: "%{count} calls, %{chars} chars read again"
+  row_parent:
+    en: "%{agent} context"
+  row_brief:
+    en: "Brief"
+  row_again:
+    en: "Found again"
+  inbrief_1:
+    en: "1 value"
+  inbrief_n:
+    en: "%{count} values"
+  none_visible:
+    en: "none visible"
+  again_flag:
+    en: "Rediscovery, step %{step}"
+  brief_h:
+    en: "Brief"
+  brief_from:
+    en: "Spawned by %{agent} at step %{step}. Blue marks a value that also appears in the parent's context."
+  back_parent:
+    en: "Open %{agent} at step %{step}"
+  refs_h:
+    en: "Referenced later"
+  in_line:
+    en: "%{chars} chars, arrived at step %{step}"
+  nr:
+    en: "not recorded"
+  nr_title:
+    en: "Prompt, context and cache were not recorded for this run"
+  nr_body:
+    en: "Claude Code %{version} did not write them. Steps, calls, tokens, the brief, the handback and the flags come from the transcript and are exact."
+  no_handback:
+    en: "No handback"
+  unf_body:
+    en: "The transcript stops at line %{line}. Step %{step} made a call that has no result."
+  unf_title:
+    en: "%{agent} has not finished"
+  cut_title:
+    en: "Cache cut short at step %{step}"
+  cut_tools:
+    en: "The tool definitions changed at this step. The cache reached %{read} of %{prompt} prompt tokens. Step %{prev} read %{prevread}."
+  compact_title:
+    en: "Context compacted after step %{step}"
+  compact_body:
+    en: "%{count} items and %{chars} chars left the context. A summary of %{summary} chars arrived."
+  sort_pos:
+    en: "Position"
+  sort_size:
+    en: "Size"
+  items_more:
+    en: "%{count} more items"
+  prompt_more:
+    en: "%{count} more chars"
+  did_with:
+    en: "What %{agent} did with it"
+  lanes:
+    en: "Context items"
+  railway:
+    en: "Handoff"
+  rail_parent:
+    en: "%{agent}, steps 1 to %{step}"
+  rail_child:
+    en: "%{agent}, steps 1 to %{step}"
+  mode_items:
+    en: "Items"
+  mode_stacked:
+    en: "Stacked"
+  tt_step:
+    en: "Step %{step}: %{chars} chars in the context"
+  tt_arrived:
+    en: "Arrived at step %{step}"
+  tt_last:
+    en: "Last visible reference at step %{step}"
+  sel_h:
+    en: "Selected item"
+  sel_size:
+    en: "%{chars} chars"
+  sel_span:
+    en: "In the context at steps %{a} to %{b}"
+  sel_none:
+    en: "Select an item to follow it through the steps."
+  n_item:
+    en: "%{count} item"
+  sort_by:
+    en: "Sort"
+  sort_arrival:
+    en: "Arrival"
+  legend_refs:
+    en: "Visible reference"
+  cache_strip:
+    en: "Cache read"
+  alive_at:
+    en: "%{count} in the context at step %{step}"
+  gap_items:
+    en: "%{count} other items"
+  gap_item_one:
+    en: "1 other item"
+  show_linked:
+    en: "Linked %{count}"
+  show_all:
+    en: "All %{count}"
+  ho_more_src:
+    en: "In %{count} items in all, the first from step %{first}"
+  ho_foot_long:
+    en: "Each value is an exact text match. That the brief took it from this item is a hint. Each value links its two newest items."
+  ho_again_n:
+    en: "The parent made this call %{count} times before the brief."
+  panel_vals:
+    en: "Shared values"
+  in_items:
+    en: "in %{count} items"
+  nr_items:
+    en: "Other context items: not recorded"
+  leg_arrived:
+    en: "Arrived, from the transcript"
+  leg_nr:
+    en: "Context not recorded"
+  n_items:
+    en: "%{count} items"
+  k_pale_part:
+    en: "With no visible reference after it"
+  long_kinds:
+    en: "Context at step %{step}, by kind"
+  long_total:
+    en: "Total"
+  long_note:
+    en: "At 400 steps, Items groups the rows by kind, and each kind opens to its items."
+  ho_from_call:
+    en: "%{agent}: in the call at step %{step}"
+  ho_from_line:
+    en: "%{agent}: line %{line} of this item"
+  ho_msg_line:
+    en: "%{msg}: line %{line}"
+  ho_from_name:
+    en: "%{agent}: in the item's name"
+  ho_same:
+    en: "Same call"
+  ho_none:
+    en: "No values shared with the other agent's context."
+  ho_used:
+    en: "%{agent}: in its calls at step %{steps}"
+  ho_unused:
+    en: "%{agent}: no visible reference in its calls"
+  ho_also:
+    en: "also in %{msg}"
+  ho_foot:
+    en: "Each value is an exact text match. That %{msg} took it from this item is a hint."
+  ho_again_t:
+    en: "Found again: %{call}"
+  ho_again:
+    en: "%{src} made this call at its step %{sstep}. %{dst} made it again at its step %{dstep}."
+  ho_again_sz:
+    en: "%{chars} chars read again"
+  ho_steps:
+    en: "step %{pstep} → step %{cstep}"
+  panel_msg:
+    en: "%{msg}, %{chars} chars"
+  panel_hint:
+    en: "%{count} values also appear in the context of %{agent}. Hover one to see where."
+  panel_again_none:
+    en: "Found again: no calls"
+  panel_hint_one:
+    en: "1 value also appears in the context of %{agent}. Hover it to see where."
+  ho_tab_brief:
+    en: "Brief"
+  ho_tab_follow:
+    en: "Follow-up"
+  ho_tab_hb:
+    en: "Handback %{n}"
+  ho_l_brief:
+    en: "the brief"
+  ho_l_follow:
+    en: "the follow-up"
+  ho_l_hb:
+    en: "handback %{n}"
+  col_inbrief_m:
+    en: "In %{msg}"
+  panel_again:
+    en: "Found again: %{count} calls, %{chars} chars"
+# <<< life

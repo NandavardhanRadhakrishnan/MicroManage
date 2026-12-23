@@ -8,6 +8,7 @@ These files answer the brief in [`design-requirements.md`](design-requirements.m
 | [`tokens.md`](tokens.md) | Colours, text styles, spacing |
 | [`interactions.md`](interactions.md) | Navigation, selection, how a number opens its lines, shortcuts |
 | [`widgets.md`](widgets.md) | Which parts use gpui-component and which are custom-painted |
+| [`lifetime.md`](lifetime.md) | The Lifetime page: layout, modes, the handoff view, keys and open questions |
 | [`export/`](export/) | HTML copies of every screen. Reference only, never shipped. |
 
 ## Changing a text
@@ -37,6 +38,11 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 | Settings | [08](screens/08-settings.png) | | Supporting |
 | Runs | [09](screens/09-runs.png) | The time bars | Entry to goal 1. Not in the brief, see decision 3. |
 | Colour, text and shared parts | [00](screens/00-shared-parts.png) | | Reference for all screens |
+
+
+## Lifetime
+
+The Lifetime page, for one agent's steps and context, is described in [`lifetime.md`](lifetime.md), with its images in [`lifetime/`](lifetime/). It answers [`lifetime-brief.md`](lifetime-brief.md) and takes over what the delegation inspector shows.
 
 ## States
 
