@@ -105,6 +105,15 @@ fn moved(step: usize, by: isize, count: usize) -> usize {
     step.saturating_add_signed(by).min(count.saturating_sub(1))
 }
 
+/// The row J and K bring into view: the first new one. None when an item is
+/// selected or the rows are sorted by size, so what is being read stays put.
+fn row_to_show(order: Order, item: Option<usize>, new: Option<&[usize]>) -> Option<usize> {
+    if order != Order::Arrival || item.is_some() {
+        return None;
+    }
+    new?.first().copied()
+}
+
 /// Where the page opens: the step asked for, else where the agent was left,
 /// within the steps and rows there are.
 fn restored(
@@ -245,8 +254,13 @@ impl LifetimeView {
     }
 
     pub fn step_by(&mut self, by: isize, cx: &mut Context<Self>) {
-        if let Some(d) = self.data() {
-            self.select_step(moved(self.step, by, d.page.life.steps.len()), cx);
+        let Some(d) = self.data() else { return };
+        self.select_step(moved(self.step, by, d.page.life.steps.len()), cx);
+        let new = d.page.steps.get(self.step).and_then(|s| s.new.as_deref());
+        // Sorted by arrival, a row's place is its index. `Center` leaves a row
+        // that is already on screen where it is.
+        if let Some(row) = row_to_show(self.order, self.item, new) {
+            self.list.scroll_to_item(row, ScrollStrategy::Center);
         }
     }
 
@@ -711,5 +725,15 @@ pub(crate) mod tests {
         // The run may have fewer steps and items than when it was left.
         assert_eq!(restored(None, kept, 3, 5), (2, None));
         assert_eq!(restored(Some(9), None, 0, 0), (0, None));
+    }
+
+    #[test]
+    fn new_rows_come_into_view() {
+        let new: &[usize] = &[7, 8];
+        assert_eq!(row_to_show(Order::Arrival, None, Some(new)), Some(7));
+        assert_eq!(row_to_show(Order::Size, None, Some(new)), None);
+        assert_eq!(row_to_show(Order::Arrival, Some(3), Some(new)), None);
+        assert_eq!(row_to_show(Order::Arrival, None, Some(&[])), None);
+        assert_eq!(row_to_show(Order::Arrival, None, None), None);
     }
 }

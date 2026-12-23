@@ -15,11 +15,14 @@ use micromanage_core::lifetime_page::{Kind, Name, Recorded, Row};
 use rust_i18n::t;
 
 use crate::format;
+use crate::lifetime_axis;
 use crate::lifetime_view::{Data, LifetimeView, Order};
 use crate::theme::{Text, TextStyle, Tokens, UI_FONT, panel, space, tokens};
 use crate::widgets::{ROW_GROUP, heading, number, segmented};
 
 pub const MIN_COL: f32 = 64.;
+/// Above this many steps, both modes use one continuous axis.
+pub const LONG: usize = 40;
 pub const NAMES_W: f32 = 330.;
 pub const ROW_H: f32 = 22.;
 /// The column header: the step, its tools and its cache bar.
@@ -40,10 +43,15 @@ pub struct Cols {
 
 impl Cols {
     /// Columns fill the width, but are never narrower than MIN_COL. The scroll
-    /// is clamped.
+    /// is clamped. Above LONG steps they always fit, however narrow.
     pub fn new(width: f32, count: usize, scroll: f32) -> Cols {
-        let col = (width / count.max(1) as f32).max(MIN_COL);
-        let most = (col * count as f32 - width).max(0.);
+        let fit = width / count.max(1) as f32;
+        let (col, most) = if count > LONG {
+            (fit, 0.)
+        } else {
+            let col = fit.max(MIN_COL);
+            (col, (col * count as f32 - width).max(0.))
+        };
         Cols {
             col,
             scroll: scroll.clamp(0., most),
@@ -54,6 +62,30 @@ impl Cols {
 
     pub fn x(&self, step: usize) -> f32 {
         step as f32 * self.col - self.scroll
+    }
+
+    pub fn mid(&self, step: usize) -> f32 {
+        self.x(step) + self.col / 2.
+    }
+
+    pub fn is_long(&self) -> bool {
+        self.count > LONG
+    }
+
+    /// The whole pixels a step covers, so that neighbours meet without a seam.
+    /// Empty when an earlier step has them.
+    pub fn pixels(&self, step: usize) -> Range<i32> {
+        self.x(step).floor() as i32..self.x(step + 1).floor() as i32
+    }
+
+    /// The left and right edges of a bar over these steps.
+    fn edges(&self, steps: &Range<usize>) -> (f32, f32) {
+        let (x0, x1) = (self.x(steps.start), self.x(steps.end));
+        if self.is_long() {
+            (x0.floor(), x1.floor())
+        } else {
+            (x0, x1)
+        }
     }
 
     /// The steps with any part on screen.
@@ -188,8 +220,13 @@ fn bar_canvas(
             window.with_content_mask(Some(ContentMask { bounds: b }), |window| {
                 let h = f32::from(b.size.height);
                 let shown = cols.visible();
-                for step in shown.clone() {
-                    let x = cols.x(step);
+                let lines: Vec<f32> = if cols.is_long() {
+                    let ticks = lifetime_axis::ticks(&cols).into_iter();
+                    ticks.map(|s| cols.mid(s).floor()).collect()
+                } else {
+                    shown.clone().map(|s| cols.x(s)).collect()
+                };
+                for x in lines {
                     window.paint_quad(fill(rect(b, x, x + 1., 0., h), t.rule));
                 }
                 let Some(r) = row.and_then(|i| d.page.rows.get(i)) else {
@@ -202,8 +239,8 @@ fn bar_canvas(
                     }
                     // Cut far edges just outside the plot, so an outline does
                     // not close where the item goes on.
-                    let x0 = cols.x(s.steps.start).max(-4.);
-                    let x1 = cols.x(s.steps.end).min(cols.width + 4.);
+                    let (x0, x1) = cols.edges(&s.steps);
+                    let (x0, x1) = (x0.max(-4.), x1.min(cols.width + 4.));
                     let bar = rect(b, x0, x1, y, BAR_H);
                     if !s.recorded {
                         window.paint_quad(fill(bar, t.soft_hl));
@@ -256,6 +293,56 @@ impl LifetimeView {
         }
     }
 
+    /// The selected step: a frame round its column, or a line above LONG steps.
+    /// The caller sets the height.
+    pub(crate) fn step_frame(&self, t: &Tokens) -> Div {
+        let cols = self.cols;
+        let at = div().absolute().top_0();
+        if cols.is_long() {
+            let x = (cols.mid(self.step) - 1.).floor();
+            return at.left(px(x)).w(px(2.)).bg(t.fill_hl);
+        }
+        at.left(px(cols.x(self.step)))
+            .w(px(cols.col + 1.))
+            .border_2()
+            .border_color(t.fill_hl)
+    }
+
+    /// How many items there are, and how many are in the context at the step.
+    fn counts(&self, d: &Data, t: &Tokens) -> Div {
+        let rows = &d.page.rows;
+        let one = |id: &'static str, text: String, sources| {
+            let req = self.request(d, text.clone(), "", sources, &[]);
+            number(id, text, Some(req), false, t)
+        };
+        let sources = |r: &Row| r.sources.clone();
+        let all = one(
+            "life-items",
+            t!("life.n_items", count = format::count(rows.len() as u64)).to_string(),
+            rows.iter().flat_map(sources).collect(),
+        );
+        let here = d.page.life.steps[self.step].context.as_ref().ok().map(|c| {
+            one(
+                "life-alive",
+                t!(
+                    "life.alive_at",
+                    count = format::count(c.items.len() as u64),
+                    step = format::count(self.step as u64 + 1)
+                )
+                .to_string(),
+                c.items.iter().flat_map(|&i| sources(&rows[i])).collect(),
+            )
+        });
+        div()
+            .group(ROW_GROUP)
+            .flex()
+            .gap(px(12.))
+            .text(Text::Data)
+            .text_color(t.ink_muted)
+            .child(all)
+            .children(here)
+    }
+
     pub(crate) fn render_items(&self, d: &Arc<Data>, cx: &mut Context<Self>) -> AnyElement {
         let t = tokens(cx);
         let nothing = matches!(d.page.recorded, Recorded::Nothing { .. });
@@ -265,14 +352,7 @@ impl LifetimeView {
 
         // The frame runs from the header to the last row, or to the bottom
         // edge when the rows go on past it.
-        let frame = div()
-            .absolute()
-            .left(px(cols.x(self.step)))
-            .top_0()
-            .w(px(cols.col + 1.))
-            .h(px(HEAD_H + count as f32 * ROW_H))
-            .border_2()
-            .border_color(t.fill_hl);
+        let frame = self.step_frame(t).h(px(HEAD_H + count as f32 * ROW_H));
         let frame = div()
             .absolute()
             .top_0()
@@ -342,29 +422,24 @@ impl LifetimeView {
                             let order = if i == 0 { Order::Arrival } else { Order::Size };
                             this.update(cx, |v, cx| v.set_order(order, cx));
                         },
-                    )),
+                    ))
+                    .when(cols.is_long(), |el| el.child(self.counts(d, t))),
             )
             .child(body)
-            .child(legend(d, t))
+            .child(legend(d, cols, t))
             .into_any_element()
     }
 
-    /// The column header. It stays put while the rows scroll.
-    fn render_steps(&self, d: &Data, cx: &mut Context<Self>) -> Div {
-        let t = tokens(cx);
+    /// One header cell per step on screen.
+    fn step_heads(&self, d: &Data, t: &Tokens) -> Vec<AnyElement> {
         let cols = self.cols;
-        let steps = cols.visible().map(|i| {
+        let head = |i: usize| {
             let s = &d.page.life.steps[i];
             let tools: Vec<&str> = s.tool_uses.iter().map(|u| u.name.as_str()).collect();
             let tools = if tools.is_empty() {
                 t!("run.no_calls").to_string()
             } else {
                 tools.join(", ")
-            };
-            let read = if s.cache.prompt == 0 {
-                0.
-            } else {
-                (s.cache.read as f32 / s.cache.prompt as f32).min(1.)
             };
             div()
                 .absolute()
@@ -402,9 +477,27 @@ impl LifetimeView {
                         .mt(px(3.))
                         .h(px(4.))
                         .bg(t.rule)
-                        .child(div().h_full().w(relative(read)).bg(t.ink)),
+                        .child(div().h_full().w(relative(s.cache.share())).bg(t.ink)),
                 )
-        });
+                .into_any_element()
+        };
+        cols.visible().map(head).collect()
+    }
+
+    /// The step header. It stays put while the rows scroll.
+    fn render_steps(&self, d: &Arc<Data>, cx: &mut Context<Self>) -> Div {
+        let t = tokens(cx);
+        let cols = self.cols;
+        let steps = if cols.is_long() {
+            let axis = div()
+                .size_full()
+                .child(lifetime_axis::marks(d, cols, t))
+                .child(lifetime_axis::labels(cols, self.step, t))
+                .child(lifetime_axis::cache_strip(d.clone(), cols, *t));
+            vec![axis.into_any_element()]
+        } else {
+            self.step_heads(d, t)
+        };
         let plot = self.plot.clone();
         let measure = canvas(
             move |b, window, _| {
@@ -470,10 +563,23 @@ impl LifetimeView {
         let (d, rows, cols, item) = (d.clone(), self.rows.clone(), self.cols, self.item);
         let max = name_chars(cx);
         let view = cx.entity();
+        // In a long agent, items that are not in the context at the step are
+        // grey. When the step is not recorded, that is not known.
+        let step = self.step;
+        let known = cols.is_long() && d.page.life.steps[step].context.is_ok();
         let list = uniform_list("life-rows", count, move |range, _, cx| {
             range
                 .map(|ix| match rows.get(ix) {
-                    Some(&row) => item_row(&view, &d, row, cols, item == Some(row), max, &t, cx),
+                    Some(&row) => {
+                        let mut here = d.page.rows[row].spans.iter();
+                        let look = Look {
+                            cols,
+                            selected: item == Some(row),
+                            grey: known && !here.any(|s| s.recorded && s.steps.contains(&step)),
+                            max,
+                        };
+                        item_row(&view, &d, row, look, &t, cx)
+                    }
                     None => line(&t)
                         .child(
                             div()
@@ -511,17 +617,31 @@ fn line(t: &Tokens) -> Div {
         .text(Text::Data)
 }
 
-#[expect(clippy::too_many_arguments, reason = "one row of the list")]
+/// How a row is drawn.
+#[derive(Clone, Copy)]
+struct Look {
+    cols: Cols,
+    selected: bool,
+    /// Not in the context at the selected step.
+    grey: bool,
+    /// Characters that fit in its name.
+    max: usize,
+}
+
 fn item_row(
     view: &gpui::Entity<LifetimeView>,
     d: &Arc<Data>,
     row: usize,
-    cols: Cols,
-    selected: bool,
-    max: usize,
+    look: Look,
     t: &Tokens,
     cx: &App,
 ) -> AnyElement {
+    let Look {
+        cols,
+        selected,
+        grey,
+        max,
+    } = look;
     let r = &d.page.rows[row];
     let name = row_name(&r.name, d);
     let size_text = format::count(r.chars);
@@ -542,6 +662,7 @@ fn item_row(
     line(t)
         .group(ROW_GROUP)
         .relative()
+        .when(grey, |el| el.text_color(t.ink_muted))
         .when(selected, |el| {
             el.bg(t.soft_hl).child(
                 div()
@@ -589,8 +710,8 @@ fn item_row(
         .into_any_element()
 }
 
-/// The kinds on the page, in order. The system prompt and tools share one.
-fn legend(d: &Data, t: &Tokens) -> Div {
+/// The kinds and marks on the page. The system prompt and tools share one.
+fn legend(d: &Data, cols: Cols, t: &Tokens) -> Div {
     let mut kinds: Vec<Kind> = d.page.rows.iter().map(|r| r.kind).collect();
     kinds.sort();
     kinds.dedup();
@@ -623,6 +744,16 @@ fn legend(d: &Data, t: &Tokens) -> Div {
             t!("life.leg_nr").to_string(),
         )
     });
+    let strip = cols.is_long().then(|| {
+        let swatch = div().w(px(22.)).h(px(BAR_H)).flex_none().bg(t.k_sys);
+        entry(swatch, t!("life.cache_strip").to_string())
+    });
+    let cut = (!d.page.cuts.is_empty()).then(|| {
+        let sign = div().text_color(t.trace).child("▼");
+        entry(sign, t!("life.leg_cut").to_string())
+    });
+    let compacted = (!d.page.compactions.is_empty())
+        .then(|| entry(div().child("□"), t!("life.leg_compact").to_string()));
     div()
         .flex_none()
         .px(space::PANEL_PAD)
@@ -640,6 +771,9 @@ fn legend(d: &Data, t: &Tokens) -> Div {
                 .map(|k| entry(kind_swatch(k, t), kind_label(k))),
         )
         .children(unknown)
+        .children(strip)
+        .children(cut)
+        .children(compacted)
 }
 
 #[cfg(test)]
@@ -702,5 +836,38 @@ mod tests {
         let d = data("s-solo", 0);
         assert!(!row_name(&Name::Text(String::new()), &d).is_empty());
         assert!(!row_name(&Name::Output { step: None }, &d).is_empty());
+    }
+
+    #[test]
+    fn forty_steps_still_scroll() {
+        let c = Cols::new(640., 40, 0.);
+        assert!(!c.is_long());
+        assert_eq!(c.col, 64.);
+        let c = Cols::new(640., 41, 99.);
+        assert!(c.is_long());
+        assert_eq!((c.scroll, c.visible()), (0., 0..41));
+    }
+
+    #[test]
+    fn steps_cover_every_pixel_once() {
+        for count in [41, 400, 1_000] {
+            let c = Cols::new(700., count, 0.);
+            let mut end = 0;
+            for step in 0..count {
+                let p = c.pixels(step);
+                assert_eq!(p.start, end, "{count} {step}");
+                assert!(p.end >= p.start);
+                end = p.end;
+            }
+            assert!((699..=701).contains(&end), "{count} {end}");
+        }
+    }
+
+    #[test]
+    fn a_click_finds_its_step() {
+        let c = Cols::new(700., 400, 0.);
+        for s in 0..400 {
+            assert_eq!(c.step_at(c.x(s) + c.col / 2.), Some(s));
+        }
     }
 }

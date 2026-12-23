@@ -50,6 +50,16 @@ pub struct CacheReach {
     pub sources: Vec<Source>,
 }
 
+impl CacheReach {
+    /// The part of the prompt read from the cache, from 0 to 1.
+    pub fn share(&self) -> f32 {
+        if self.prompt == 0 {
+            return 0.;
+        }
+        (self.read as f32 / self.prompt as f32).min(1.)
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Reach {
     Nothing,

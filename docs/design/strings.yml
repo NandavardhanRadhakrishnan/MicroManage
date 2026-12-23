@@ -1312,6 +1312,10 @@ life:
     en: "Other context items: not recorded"
   leg_arrived:
     en: "Arrived, from the transcript"
+  leg_cut:
+    en: "Cache cut short"
+  leg_compact:
+    en: "Context compacted"
   leg_nr:
     en: "Context not recorded"
   n_items:
