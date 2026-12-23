@@ -164,13 +164,13 @@
       "description": "Clicking a subagent's brief, follow-up or handback shows the sender's context next to the receiver's lifetime. Dashed links mark values that appear in the message (a hint); solid links mark calls the receiver made again (exact, using detect.rs keys). For long senders, show linked items only, with fold rows and All. Core and app. Spec: 'Handoff links' in 2026-12-23-lifetime-design.md; design: docs/design/lifetime.md. Implement with Codex, gpt-6.3-astra, medium effort.",
       "type": "feature",
       "priority": "high",
-      "status": "in_progress",
+      "status": "done",
       "rank": 10,
       "depends_on": [
         "T-55"
       ],
       "created_at": "2026-12-23T13:06:23.9568486Z",
-      "updated_at": "2026-12-23T19:24:56.7603430Z",
+      "updated_at": "2026-12-23T19:51:43.6039500Z",
       "source_session": "20261223T093956Z-fc3309",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -181,13 +181,13 @@
       "description": "Flag bar, stepping through flags, View both calls and Show in timeline on Lifetime. Findings flags open the flagged call there. Then remove inspector.rs, Page::Inspector and unused strings, and update interactions.md, widgets.md, the design README and docs/findings.md. Check every inspector feature against the list in the spec before removing it (D-24). Implement with Codex, gpt-6.3-astra, medium effort.",
       "type": "feature",
       "priority": "high",
-      "status": "planned",
+      "status": "in_progress",
       "rank": 11,
       "depends_on": [
         "T-56"
       ],
       "created_at": "2026-12-23T13:06:23.9568486Z",
-      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T19:51:43.6057130Z",
       "source_session": "20261223T093956Z-fc3309",
       "recorded_by": "claude-code",
       "origin": "user_requested"
