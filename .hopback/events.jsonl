@@ -515,3 +515,11 @@
 {"id":"20261223T150915Z-f8c3c5","ts":"2026-12-23T15:09:15.2554274Z","type":"feedback_updated","session":"20261223T145658Z-58e1b8","agent":"claude-code","data":{"changes":["answer"],"feedback_id":"F-46","status":"answered"}}
 {"id":"20261223T151549Z-2878d9","ts":"2026-12-23T15:15:49.5771097Z","type":"state_updated","session":"20261223T145658Z-58e1b8","agent":"claude-code","data":{"revision":92}}
 {"id":"20261223T151549Z-a4b3ee","ts":"2026-12-23T15:15:49.7908202Z","type":"session_checkpointed","session":"20261223T145658Z-58e1b8","agent":"claude-code","data":{"checkpoint":"sessions/20261223T145658Z-58e1b8.checkpoint-2.md"}}
+{"id":"20261223T152039Z-282b84","ts":"2026-12-23T15:20:39.3027611Z","type":"session_ended_without_handoff","session":"20261223T145658Z-58e1b8","agent":"claude-code"}
+{"id":"20261223T152044Z-4dc3e7","ts":"2026-12-23T15:20:44.2142037Z","type":"session_started","session":"20261223T152044Z-37d8f6","agent":"claude-code","data":{"launched":true,"role":"build","task_id":"T-52"}}
+{"id":"20261223T152148Z-a6bb3d","ts":"2026-12-23T15:21:48.3535128Z","type":"decision_recorded","session":"20261223T152044Z-37d8f6","agent":"claude-code","data":{"decision_id":"D-28","status":"decided","title":"Who implements T-52?"}}
+{"id":"20261223T160854Z-ceb485","ts":"2026-12-23T16:08:54.9518731Z","type":"task_updated","session":"20261223T152044Z-37d8f6","agent":"claude-code","data":{"changes":["status"],"task_id":"T-52"}}
+{"id":"20261223T160855Z-28ad54","ts":"2026-12-23T16:08:55.1774772Z","type":"state_updated","session":"20261223T152044Z-37d8f6","agent":"claude-code","data":{"revision":93}}
+{"id":"20261223T160855Z-998bdb","ts":"2026-12-23T16:08:55.2736448Z","type":"session_checkpointed","session":"20261223T152044Z-37d8f6","agent":"claude-code","data":{"checkpoint":"sessions/20261223T152044Z-37d8f6.checkpoint-1.md"}}
+{"id":"20261223T161401Z-adbb50","ts":"2026-12-23T16:14:01.5586683Z","type":"state_updated","session":"20261223T152044Z-37d8f6","agent":"claude-code","data":{"revision":94}}
+{"id":"20261223T161401Z-05dcaf","ts":"2026-12-23T16:14:01.7102186Z","type":"session_parked","session":"20261223T152044Z-37d8f6","agent":"claude-code","data":{"handoff":"sessions/20261223T152044Z-37d8f6.md"}}

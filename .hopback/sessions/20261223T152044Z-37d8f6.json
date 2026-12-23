@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "20261223T152044Z-37d8f6",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "6ff690cf-b3d1-4734-b410-ef1e65dcd0c1",
+  "name": "hopback build: T-52 Lifetime page: Items view and step card",
+  "objective_task_id": "T-52",
+  "status": "parked",
+  "launched": true,
+  "started_at": "2026-12-23T15:20:44.2092096Z",
+  "parked_at": "2026-12-23T16:14:01.7062271Z",
+  "handoff": "sessions/20261223T152044Z-37d8f6.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-23T16:08:55.2680776Z",
+      "file": "sessions/20261223T152044Z-37d8f6.checkpoint-1.md"
+    }
+  ]
+}

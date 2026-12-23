@@ -522,6 +522,32 @@
       "decided_at": "2026-12-23T14:47:51.0193614Z",
       "source_session": "20261223T141311Z-0522ef",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-28",
+      "title": "Who implements T-52?",
+      "status": "decided",
+      "context": "D-26 gives the Lifetime tasks to Codex, but the developer opened T-52 in Claude Code. Applies to T-52 only; D-26 still holds for the other Lifetime tasks.",
+      "options": [
+        {
+          "name": "Claude Code",
+          "tradeoffs": "implements the approved plan in the current session"
+        },
+        {
+          "name": "Codex run from Claude Code",
+          "tradeoffs": "follows D-26, reviewed task by task"
+        },
+        {
+          "name": "Codex run by the developer",
+          "tradeoffs": "Claude Code only reviews"
+        }
+      ],
+      "decision": "Claude Code, in the current session",
+      "rationale": "Developer's call, an exception to D-26 for T-52.",
+      "created_at": "2026-12-23T15:21:48.3535128Z",
+      "decided_at": "2026-12-23T15:21:48.3535128Z",
+      "source_session": "20261223T152044Z-37d8f6",
+      "recorded_by": "claude-code"
     }
   ]
 }

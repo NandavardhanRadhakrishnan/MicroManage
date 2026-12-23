@@ -7,9 +7,10 @@
   "native_session_id": "efe8e49a-76ed-4251-a5d4-f5d293b64d63",
   "name": "hopback build: T-52 Lifetime page: Items view and step card",
   "objective_task_id": "T-52",
-  "status": "active",
+  "status": "interrupted",
   "launched": true,
   "started_at": "2026-12-23T14:56:58.0689668Z",
+  "ended_at": "2026-12-23T15:20:39.3027611Z",
   "checkpoints": [
     {
       "at": "2026-12-23T15:02:49.7978285Z",
