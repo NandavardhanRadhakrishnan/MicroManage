@@ -110,15 +110,18 @@ Hyphens alone do not qualify, because ordinary words such as "timing-safe" have 
 
 - "Already in the context" means in the context when the item arrives. After the item a value belongs to has left, for example at a compaction, the next item to bring the value back owns it. Otherwise a file read again after a compaction would have nothing new to trace.
 - A reference counts only while its item is in the context, from its arrival until it left. Steps in between whose request was not recorded still count, because what the agent wrote there is in the transcript. Another item that holds the same value and stays does not take it over.
+- An item can be in the transcript before a step that was not recorded, and arrive only at the next recorded one. What the agent wrote at the unrecorded step is not searched for it, because nothing shows that the item was there. Its counts are then a minimum, and with no match the outcome is "not known".
+- When the first steps after a compaction were not recorded, the items from before it still count as in the context until the next recorded step.
 - A run with no recorded step has no references. Its system prompt and tool definitions are not known, so nothing can be called new.
 
-That gives three outcomes, and the page must keep them apart:
+That gives four outcomes, and the page must keep them apart:
 
 | Outcome | Meaning |
 |---|---|
 | Last visible reference: step N, K of M values | A new value appears later |
 | No visible reference | It had new values and none appears later |
 | Nothing new to trace | Every value was already in the context |
+| Not known | No match was found, but a step that may already have had the item was not recorded |
 
 The third is not in the mockups, but 57% of results under 1,000 characters fall into it, such as edit confirmations. Drawing them as "no visible reference" would be misleading.
 

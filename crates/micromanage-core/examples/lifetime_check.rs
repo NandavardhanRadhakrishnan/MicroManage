@@ -18,6 +18,7 @@ use micromanage_core::references::Outcome;
 struct Results {
     nothing_new: u64,
     no_reference: u64,
+    not_known: u64,
     referenced: u64,
     values: u64,
     values_referenced: u64,
@@ -25,12 +26,13 @@ struct Results {
 
 impl Results {
     fn print(&self, name: &str) {
-        let all = self.nothing_new + self.no_reference + self.referenced;
+        let all = self.nothing_new + self.no_reference + self.not_known + self.referenced;
         let pct = |n: u64, of: u64| 100.0 * n as f64 / of.max(1) as f64;
         println!(
-            "results, {name}: {all}, referenced {:.1}%, no reference {:.1}%, nothing new {:.1}%, values referenced {} of {} ({:.1}%)",
+            "results, {name}: {all}, referenced {:.1}%, no reference {:.1}%, not known {:.1}%, nothing new {:.1}%, values referenced {} of {} ({:.1}%)",
             pct(self.referenced, all),
             pct(self.no_reference, all),
+            pct(self.not_known, all),
             pct(self.nothing_new, all),
             self.values_referenced,
             self.values,
@@ -117,6 +119,7 @@ fn main() {
                     match i.trace.outcome() {
                         Outcome::NothingNew => r.nothing_new += 1,
                         Outcome::NoReference => r.no_reference += 1,
+                        Outcome::NotKnown => r.not_known += 1,
                         Outcome::Referenced { .. } => r.referenced += 1,
                     }
                     r.values += i.trace.values.len() as u64;

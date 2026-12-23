@@ -1054,4 +1054,32 @@ mod tests {
         let t = &l.items[ix(&l, "Read")].trace;
         assert_eq!(matched(t, "4096"), [(2, &Written::Call(0))]);
     }
+
+    #[test]
+    fn a_gap_before_arrival_is_not_called_no_reference() {
+        let without = |steps: &[&str]| {
+            changed(|t| {
+                steps.iter().fold(t.to_string(), |t, s| {
+                    t.replace(&format!(r#","requestRef":"{s}""#), "")
+                })
+            })
+        };
+        assert!(without(&[]).items.iter().all(|i| !i.trace.late));
+
+        // The step after the Read result quotes it, but is not recorded.
+        let l = without(&["f2"]);
+        let late: Vec<usize> = (0..l.items.len())
+            .filter(|&i| l.items[i].trace.late)
+            .collect();
+        // The call and its result were both there before that step.
+        let call = of_kind(&l, |k| *k == ItemKind::Output { step: Some(0) });
+        assert_eq!(late, [call, ix(&l, "Read")]);
+        let t = &l.items[late[1]].trace;
+        assert_eq!(t.outcome(), Outcome::Referenced { last: 2 });
+
+        // Now neither step that quotes it is recorded.
+        let l = without(&["f2", "f3"]);
+        let t = &l.items[ix(&l, "Read")].trace;
+        assert_eq!((t.referenced(), t.outcome()), (0, Outcome::NotKnown));
+    }
 }

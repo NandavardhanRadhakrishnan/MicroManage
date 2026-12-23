@@ -67,7 +67,9 @@ fn is_json_value(text: &str) -> bool {
     long_enough(text) && text.contains(is_word) && (text.contains(' ') || has_mark(text))
 }
 
-/// Calls `f` with every string and number, and the field it is in.
+/// Calls `f` with every string and number, and the field it is in. Keys go in
+/// sorted order, because `serde_json` keeps them sorted in some builds and as
+/// written in others.
 fn walk(v: &Json, field: &mut String, f: &mut impl FnMut(&str, &str)) {
     let end = field.len();
     match v {
@@ -80,7 +82,9 @@ fn walk(v: &Json, field: &mut String, f: &mut impl FnMut(&str, &str)) {
             }
         }
         Json::Object(o) => {
-            for (k, v) in o {
+            let mut entries: Vec<_> = o.iter().collect();
+            entries.sort_unstable_by_key(|(k, _)| *k);
+            for (k, v) in entries {
                 if end > 0 {
                     field.push('.');
                 }
@@ -102,8 +106,8 @@ fn json(text: &str) -> Option<Json> {
     serde_json::from_str(text).ok()
 }
 
-/// Each value with its field, sorted by field. Values in the same field stay in
-/// the order of the text.
+/// Each value with its field, sorted by field. Values of the same field in
+/// different elements of an array stay in the order of the array.
 fn json_values(v: &Json) -> Vec<(String, String)> {
     let mut out = Vec::new();
     walk(v, &mut String::new(), &mut |field, v| {
@@ -223,13 +227,17 @@ impl Vocabulary {
 #[derive(Debug, Default, PartialEq)]
 pub struct Trace {
     /// Distinct values that were not in the context before, in order of
-    /// appearance. For a JSON result, sorted by field.
+    /// appearance. In JSON, keys count as sorted.
     pub values: Vec<NewValue>,
     /// The lines or fields that hold at least one of `values`. Lines are in
     /// order, fields are sorted by name. Empty for the system prompt, the tool
     /// definitions, tool changes and the agent's own output, which are not one
     /// text.
     pub parts: Vec<Part>,
+    /// It was in the transcript before a step that was not recorded, and it
+    /// arrived after that step. What the agent wrote there was not searched, so
+    /// there may be more references than `matches` has.
+    pub late: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -271,7 +279,10 @@ pub enum Place {
 pub enum Outcome {
     /// It had no value that was not already in the context.
     NothingNew,
+    /// None of its new values appears later.
     NoReference,
+    /// None was found, but not every step was searched (`Trace::late`).
+    NotKnown,
     Referenced {
         last: usize,
     },
@@ -287,6 +298,7 @@ impl Trace {
         match last {
             Some(m) => Outcome::Referenced { last: m.step },
             None if self.values.is_empty() => Outcome::NothingNew,
+            None if self.late => Outcome::NotKnown,
             None => Outcome::NoReference,
         }
     }
@@ -412,6 +424,15 @@ impl<'a> Reading<'a> {
     }
 }
 
+/// Whether the item was in the transcript before `step` began.
+fn written_before(item: &Item, step: &Step) -> bool {
+    let lines = item.sources.iter().map(|s| &s.at).chain(&item.message);
+    lines
+        .map(|at| at.line)
+        .min()
+        .is_some_and(|l| l < step.start.line.line)
+}
+
 /// Credits each value to the first item in the context that contained it, and
 /// lists where the agent wrote it while that item was in the context. One trace
 /// per item. `contents` has one entry per item.
@@ -455,7 +476,13 @@ pub(crate) fn trace(
                 owner[id as usize].take_if(|(item, _)| *item == i);
             }
         }
+        // The last step that may have had the arriving items without saying so.
+        let gap = s
+            .checked_sub(1)
+            .map(|b| &steps[b])
+            .filter(|b| b.context.is_err());
         for &i in &arriving[s] {
+            out[i].late = gap.is_some_and(|b| written_before(&items[i], b));
             let mut in_part = HashSet::new();
             for (place, id) in std::mem::take(&mut values[i]) {
                 if held[id as usize] > 0 {
@@ -680,5 +707,14 @@ mod tests {
     fn a_json_value_needs_a_letter_or_digit() {
         assert!(!is_json_value("////"));
         assert!(!is_json_value("-- --"));
+    }
+
+    /// The app's build keeps keys in the order of the text, core's sorts them.
+    #[test]
+    fn the_order_of_keys_does_not_matter() {
+        let v = json(r#"{"zeta":"z_11","b.c":"y_22","b":{"c":"x_11"}}"#).unwrap();
+        assert_eq!(strings(&v), ["x_11", "y_22", "z_11"]);
+        let values: Vec<String> = json_values(&v).into_iter().map(|(_, v)| v).collect();
+        assert_eq!(values, ["x_11", "y_22", "z_11"]);
     }
 }
