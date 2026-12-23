@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use crate::breakdown::{Call, call_target, last_line};
 use crate::context::NotRecorded;
 use crate::lifetime::{self, Item, ItemKind, Lifetime, Reach, Span, Step, preview};
+use crate::references::{Outcome, Trace};
 use crate::run::Session;
 use crate::source::{LineRef, Source, SourceRole, Traced};
 use crate::transcript::{Event, Origin, ToolResult, ToolUse};
@@ -41,6 +42,17 @@ pub struct Row {
     pub first: usize,
     pub spans: Vec<Span>,
     pub sources: Vec<Source>,
+    /// The first step without a later visible reference. `None` when nothing
+    /// can be said: nothing new to trace, not known, or no recorded context.
+    pub pale_from: Option<usize>,
+    /// The steps with a visible reference to it.
+    pub marks: Vec<usize>,
+}
+
+impl Row {
+    pub fn is_pale(&self, step: usize) -> bool {
+        self.pale_from.is_some_and(|from| from <= step)
+    }
 }
 
 /// Decides the colour.
@@ -76,6 +88,8 @@ pub struct KindSize {
     /// How many items, with their lines.
     pub items: Traced<usize>,
     pub chars: Traced<u64>,
+    /// The part of `chars` in items that are pale at the step.
+    pub pale: Traced<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -127,6 +141,8 @@ pub struct StepFacts {
     pub left: Option<Left>,
     /// Characters per kind, in `Kind::STACK` order. `None` when not recorded.
     pub kinds: Option<[u64; 7]>,
+    /// The part of `kinds` in items that are pale at this step.
+    pub pale: Option<[u64; 7]>,
     /// Characters from the start of this step's prompt to the end of the item
     /// the cache reached. `None` when the position is not known.
     pub reach_chars: Option<u64>,
@@ -300,6 +316,8 @@ fn transcript_rows(namer: &Namer, life: &Lifetime) -> Vec<Row> {
             first,
             spans,
             sources: vec![counted(at)],
+            pale_from: None,
+            marks: Vec::new(),
         });
     }
     rows
@@ -321,6 +339,12 @@ fn item_rows(namer: &Namer, life: &Lifetime) -> Vec<Row> {
                 first: i.first,
                 spans: life.spans(ix),
                 sources: i.sources.clone(),
+                pale_from: match i.trace.outcome() {
+                    Outcome::Referenced { last } => Some(last + 1),
+                    Outcome::NoReference => Some(i.first),
+                    Outcome::NothingNew | Outcome::NotKnown => None,
+                },
+                marks: i.trace.steps(),
             }
         })
         .collect()
@@ -348,11 +372,14 @@ fn recorded(session: &Session, agent: usize, life: &Lifetime) -> Recorded {
     }
 }
 
-fn kinds(step: &Step, rows: &[Row]) -> Option<[u64; 7]> {
+/// Characters per kind at a step, of the rows that `counts` takes.
+fn kinds(step: &Step, rows: &[Row], counts: impl Fn(&Row) -> bool) -> Option<[u64; 7]> {
     let items = &step.context.as_ref().ok()?.items;
     Some(Kind::STACK.map(|k| {
         let rows = items.iter().map(|&i| &rows[i]);
-        rows.filter(|r| r.kind == k).map(|r| r.chars).sum()
+        rows.filter(|r| r.kind == k && counts(r))
+            .map(|r| r.chars)
+            .sum()
     }))
 }
 
@@ -400,9 +427,10 @@ fn step_facts(
     let nothing = matches!(recorded, Recorded::Nothing { .. });
     life.steps
         .iter()
+        .enumerate()
         .zip(arrived)
         .zip(left)
-        .map(|((s, arrived), left)| StepFacts {
+        .map(|(((step, s), arrived), left)| StepFacts {
             calls: s
                 .tool_uses
                 .iter()
@@ -414,7 +442,8 @@ fn step_facts(
                 Err(_) => None,
             },
             left,
-            kinds: kinds(s, rows),
+            kinds: kinds(s, rows, |_| true),
+            pale: kinds(s, rows, |r| r.is_pale(step)),
             reach_chars: reach_chars(s, rows),
         })
         .collect()
@@ -505,6 +534,12 @@ pub fn load_page(session: &Session, agent: usize) -> std::io::Result<LifetimePag
 }
 
 impl LifetimePage {
+    /// What a row's item was referenced by. `None` when no step is recorded.
+    pub fn trace(&self, row: usize) -> Option<&Trace> {
+        // Only then are there no items.
+        self.life.items.get(row).map(|i| &i.trace)
+    }
+
     /// Row indices, largest first. Equal sizes keep their order of arrival.
     pub fn by_size(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.rows.len()).collect();
@@ -532,6 +567,7 @@ impl LifetimePage {
                         kind: shown,
                         items: Traced::new(0, Vec::new()),
                         chars: Traced::new(0, Vec::new()),
+                        pale: Traced::new(0, Vec::new()),
                     });
                 }
                 let Some(k) = out.last_mut() else { continue };
@@ -539,6 +575,10 @@ impl LifetimePage {
                 k.chars.value += r.chars;
                 k.items.sources.extend(r.sources.iter().cloned());
                 k.chars.sources.extend(r.sources.iter().cloned());
+                if r.is_pale(step) {
+                    k.pale.value += r.chars;
+                    k.pale.sources.extend(r.sources.iter().cloned());
+                }
             }
         }
         Some(out)
@@ -885,5 +925,69 @@ mod tests {
         let p = page("l-cache", 0);
         assert_eq!((p.cuts, p.compactions), (vec![3, 4], vec![]));
         assert_eq!(page("l-leave", 0).compactions, [5]);
+    }
+
+    fn call_row(p: &LifetimePage, name: &str) -> usize {
+        let is = |r: &Row| matches!(&r.name, Name::Call { tool, .. } if tool == name);
+        p.rows.iter().position(is).unwrap()
+    }
+
+    #[test]
+    fn rows_know_where_they_turn_pale() {
+        let p = page("l-refs", 0);
+        let look = |row: usize| (p.rows[row].pale_from, p.rows[row].marks.clone());
+        assert_eq!(look(call_row(&p, "Read")), (Some(3), vec![1, 2]));
+        // It has new values, and none comes up again.
+        let output = Name::Output { step: Some(2) };
+        let output = p.rows.iter().position(|r| r.name == output).unwrap();
+        assert_eq!(look(output), (Some(p.rows[output].first), vec![]));
+        assert_eq!(look(call_row(&p, "Edit")), (None, vec![]));
+        assert!(p.trace(output).is_some());
+    }
+
+    #[test]
+    fn pale_sizes_are_part_of_the_kinds() {
+        for (name, agent) in RECORDED.into_iter().chain([("l-refs", 0)]) {
+            let p = page(name, agent);
+            for (i, s) in p.life.steps.iter().enumerate() {
+                let Ok(c) = &s.context else {
+                    assert_eq!(p.steps[i].pale, None);
+                    continue;
+                };
+                let (kinds, pale) = (p.steps[i].kinds.unwrap(), p.steps[i].pale.unwrap());
+                for (k, kind) in Kind::STACK.into_iter().enumerate() {
+                    let rows = c.items.iter().map(|&r| &p.rows[r]);
+                    let sum: u64 = rows
+                        .filter(|r| r.kind == kind && r.pale_from.is_some_and(|f| f <= i))
+                        .map(|r| r.chars)
+                        .sum();
+                    assert_eq!(pale[k], sum, "{name} {i}");
+                    assert!(pale[k] <= kinds[k]);
+                }
+                let at: u64 = p.kinds_at(i).unwrap().iter().map(|k| k.pale.value).sum();
+                assert_eq!(at, pale.iter().sum::<u64>());
+            }
+        }
+    }
+
+    #[test]
+    fn kinds_at_splits_off_the_pale_part() {
+        let p = page("l-refs", 0);
+        let kinds = p.kinds_at(3).unwrap();
+        let k = kinds.iter().find(|k| k.kind == Kind::Result).unwrap();
+        let rows = [call_row(&p, "Read"), call_row(&p, "mcp__ci__report")].map(|r| &p.rows[r]);
+        assert_eq!(k.items.value, 3);
+        assert_eq!(k.pale.value, rows.iter().map(|r| r.chars).sum::<u64>());
+        let lines: Vec<_> = rows.iter().flat_map(|r| r.sources.clone()).collect();
+        assert_eq!(k.pale.sources, lines);
+    }
+
+    #[test]
+    fn older_runs_say_nothing_about_references() {
+        let p = page("s-solo", 0);
+        assert!(p.trace(0).is_none());
+        for r in &p.rows {
+            assert_eq!((r.pale_from, r.marks.len()), (None, 0));
+        }
     }
 }
