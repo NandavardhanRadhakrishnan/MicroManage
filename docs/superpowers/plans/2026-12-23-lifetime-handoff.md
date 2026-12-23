@@ -1,0 +1,46 @@
+# Lifetime page: the handoff view, implementation plan
+
+> Written and built by Claude Code in the sprint of 2026-12-23 (D-32), while the developer was away. Decisions below that the spec leaves open were taken without asking and are listed in the sprint report.
+
+**Goal:** Clicking a brief, a follow-up or a handback shows the sender's context next to the receiver's lifetime, with dashed links for values in the message and solid links for calls the receiver made again.
+
+**Spec:** `docs/superpowers/specs/2026-12-23-lifetime-design.md`, "Handoff links". Design: `docs/design/lifetime.md`, "Handoff view", images `11`, `11b`, `11c` and `11d`.
+
+**Covers:** T-56 only. Flags on the page and removing the inspector are T-57.
+
+## Decisions made here
+
+1. **The view is a mode of the Lifetime page.** It takes the place of the items and the side panel, under the same header. Esc closes it. The tabs are the handoffs between the child and its parent, in order of arrival.
+2. **The message is the text the receiver got:** the child's first user message, a coordinator message, a task notification, or the `Agent` call's result for a foreground child.
+3. **Pairing is by order, and checked by text.** The n-th follow-up pairs with the parent's n-th `SendMessage` to that agent, and only if the follow-up contains that call's message. The n-th background handback pairs with the n-th `SubagentHandback` and the n-th task notification from that agent. A finished background child with no `SubagentHandback` hands back once, from its last step. A foreground child hands back once, with the `Agent` call's result. A pair that cannot be made leaves the step unknown rather than guessing.
+4. **The sender's items are the context of the step that sent the message,** that is, what the request for that step held. If that step was not recorded, the sender side lists the transcript's rows up to that step and draws no dashed links, and a notice says why. Found-again links still work, because they come from the calls.
+5. **A sender's tool result also holds its call's input,** so a Read row holds the path it read. The place is then "in the call at step N".
+6. **Found again counts the receiver's calls from the message's arrival until the next handoff between the same two agents arrives.** The sender's call must have had its result before the message was sent. Each receiver call links to the sender's newest call with the same key, and says how many times the sender made it.
+7. **The flag shown is a detector's flag on that exact pair of calls:** Rediscovery or Repeated work. Otherwise "Same call". The detectors do not change.
+8. **Lines are not hovered.** Curves are not hit-tested in GPUI. Hovering a sender row or a value in the message lights its lines and dims the rest, and the row's tooltip says what hovering a line would. Hovering a "Found again" entry lights its orange line.
+9. **"Linked | All" shows when the sender sent after step 40,** with Linked first. Up to 40 steps, every item is shown, as in images 11 to 11c.
+10. **Folds, item counts and characters come from core.** The app sums nothing.
+
+## Core: `handoff.rs`
+
+```rust
+pub enum Which { Brief, FollowUp(usize), Handback(usize) }
+pub struct Handoff { which, sender, receiver, at: LineRef, sent: Option<usize>, arrived: Option<usize> }
+/// From the indexed session only: no file is read.
+pub fn handoffs(session: &Session, child: usize) -> Vec<Handoff>;
+/// Reads both agents' files again.
+pub fn load(session: &Session, h: &Handoff) -> io::Result<HandoffView>;
+```
+
+`HandoffView` has both pages, the message text and size, the receiver's row for it, the sender's rows in the context, the shared values (where each is in the message, the sender rows that hold it, newest first, and the receiver steps that named it in a call), and the found-again calls. `sender_rows(all, order)` gives rows and fold rows.
+
+Fixture: `l-handoff` (a parent and a background reviewer, recorded requests, brief, follow-up, two handbacks, two rediscoveries and one repeated call).
+
+## App: `lifetime_handoff.rs`
+
+- Step cards: "Brief from orchestrator step 5", "Follow-up from …", "Handback 1 to …" in the child; "Handback 1 from …" in the parent. B opens the brief.
+- The view: tabs and legend; sender column with title, "Open … at step N", Linked | All and the sort when long; receiver column with the message's row marked; connector canvas between them; right panel with the message, its values underlined, Shared values and Found again.
+
+## Checks
+
+`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-deps.sh`, and the app under Xvfb with `l-handoff` and a long parent.

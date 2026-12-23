@@ -403,6 +403,14 @@ pub fn load(session: &Session, agent: usize) -> std::io::Result<Lifetime> {
 }
 
 pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
+    build_with_contents(transcript, requests).0
+}
+
+/// [`build`], with what each item was made from, one per item.
+pub(crate) fn build_with_contents<'r>(
+    transcript: &Transcript,
+    requests: &'r Requests,
+) -> (Lifetime, Vec<Content<'r>>) {
     let responses: Vec<&Response> = transcript
         .responses()
         .filter(|r| r.model != "<synthetic>")
@@ -571,7 +579,7 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
     for (i, t) in items.iter_mut().zip(traces) {
         i.trace = t;
     }
-    Lifetime { steps, items }
+    (Lifetime { steps, items }, contents)
 }
 
 #[cfg(test)]

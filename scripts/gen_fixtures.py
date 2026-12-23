@@ -783,6 +783,116 @@ def references_session():
     return session
 
 
+class Recorder:
+    """Writes one agent's steps with a recorded request before each, as
+    `references_session` does, so that its context can be rebuilt."""
+
+    def __init__(self, t, shape):
+        self.t, self.shape = t, shape
+        self.tail, self.base, self.keep = [], None, 0
+        self.record("-shape", shapeHash=digest(shape), shape=shape)
+
+    def record(self, kind, **fields):
+        self.t.raw(dict(self.t._base("api-request" + kind), **fields))
+
+    def user(self, text, origin=None, is_meta=False):
+        self.t.user(text, origin=origin, is_meta=is_meta)
+        self.tail.append(json.loads(self.t.lines[-1])["message"])
+
+    def step(self, key, blocks, results=()):
+        """`results` has one (text, toolUseResult) per call, in order."""
+        t = self.t
+        t.clock.adv(1000)
+        last = self.keep + len(self.tail) - 1
+        self.record("", id=key, querySource="agent", shapeHash=digest(self.shape), params={"model": SONNET},
+                    tail=list(map(digest, self.tail)),
+                    cacheControl=[{"path": ["system", 0], "value": {}},
+                                  {"path": ["messages", last, "content", 0], "value": {}}],
+                    **({"base": self.base, "keep": self.keep} if self.base else {}))
+        self.base, self.keep = key, last + 1
+        ids = t.response(key, SONNET, blocks, U(10, 20, 100, 0), stop="tool_use" if results else "end_turn")
+        content = []
+        for i in range(-len(blocks), 0):
+            line = json.loads(t.lines[i])
+            line["message"]["id"] = "msg_" + key
+            line["requestRef"] = key
+            content.extend(line["message"]["content"])
+            t.lines[i] = json.dumps(line, separators=(",", ":"), ensure_ascii=False)
+        self.tail = [{"role": "assistant", "content": content}]
+        for tid, (text, tur) in zip(ids, results):
+            t.clock.adv(100)
+            t.result(tid, text, tur)
+            self.tail.append(json.loads(t.lines[-1])["message"])
+        return ids
+
+
+def handoff_session():
+    """A parent that reads two files, briefs a background reviewer with values
+    from them, gets a handback, sends a follow-up and gets a second handback.
+    The reviewer repeats two of the parent's calls, and the parent repeats one
+    of the reviewer's."""
+    session = Session("-work-beta", "l-handoff", 30, cwd="/work/beta")
+    shape = {"system": [{"type": "text", "text": "Review files"}],
+             "tools": [{"name": name, "input_schema": {}}
+                       for name in ("Read", "Grep", "Agent", "SendMessage", "SubagentHandback")]}
+    p = Recorder(session.main, shape)
+    limits = "fn burst_limit() {\nRATE_MAX = 4096\n}"
+    callers = "src/limits.rs\nsrc/api/handler.rs"
+    handler = "fn handle() {\nburst_limit()\n}"
+    grep = {"pattern": "burst_limit", "path": "src"}
+    brief = ("Review src/limits.rs and its caller src/api/handler.rs.\n"
+             "Check burst_limit against RATE_MAX.\n"
+             "Keep it short.")
+    aid = agent_id("l-handoff", "reviewer")
+    p.user("Review the rate limiter", origin={"kind": "human"})
+    p.step("h1", [("tool_use", "Read", {"file_path": "src/limits.rs"})], [(limits, None)])
+    p.step("h2", [("tool_use", "Grep", grep)], [(callers, None)])
+    [spawn] = p.step("h3", [("tool_use", "Agent", {"subagent_type": "reviewer", "prompt": brief,
+                                                   "description": "Review limits", "run_in_background": True})],
+                     [("Async agent launched successfully.",
+                       {"isAsync": True, "status": "async_launched", "agentId": aid, "description": "Review limits",
+                        "resolvedModel": SONNET, "prompt": brief})])
+    p.step("h4", [("text", "Started the reviewer.")])
+    idle = session.clock.ms
+
+    _, t = session.child("reviewer", meta("reviewer", "Review limits", spawn, background=True))
+    session.clock.ms = idle - 3000
+    c = Recorder(t, shape)
+    c.user(brief)
+    c.step("k1", [("tool_use", "Read", {"file_path": "src/limits.rs"})], [(limits, None)])
+    c.step("k2", [("tool_use", "Grep", grep)], [(callers, None)])
+    c.step("k3", [("tool_use", "SubagentHandback", {"message": "RATE_MAX is fine in src/limits.rs"})],
+           [('{"success":true}', {"success": True, "message": "Delivered"})])
+    c.step("k4", [("text", "Handed back.")])
+    back = session.clock.ms
+
+    session.clock.ms = back + 1000
+    p.user(f"<task-notification>\n<task-id>{aid}</task-id>\n<status>completed</status>\n"
+           f"<summary>RATE_MAX is fine in src/limits.rs</summary>\n</task-notification>",
+           origin={"kind": "task-notification"})
+    p.step("h5", [("tool_use", "SendMessage", {"to": aid, "message": "Also check src/api/handler.rs line 9."})],
+           [("Message sent.", {"success": True, "message": "Message sent"})])
+    p.step("h6", [("text", "Asked for the handler too.")])
+    idle = session.clock.ms
+
+    session.clock.ms = idle - 500
+    c.user("The coordinator sent a message while you were working:\nAlso check src/api/handler.rs line 9.",
+           origin={"kind": "coordinator"}, is_meta=True)
+    c.step("k5", [("tool_use", "Read", {"file_path": "src/api/handler.rs"})], [(handler, None)])
+    c.step("k6", [("tool_use", "SubagentHandback", {"message": "src/api/handler.rs calls burst_limit once"})],
+           [('{"success":true}', {"success": True, "message": "Delivered"})])
+    c.step("k7", [("text", "Done.")])
+    back = session.clock.ms
+
+    session.clock.ms = back + 800
+    p.user(f"<task-notification>\n<task-id>{aid}</task-id>\n<status>completed</status>\n"
+           f"<summary>src/api/handler.rs calls burst_limit once</summary>\n</task-notification>",
+           origin={"kind": "task-notification"})
+    p.step("h7", [("tool_use", "Read", {"file_path": "src/api/handler.rs"})], [(handler, None)])
+    p.step("h8", [("text", "The limiter is fine.")])
+    return session
+
+
 def long_session(steps):
     session = Session("-work-beta", "l-long", 30, cwd="/work/beta")
     recorded(session.main, "s", steps, compact=steps // 2 + 1)
@@ -803,7 +913,7 @@ def main():
         shutil.rmtree(projects)
     for s in build():
         s.write(out)
-    for s in [*lifetime_sessions(), references_session()]:
+    for s in [*lifetime_sessions(), references_session(), handoff_session()]:
         s.write(os.path.join(out, "lifetime"))
 
 

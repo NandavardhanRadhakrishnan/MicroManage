@@ -494,7 +494,11 @@ fn unfinished(session: &Session, agent: usize, steps: &[StepFacts]) -> Option<Un
 
 /// Reads the agent's transcript file again, as [`lifetime::load`] does.
 pub fn load_page(session: &Session, agent: usize) -> std::io::Result<LifetimePage> {
-    let life = lifetime::load(session, agent)?;
+    Ok(page_of(session, agent, lifetime::load(session, agent)?))
+}
+
+/// The page of a lifetime already built.
+pub(crate) fn page_of(session: &Session, agent: usize, life: Lifetime) -> LifetimePage {
     let namer = Namer::new(session, agent);
     let recorded = recorded(session, agent, &life);
     let rows = match recorded {
@@ -518,7 +522,7 @@ pub fn load_page(session: &Session, agent: usize) -> std::io::Result<LifetimePag
         let steps = life.steps.iter().enumerate();
         steps.filter(|(_, s)| has(s)).map(|(i, _)| i).collect()
     };
-    Ok(LifetimePage {
+    LifetimePage {
         cuts: marked(|s| s.cache.cut),
         compactions: marked(|s| !s.compactions.is_empty()),
         peak: peak.cloned(),
@@ -530,7 +534,7 @@ pub fn load_page(session: &Session, agent: usize) -> std::io::Result<LifetimePag
         recorded,
         steps,
         life,
-    })
+    }
 }
 
 impl LifetimePage {

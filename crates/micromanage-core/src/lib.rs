@@ -10,6 +10,7 @@ pub mod deltas;
 pub mod detect;
 pub mod discovery;
 pub mod findings;
+pub mod handoff;
 pub mod history;
 pub mod index;
 pub mod item_text;
