@@ -12,7 +12,8 @@ use gpui::{
 use micromanage_core::lifetime_page::Kind;
 
 use crate::lifetime_items::{BAR_H, Cols, NAMES_W, ROW_H, RowList, kind_colour};
-use crate::lifetime_stack::{Paint, Scale, measure, stack, stack_x};
+use crate::lifetime_marks::{diamonds, pale};
+use crate::lifetime_stack::{Paint, Scale, has_mark, measure, stack, stack_x};
 use crate::lifetime_view::{Data, LifetimeView, Mode};
 use crate::theme::{Tokens, tokens};
 
@@ -92,6 +93,7 @@ fn parts_canvas(
                     at: b.origin,
                     window,
                 };
+                let mut marks = Vec::new();
                 for step in cols.visible() {
                     let x = stack_x(&cols, step);
                     let x = (
@@ -104,14 +106,25 @@ fn parts_canvas(
                             between(top, scale.y(part.chars.end), p),
                             between(top + BAR_H, scale.y(part.chars.start), p),
                         );
-                        let kind = d.page.rows[part.row].kind;
-                        let c = kind_colour(kind, &t);
+                        let r = &d.page.rows[part.row];
+                        let kind = r.kind;
+                        let c = if r.is_pale(step) {
+                            pale(kind, &t)
+                        } else {
+                            kind_colour(kind, &t)
+                        };
+                        if has_mark(y, false) && r.marks.binary_search(&step).is_ok() {
+                            marks.push(((x.0 + x.1) / 2., (y.0 + y.1) / 2.));
+                        }
                         if kind == Kind::Note && y.1 - y.0 >= 3. {
                             paint.frame(x, y, c, BorderStyle::Solid);
                         } else {
                             paint.fill(x, y, c);
                         }
                     }
+                }
+                if !cols.is_long() {
+                    diamonds(&mut paint, &marks, &t);
                 }
             });
         },

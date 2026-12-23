@@ -16,7 +16,9 @@ use rust_i18n::t;
 
 use crate::format;
 use crate::lifetime_axis;
-use crate::lifetime_marks::{diamond_icon, diamonds, pale, reference_lines, split, ticks};
+use crate::lifetime_marks::{
+    diamond_icon, diamonds, pale, pale_swatch, reference_lines, split, ticks,
+};
 use crate::lifetime_motion::{Change, centred};
 use crate::lifetime_stack::{Paint, measure};
 use crate::lifetime_view::{Data, LifetimeView, Mode, Order, row_after_sort};
@@ -900,7 +902,7 @@ fn legend(d: &Data, cols: Cols, mode: Mode, t: &Tokens) -> Div {
     };
     let recorded = !matches!(d.page.recorded, Recorded::Nothing { .. });
     let faded = recorded.then(|| {
-        let swatch = div().size(px(12.)).flex_none().bg(pale(Kind::Result, t));
+        let swatch = pale_swatch(Kind::Result, t);
         entry(swatch, t!("life.legend_faded").to_string())
     });
     // The chart by kind has no marks.

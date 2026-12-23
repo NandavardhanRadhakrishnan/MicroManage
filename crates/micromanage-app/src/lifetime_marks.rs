@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use gpui::{IntoElement, PathBuilder, Rgba, Styled, canvas, point, px};
+use gpui::{Div, IntoElement, ParentElement, PathBuilder, Rgba, Styled, canvas, div, point, px};
 use micromanage_core::lifetime_page::{Kind, LifetimePage};
 use micromanage_core::references::Outcome;
 use rust_i18n::t;
@@ -24,6 +24,29 @@ pub fn pale(kind: Kind, t: &Tokens) -> Rgba {
         Kind::Message | Kind::Result => 0.3,
     };
     blend(kind_colour(kind, t), share, t)
+}
+
+/// The square beside a kind's pale part. Notes are an outline.
+pub fn pale_swatch(kind: Kind, t: &Tokens) -> Div {
+    let s = div().size(px(12.)).flex_none();
+    let c = pale(kind, t);
+    match kind {
+        Kind::Note => s.border_1().border_color(c),
+        _ => s.bg(c),
+    }
+}
+
+/// The text of `reference_lines` for a box: blue, with a ◇, when there is a
+/// reference.
+pub fn reference_note(page: &LifetimePage, row: usize, t: &Tokens) -> Option<Div> {
+    let lines = reference_lines(page, row)?;
+    if page.rows[row].marks.is_empty() {
+        return Some(div().children(lines));
+    }
+    let text = div().flex_1().min_w_0().children(lines);
+    let sign = div().pt(px(3.)).child(diamond_icon(t));
+    let note = div().flex().gap(px(6.)).text_color(t.hint);
+    Some(note.child(sign).child(text))
 }
 
 /// A span cut where it turns pale. The `bool` is whether the piece is pale.

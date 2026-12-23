@@ -19,6 +19,7 @@ use crate::lifetime_axis::{labels, marks, ticks};
 use crate::lifetime_items::{
     Cols, NAMES_W, kind_colour, kind_label, kind_swatch, not_counted, row_name,
 };
+use crate::lifetime_marks::{diamonds, pale, pale_swatch, reference_note};
 use crate::lifetime_view::{Data, LifetimeView};
 use crate::theme::{Text, TextStyle, Tokens, blend, tokens};
 use crate::widgets::{ROW_GROUP, heading, number, unknown_tag};
@@ -35,7 +36,9 @@ const TICK: f32 = 9.;
 const LIST_W: f32 = 264.;
 /// The tooltip's width, and the most height it needs.
 const TIP_W: f32 = 260.;
-const TIP_H: f32 = 124.;
+const TIP_H: f32 = 178.;
+/// A part lower than this has no ◇, which would cover its neighbours.
+const MARK_H: f32 = 6.;
 
 /// Characters to pixels in a plot `h` high.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -106,15 +109,24 @@ pub fn hit(
         .map(|p| (step, p.row))
 }
 
-/// One step's kinds from the bottom up, each with its top and bottom edge.
-/// Kinds with nothing in them are left out.
-fn bands(kinds: &[u64; 7], scale: &Scale) -> Vec<(Kind, f32, f32)> {
+/// Whether a part between these edges has room for a ◇. The selected item
+/// always has one.
+pub(crate) fn has_mark(y: (f32, f32), selected: bool) -> bool {
+    selected || y.1 - y.0 >= MARK_H
+}
+
+/// One step's kinds from the bottom up, each with its top and bottom edge. The
+/// `bool` is whether the band is the kind's pale part, which is over its solid
+/// one. Parts with nothing in them are left out.
+fn bands(kinds: &[u64; 7], pale: &[u64; 7], scale: &Scale) -> Vec<(Kind, bool, f32, f32)> {
     let mut at = 0;
     let mut out = Vec::new();
-    for (kind, chars) in Kind::STACK.into_iter().zip(kinds) {
-        if *chars > 0 {
-            out.push((kind, scale.y(at + chars), scale.y(at)));
-            at += chars;
+    for ((kind, chars), pale) in Kind::STACK.into_iter().zip(kinds).zip(pale) {
+        for (is_pale, chars) in [(false, chars - pale), (true, *pale)] {
+            if chars > 0 {
+                out.push((kind, is_pale, scale.y(at + chars), scale.y(at)));
+                at += chars;
+            }
         }
     }
     out
@@ -274,6 +286,7 @@ fn stacks_canvas(
                         }
                     }
                 }
+                let mut marks = Vec::new();
                 for step in shown.clone() {
                     let x = stack_x(&cols, step);
                     let Some(parts) = stack(&d.page, step) else {
@@ -287,7 +300,17 @@ fn stacks_canvas(
                         let r = &d.page.rows[part.row];
                         let faded = item.is_some_and(|i| i != part.row);
                         let share = if faded { 0.45 } else { 1. };
-                        let c = blend(kind_colour(r.kind, &t), share, &t);
+                        let c = if r.is_pale(step) {
+                            pale(r.kind, &t)
+                        } else {
+                            kind_colour(r.kind, &t)
+                        };
+                        let c = blend(c, share, &t);
+                        if has_mark((top, low), Some(part.row) == item)
+                            && r.marks.binary_search(&step).is_ok()
+                        {
+                            marks.push((cols.mid(step), (top + low) / 2.));
+                        }
                         if r.kind == Kind::Note && low - top >= 3. {
                             p.frame(x, (top, low), c, BorderStyle::Solid);
                         } else {
@@ -311,6 +334,7 @@ fn stacks_canvas(
                         p.ring(stack_x(&cols, step), y, t.fill_hl);
                     }
                 }
+                diamonds(&mut p, &marks, &t);
             });
         },
     )
@@ -347,11 +371,14 @@ fn kinds_canvas(d: Arc<Data>, cols: Cols, scale: Scale, t: Tokens) -> impl IntoE
                     if x.0 == x.1 {
                         continue;
                     }
-                    for (kind, top, low) in s.kinds.iter().flat_map(|k| bands(k, &scale)) {
+                    let parts = s.kinds.iter().zip(&s.pale);
+                    for (kind, is_pale, top, low) in parts.flat_map(|(k, p)| bands(k, p, &scale)) {
                         // An outline per step would fill a note's band.
-                        let c = match kind {
-                            Kind::Note => blend(t.ink_muted, 0.3, &t),
-                            k => kind_colour(k, &t),
+                        let c = match (kind, is_pale) {
+                            (Kind::Note, false) => blend(t.ink_muted, 0.3, &t),
+                            (Kind::Note, true) => blend(t.ink_muted, 0.12, &t),
+                            (k, false) => kind_colour(k, &t),
+                            (k, true) => pale(k, &t),
                         };
                         p.fill(x, (top, low), c);
                     }
@@ -566,18 +593,31 @@ impl LifetimeView {
                 .border_color(t.rule)
         };
         let context = d.page.life.steps[self.step].context.as_ref();
-        let list =
-            match (d.page.kinds_at(self.step), context) {
-                (Some(kinds), Ok(context)) => {
-                    let rows =
-                        kinds.into_iter().enumerate().map(|(i, k)| {
-                            let name = kind_label(k.kind);
-                            let count = format::count(k.items.value as u64);
-                            let count = match k.items.value {
-                                1 => t!("life.n_item", count = count),
-                                _ => t!("life.n_items", count = count),
-                            };
-                            let chars = format::count(k.chars.value);
+        let list = match (d.page.kinds_at(self.step), context) {
+            (Some(kinds), Ok(context)) => {
+                let rows =
+                    kinds.into_iter().enumerate().flat_map(|(i, k)| {
+                        let name = kind_label(k.kind);
+                        let count = format::count(k.items.value as u64);
+                        let count = match k.items.value {
+                            1 => t!("life.n_item", count = count),
+                            _ => t!("life.n_items", count = count),
+                        };
+                        let chars = format::count(k.chars.value);
+                        let pale = (k.pale.value > 0).then(|| {
+                            let title = format!("{name}: {}", t!("life.k_pale_part"));
+                            let chars = format::count(k.pale.value);
+                            let chars = what(("life-kind-pale", i), &title, chars, k.pale.sources);
+                            line()
+                                .h(px(22.))
+                                .pl(px(18.))
+                                .text(Text::Caption)
+                                .text_color(t.ink_muted)
+                                .child(pale_swatch(k.kind, t))
+                                .child(div().flex_1().child(t!("life.tt_no_ref").to_string()))
+                                .child(chars)
+                        });
+                        let whole =
                             line()
                                 .child(kind_swatch(k.kind, t))
                                 .child(div().flex_1().min_w_0().truncate().child(name.clone()))
@@ -594,28 +634,29 @@ impl LifetimeView {
                                     &name,
                                     chars,
                                     k.chars.sources,
-                                )))
-                        });
-                    let total = t!("life.long_total").to_string();
-                    let sum = what(
-                        ("life-kind-total", 0),
-                        &total,
-                        format::count(context.chars.value),
-                        context.chars.sources.clone(),
-                    );
-                    list.children(rows).child(
-                        line()
-                            .border_b_0()
-                            .child(div().flex_1().child(total))
-                            .child(sum),
-                    )
-                }
-                _ => list.child(
-                    div()
-                        .flex()
-                        .child(unknown_tag(t!("life.nr").to_string(), t)),
-                ),
-            };
+                                )));
+                        std::iter::once(whole).chain(pale)
+                    });
+                let total = t!("life.long_total").to_string();
+                let sum = what(
+                    ("life-kind-total", 0),
+                    &total,
+                    format::count(context.chars.value),
+                    context.chars.sources.clone(),
+                );
+                list.children(rows).child(
+                    line()
+                        .border_b_0()
+                        .child(div().flex_1().child(total))
+                        .child(sum),
+                )
+            }
+            _ => list.child(
+                div()
+                    .flex()
+                    .child(unknown_tag(t!("life.nr").to_string(), t)),
+            ),
+        };
         match self.item {
             Some(_) => list.child(self.item_box(d, t).mt(px(14.)).border_t_1().w_full()),
             None => list,
@@ -700,6 +741,7 @@ impl LifetimeView {
                     .child(number("life-sel-size", size_text, Some(req), false, t)),
             )
             .child(span_text(r))
+            .children(reference_note(&d.page, row, t))
     }
 }
 
@@ -748,7 +790,8 @@ fn part_tip(d: &Data, cols: &Cols, scale: &Scale, (step, row): (usize, usize), t
         .border_color(t.ink)
         .text(Text::Data)
         .child(div().truncate().child(row_name(&r.name, d)))
-        .children(lines);
+        .children(lines)
+        .children(reference_note(&d.page, row, t));
     if top >= TIP_H {
         tip.bottom(px(scale.h - top + 8.))
     } else {
@@ -873,7 +916,7 @@ mod tests {
     #[test]
     fn bands_cover_the_stack() {
         let scale = Scale { max: 100, h: 124. };
-        let b = bands(&[10, 20, 0, 5, 40, 0, 25], &scale);
+        let b = bands(&[10, 20, 0, 5, 40, 0, 25], &[0; 7], &scale);
         let kinds: Vec<Kind> = b.iter().map(|b| b.0).collect();
         assert_eq!(
             kinds,
@@ -885,10 +928,43 @@ mod tests {
                 Kind::Output
             ]
         );
-        assert_eq!(b[0].2, scale.y(0));
-        assert_eq!(b[4].1, scale.y(100));
-        assert!(b.windows(2).all(|w| w[0].1 == w[1].2));
-        assert!(bands(&[0; 7], &scale).is_empty());
+        assert_eq!(b[0].3, scale.y(0));
+        assert_eq!(b[4].2, scale.y(100));
+        assert!(b.windows(2).all(|w| w[0].2 == w[1].3));
+        assert!(b.iter().all(|b| !b.1));
+        assert!(bands(&[0; 7], &[0; 7], &scale).is_empty());
+    }
+
+    #[test]
+    fn bands_split_into_solid_and_pale() {
+        let scale = Scale { max: 100, h: 124. };
+        let at = |kind: Kind, chars: u64| {
+            let mut k = [0; 7];
+            k[Kind::STACK.iter().position(|s| *s == kind).unwrap()] = chars;
+            k
+        };
+        let b = bands(&at(Kind::Result, 100), &at(Kind::Result, 60), &scale);
+        assert_eq!(
+            b,
+            [
+                (Kind::Result, false, scale.y(40), scale.y(0)),
+                (Kind::Result, true, scale.y(100), scale.y(40))
+            ]
+        );
+        // All of it, or none.
+        let all = at(Kind::Note, 100);
+        assert_eq!(
+            bands(&all, &all, &scale),
+            [(Kind::Note, true, scale.y(100), scale.y(0))]
+        );
+        assert_eq!(bands(&all, &[0; 7], &scale).len(), 1);
+    }
+
+    #[test]
+    fn thin_parts_have_no_mark() {
+        assert!(!has_mark((10., 15.), false));
+        assert!(has_mark((10., 16.), false));
+        assert!(has_mark((10., 12.), true));
     }
 
     #[test]
