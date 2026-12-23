@@ -114,6 +114,12 @@ impl DetailPane {
         cx.notify();
     }
 
+    /// Shows line `at` on its own, with no span to go back to.
+    pub fn open_alone(&mut self, at: &LineRef, cx: &mut Context<Self>) {
+        self.span = None;
+        self.open(at, cx);
+    }
+
     /// Shows a span of the timeline, in place of any line.
     pub fn show_span(&mut self, span: SpanView, cx: &mut Context<Self>) {
         self.span = Some(span);

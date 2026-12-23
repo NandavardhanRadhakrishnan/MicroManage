@@ -165,6 +165,27 @@ pub const AGENTS_RUNS: Split = Split {
     gapped: true,
 };
 
+/// Lifetime: the step card beside the items.
+pub const LIFETIME_STEP: Split = Split {
+    key: "lifetime.step",
+    axis: Axis::Horizontal,
+    sized: Side::Last,
+    default: 340.,
+    min: 260.,
+    // The item names and a few columns.
+    min_other: 560.,
+    gapped: true,
+};
+
+/// Lifetime: the prompt, output or a line, in the step card's place.
+pub const LIFETIME_PANE: Split = Split {
+    key: "lifetime.pane",
+    default: 520.,
+    min: 320.,
+    min_other: 460.,
+    ..LIFETIME_STEP
+};
+
 /// What a separator's handle carries while it is dragged.
 #[derive(Debug, Clone, Copy)]
 pub struct PaneDrag(&'static str);
@@ -401,6 +422,8 @@ mod tests {
             SOURCE_DETAIL.key,
             AGENTS_PANEL.key,
             AGENTS_RUNS.key,
+            LIFETIME_STEP.key,
+            LIFETIME_PANE.key,
         ];
         for (i, k) in keys.iter().enumerate() {
             assert!(k.contains('.'), "{k}");

@@ -1128,10 +1128,6 @@ life:
     en: "Prompt"
   tab_output:
     en: "Output"
-  cache_row:
-    en: "Cache reached here: %{read} of %{prompt} prompt tokens read from cache"
-  cache_cut_row:
-    en: "Cache cut short: %{read} of %{prompt} prompt tokens read from cache. Step %{prev} read %{prevread}."
   tag_new:
     en: "new"
   no_ref:
@@ -1212,12 +1208,36 @@ life:
     en: "%{agent} has not finished"
   cut_title:
     en: "Cache cut short at step %{step}"
-  cut_tools:
-    en: "The tool definitions changed at this step. The cache reached %{read} of %{prompt} prompt tokens. Step %{prev} read %{prevread}."
+  cut_body:
+    en: "The cache reached %{read} of %{prompt} prompt tokens. Step %{prev} read %{prevread}."
+  cut_shape:
+    en: "The system prompt or tool definitions changed at this step."
+  left_title:
+    en: "Items left the context at step %{step}"
+  left_body:
+    en: "%{count} items and %{chars} chars left the context."
+  left_body_one:
+    en: "1 item and %{chars} chars left the context."
+  reach_none:
+    en: "Nothing was read from the cache"
+  reach_item:
+    en: "Reached the end of step %{step}'s cache, at %{item}"
+  reach_unknown:
+    en: "Position not known"
+  nr_step_title:
+    en: "This step's prompt was not recorded"
+  nr_no_reference:
+    en: "The response does not name its request."
+  nr_no_request:
+    en: "The request it names is not in this file."
+  nr_no_message:
+    en: "A message in its request was not found in this file."
+  nr_no_shape:
+    en: "Its system prompt and tool definitions were not found in this file."
+  nr_format:
+    en: "Line %{line} has a format that is not known: %{reason}"
   compact_title:
     en: "Context compacted after step %{step}"
-  compact_body:
-    en: "%{count} items and %{chars} chars left the context. A summary of %{summary} chars arrived."
   sort_pos:
     en: "Position"
   sort_size:

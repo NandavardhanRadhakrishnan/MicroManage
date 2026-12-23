@@ -8,9 +8,9 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use gpui::{
-    AnyElement, Bounds, Context, Div, Global, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, Task,
-    UniformListScrollHandle, Window, div, px,
+    AnyElement, AppContext, Bounds, Context, Div, Entity, Global, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Render, ScrollHandle, ScrollStrategy, StatefulInteractiveElement,
+    Styled, Subscription, Task, UniformListScrollHandle, Window, div, px,
 };
 use micromanage_core::breakdown::{RunBreakdown, breakdown};
 use micromanage_core::index::Index;
@@ -20,9 +20,11 @@ use micromanage_core::run::Session;
 use micromanage_core::source::{LineRef, Source, SourceRole};
 use rust_i18n::t;
 
+use crate::detail_pane::{DetailEvent, DetailPane};
 use crate::format;
 use crate::lifetime_items::Cols;
 use crate::nav::{self, MARK_TIME, Page, SourceRequest, Tab};
+use crate::pane::{LIFETIME_PANE, LIFETIME_STEP};
 use crate::run_view::{lane_name, short_models};
 use crate::theme::{Text, TextStyle, Tokens, panel, space, tokens};
 use crate::widgets::{ButtonKind, ROW_GROUP, button, number, unknown_tag};
@@ -87,6 +89,17 @@ impl Order {
     }
 }
 
+/// What is beside the items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Side {
+    /// The selected step.
+    Card,
+    Prompt,
+    Output,
+    /// An item's line, or a call.
+    Detail,
+}
+
 /// The step `by` away, stopping at both ends.
 fn moved(step: usize, by: isize, count: usize) -> usize {
     step.saturating_add_signed(by).min(count.saturating_sub(1))
@@ -130,6 +143,12 @@ pub struct LifetimeView {
     reveal: bool,
     /// The columns' plot in window coordinates, from the last paint.
     pub(crate) plot: Rc<Cell<Bounds<Pixels>>>,
+    pub(crate) side: Side,
+    /// A line, a call or the step's output.
+    pub(crate) detail: Entity<DetailPane>,
+    pub(crate) prompt: UniformListScrollHandle,
+    pub(crate) card: ScrollHandle,
+    _detail: Subscription,
     _load: Task<()>,
 }
 
@@ -181,6 +200,12 @@ impl LifetimeView {
             })
             .ok();
         });
+        let detail = cx.new(|_| DetailPane::new());
+        let detail_sub = cx.subscribe(&detail, |v, _, e: &DetailEvent, cx| {
+            if let DetailEvent::Close = e {
+                v.show(Side::Card, cx);
+            }
+        });
         LifetimeView {
             session_id,
             title,
@@ -195,6 +220,11 @@ impl LifetimeView {
             scroll_x: 0.,
             reveal: true,
             plot: Rc::default(),
+            side: Side::Card,
+            detail,
+            prompt: UniformListScrollHandle::new(),
+            card: ScrollHandle::new(),
+            _detail: detail_sub,
             _load: load,
         }
     }
@@ -221,9 +251,13 @@ impl LifetimeView {
     }
 
     pub fn select_step(&mut self, step: usize, cx: &mut Context<Self>) {
+        if self.step != step {
+            self.card.set_offset(gpui::point(px(0.), px(0.)));
+        }
         self.step = step;
         self.reveal = true;
         self.keep(cx);
+        self.follow_step(cx);
         cx.notify();
     }
 
@@ -255,12 +289,26 @@ impl LifetimeView {
 
     /// Esc: closes the pane, then clears the item. False when neither is there.
     pub fn close(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.side != Side::Card {
+            self.show(Side::Card, cx);
+            return true;
+        }
         let had = self.item.take().is_some();
         if had {
             self.keep(cx);
             cx.notify();
         }
         had
+    }
+
+    /// Puts the card or a pane beside the items.
+    pub(crate) fn show(&mut self, side: Side, cx: &mut Context<Self>) {
+        self.side = side;
+        cx.notify();
+    }
+
+    pub(crate) fn subject(&self, d: &Data) -> String {
+        format!("{} · {}", d.agent_name(d.agent), self.title)
     }
 
     /// A number's request, for this agent.
@@ -275,7 +323,7 @@ impl LifetimeView {
         SourceRequest {
             occurrences: Default::default(),
             what: what.into(),
-            subject: format!("{} · {}", d.agent_name(d.agent), self.title),
+            subject: self.subject(d),
             value: value.into(),
             sources,
             marks,
@@ -504,7 +552,7 @@ impl LifetimeView {
 /// A dashed amber box: an optional tag, a title and lines under it.
 pub(crate) fn notice(
     tag: Option<String>,
-    title: impl Into<SharedString>,
+    title: impl IntoElement,
     lines: Vec<AnyElement>,
     t: &Tokens,
 ) -> Div {
@@ -525,14 +573,15 @@ pub(crate) fn notice(
             div()
                 .flex_1()
                 .min_w_0()
-                .child(div().text(Text::Heading).child(title.into()))
+                .child(div().text(Text::Heading).child(title))
                 .child(
                     div()
                         .flex()
                         .flex_wrap()
                         .gap_x(px(8.))
                         .text(Text::Data)
-                        .children(lines),
+                        // A line wraps at the box's edge.
+                        .children(lines.into_iter().map(|l| div().max_w_full().child(l))),
                 ),
         )
 }
@@ -565,7 +614,27 @@ impl Render for LifetimeView {
             return page.child(message(t!("life.no_steps").to_string()));
         }
         self.place_cols(d.page.life.steps.len());
-        page.child(div().flex_1().min_h_0().child(self.render_items(&d, cx)))
+        let split = match self.side {
+            Side::Card => LIFETIME_STEP,
+            _ => LIFETIME_PANE,
+        };
+        let items = split.other(div()).h_full().child(self.render_items(&d, cx));
+        let side = split
+            .sized(panel(t), cx)
+            .h_full()
+            .child(self.render_side(&d, cx));
+        page.child(
+            split.track(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(items)
+                    .child(split.gap())
+                    .child(side),
+                px(0.),
+            ),
+        )
     }
 }
 

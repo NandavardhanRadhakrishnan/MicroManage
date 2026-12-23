@@ -822,6 +822,9 @@ impl Render for Shell {
                 if v.stack.is_empty() && v.tab == Tab::Runs {
                     v.runs.update(cx, |s, cx| s.open_selected(cx));
                 }
+                if let Some(l) = v.lifetime() {
+                    l.update(cx, |l, cx| l.open_item(cx));
+                }
             }))
             .on_action(cx.listener(|v, _: &FitRun, _, cx| {
                 if let Some(r) = v.run() {
