@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "revision": 101,
-  "updated_at": "2026-12-23T19:51:43.6067970Z",
+  "revision": 102,
+  "updated_at": "2026-12-23T20:01:48.8461460Z",
   "updated_by": {
     "session": "20261223T191040Z-c1a0de",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "mid_feature",
-  "bottom_line": "The handoff view between a parent and its subagent is done (T-56). Moving delegation flags to the Lifetime page and removing the inspector (T-57) has started. Sprint work is on claude/zen-sagan-oe7ccv, not merged to main.",
+  "bottom_line": "Delegation flags are on the Lifetime page and the inspector is removed (T-57). Tool output summaries in the background (T-59) have started. Sprint work is on claude/zen-sagan-oe7ccv, not merged to main.",
   "current_feature": {
-    "task_id": "T-57",
-    "why": "The delegation inspector's features move to the Lifetime page, so one page shows an agent's whole story.",
-    "stopped_at": "T-56 is done; T-57 has not been started in code.",
-    "next_step": "List every inspector feature from the spec (D-24) and plan where each goes on the Lifetime page."
+    "task_id": "T-59",
+    "why": "The Tool outputs view needs a summary of every tool output across runs without slowing startup.",
+    "stopped_at": "Not started in code.",
+    "next_step": "Plan the table and the background pass, and measure startup first."
   },
   "recommended_next": {
-    "task_id": "T-57",
-    "reason": "It depends only on T-56, which is done, and removes a page the Lifetime page replaces."
+    "task_id": "T-59",
+    "reason": "Its dependencies T-39 and T-54 are complete, and it is the last sprint task that needs no design round."
   }
 }
