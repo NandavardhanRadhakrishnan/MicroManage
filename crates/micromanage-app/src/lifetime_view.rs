@@ -14,6 +14,7 @@ use gpui::{
     Styled, Subscription, Task, UniformListScrollHandle, Window, div, px,
 };
 use micromanage_core::breakdown::{RunBreakdown, breakdown};
+use micromanage_core::handoff::Handoff;
 use micromanage_core::index::Index;
 use micromanage_core::lifetime_page::{LifetimePage, Recorded, load_page};
 use micromanage_core::prices::default_table;
@@ -23,6 +24,7 @@ use rust_i18n::t;
 
 use crate::detail_pane::{DetailEvent, DetailPane};
 use crate::format;
+use crate::lifetime_handoff::{Handoffs, agent_handoffs};
 use crate::lifetime_items::{Cols, ROW_H};
 use crate::lifetime_motion::{Change, Motion, centred};
 use crate::lifetime_open::{Opened, after_close};
@@ -38,6 +40,8 @@ pub struct Data {
     pub run: RunBreakdown,
     pub page: LifetimePage,
     pub agent: usize,
+    /// The messages this agent received or sent, with its children's.
+    pub handoffs: Vec<Handoff>,
 }
 
 impl Data {
@@ -50,11 +54,13 @@ impl Data {
             return Ok(None);
         };
         let page = load_page(&session, agent)?;
+        let handoffs = agent_handoffs(&session, agent);
         Ok(Some(Data {
             session,
             run,
             page,
             agent,
+            handoffs,
         }))
     }
 
@@ -232,6 +238,8 @@ pub struct LifetimeView {
     pub(crate) detail: Entity<DetailPane>,
     pub(crate) prompt: UniformListScrollHandle,
     pub(crate) card: ScrollHandle,
+    /// The handoff view, in place of the items and the side.
+    pub(crate) handoff: Option<Handoffs>,
     _detail: Subscription,
     _load: Task<()>,
 }
@@ -314,6 +322,7 @@ impl LifetimeView {
             detail,
             prompt: UniformListScrollHandle::new(),
             card: ScrollHandle::new(),
+            handoff: None,
             _detail: detail_sub,
             _load: load,
         }
@@ -433,8 +442,12 @@ impl LifetimeView {
         self.scroll_x = self.cols.scroll;
     }
 
-    /// Esc: closes the pane, then clears the item. False when neither is there.
+    /// Esc: closes the handoff view or the pane, then clears the item. False
+    /// when none is there.
     pub fn close(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.close_handoff(cx) {
+            return true;
+        }
         if self.side != Side::Card {
             self.show(after_close(self.side), cx);
             return true;
@@ -451,6 +464,11 @@ impl LifetimeView {
     pub(crate) fn show(&mut self, side: Side, cx: &mut Context<Self>) {
         self.side = side;
         cx.notify();
+    }
+
+    /// The run's title, for pages opened from this one.
+    pub(crate) fn title_of(&self) -> String {
+        self.title.clone()
     }
 
     pub(crate) fn subject(&self, d: &Data) -> String {
@@ -758,6 +776,9 @@ impl Render for LifetimeView {
         let page = page.children(self.agent_notices(&d, t));
         if d.page.life.steps.is_empty() {
             return page.child(message(t!("life.no_steps").to_string()));
+        }
+        if self.handoff.is_some() {
+            return page.child(self.render_handoff(&d, cx));
         }
         self.place_cols(d.page.life.steps.len());
         // This frame draws where a motion ended, so only a running one needs

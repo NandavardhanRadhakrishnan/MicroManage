@@ -38,6 +38,7 @@ actions!(
         FitSelection,
         OpenRun,
         ToggleMode,
+        OpenBrief,
         NextMatch,
         CopyPath,
         Find,
@@ -94,6 +95,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("f", FitSelection, Some(NOT_TYPING)),
         KeyBinding::new("o", OpenRun, Some(NOT_TYPING)),
         KeyBinding::new("s", ToggleMode, Some(NOT_TYPING)),
+        KeyBinding::new("b", OpenBrief, Some(NOT_TYPING)),
         KeyBinding::new("n", NextMatch, Some(NOT_TYPING)),
         KeyBinding::new("c", CopyPath, Some(NOT_TYPING)),
         KeyBinding::new("?", Help, Some(NOT_TYPING)),
@@ -390,6 +392,7 @@ impl Shell {
                 (k("keys.rows"), k("shortcuts.steps")),
                 (k("keys.open"), k("shortcuts.open_item")),
                 (k("keys.mode"), k("shortcuts.mode")),
+                (k("keys.brief"), k("shortcuts.brief")),
                 (k("keys.esc"), k("shortcuts.back")),
                 (k("keys.page_back"), k("shortcuts.page_back")),
             ],
@@ -832,6 +835,11 @@ impl Render for Shell {
             .on_action(cx.listener(|v, _: &ToggleMode, _, cx| {
                 if let Some(l) = v.lifetime() {
                     l.update(cx, |l, cx| l.toggle_mode(cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &OpenBrief, _, cx| {
+                if let Some(l) = v.lifetime() {
+                    l.update(cx, |l, cx| l.open_brief(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &FitRun, _, cx| {

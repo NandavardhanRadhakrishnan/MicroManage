@@ -10,6 +10,7 @@ use gpui::{
 };
 use micromanage_core::breakdown::Call;
 use micromanage_core::context::NotRecorded;
+use micromanage_core::handoff::Which;
 use micromanage_core::lifetime::{CacheReach, Reach};
 use micromanage_core::lifetime_page::{Kind, Recorded};
 use micromanage_core::source::{Source, SourceRole};
@@ -18,6 +19,7 @@ use rust_i18n::t;
 
 use crate::detail_pane::{SpanSection, SpanView};
 use crate::format;
+use crate::lifetime_handoff::{CardLink, card_links};
 use crate::lifetime_items::{kind_swatch, row_name};
 use crate::lifetime_marks::reference_note;
 use crate::lifetime_open::opens_here;
@@ -430,6 +432,27 @@ impl LifetimeView {
         )
     }
 
+    /// The messages that reached the agent at this step, or that it handed
+    /// back, each opening the handoff view.
+    fn render_handoff_links(&self, d: &Data, cx: &mut Context<Self>) -> Option<Div> {
+        let t = tokens(cx);
+        let links = card_links(d, self.step);
+        if links.is_empty() {
+            return None;
+        }
+        let kind = |l: &CardLink| match l.which {
+            Which::Handback(_) => Kind::Handback,
+            _ => Kind::Message,
+        };
+        Some(section(t!("life.railway").to_string(), t).children(
+            links.into_iter().enumerate().map(|(i, l)| {
+                let (child, which) = (l.child, l.which);
+                let open = cx.listener(move |v, _, _, cx| v.open_handoff(child, which, cx));
+                entry("life-handoff", i, kind_swatch(kind(&l), t), l.text, t, open)
+            }),
+        ))
+    }
+
     fn render_new(&self, d: &Data, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
         let Some(new) = &d.page.steps[self.step].new else {
@@ -583,6 +606,7 @@ impl LifetimeView {
                     .flex_col()
                     .gap(px(14.))
                     .children(self.step_notices(d, t))
+                    .children(self.render_handoff_links(d, cx))
                     .children(self.render_selected(d, cx))
                     .child(self.render_new(d, cx))
                     .child(self.render_calls(d, cx))

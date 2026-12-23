@@ -105,8 +105,15 @@ A selection is shared by the heatmap, the trend and the runs table, and it stays
 | Arrival, Size | Sorts the rows. The selected item stays in view. With no item selected, Size starts at the largest item and Arrival at the first item new at the step. |
 | Scroll | Moves through the items |
 | Shift+scroll, or scroll sideways | Moves through the steps when they do not all fit |
-| Esc, or Close | Closes what is in the step card's place. A second Esc clears the item, a third goes back. |
+| Esc, or Close | Closes the handoff view or what is in the step card's place. A second Esc clears the item, a third goes back. |
 | Backspace | Goes back one page |
+| Click a link under Handoff in the step card, or B | Opens the handoff view in place of the items and the step card. B opens the brief: the agent's own when it is a subagent, or its first child's. |
+| Brief, Follow-up, Handback 1 | Switches the message. Each opens with the sender's items and the receiver's whole lifetime. |
+| Hover a sender's row | Lights its lines and dims the others. The tooltip lists each shared value, where it is in the item and in the message, and the receiver's steps that used it. |
+| Hover a value, in the message or under Shared values | Lights the sender's items that hold it |
+| Hover an entry under Found again | Lights the call on both sides. The tooltip gives each side's step and the characters read again. |
+| Linked, All | Above 40 sender steps only. Linked shows the items with a line and folds the rest into gap rows. All shows every item. |
+| Open <agent> at step N | Opens that agent's Lifetime page at the step |
 
 - When the step changes, Prompt and Output follow it. An opened item or call closes, and so does Prompt when the new step's prompt was not recorded.
 - Each agent keeps its step and item while the app is open. An agent opens at step 1 the first time.
@@ -194,6 +201,7 @@ Use Cmd in place of Ctrl on macOS. The shortcuts panel behind "?" is not drawn.
 | J, K | Next, previous step | Lifetime |
 | O | Open the selected item | Lifetime |
 | S | Switch between Items and Stacked | Lifetime |
+| B | Open the brief in the handoff view | Lifetime |
 | Backspace | Back one page, without closing a pane first | Any page opened from another |
 | Space | Select, or expand | Sign-off, search |
 | F, O | Mark finished, open anyway | Sign-off |

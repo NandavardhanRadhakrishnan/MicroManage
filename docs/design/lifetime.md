@@ -103,11 +103,11 @@ The sender's items, up to the step it sent from, are on the left. The receiver's
 
 - **A blue dashed line** joins a sender's item to the message when the message contains a value from that item. A value is a path, an identifier, a branch or a phrase. The match is exact, but that the message took the value from this item is a hint.
 - **An orange line** joins a sender's item to a receiver's item when the receiver made the same call (the same tool and the same input) after the message arrived, and the sender had finished that call before sending. This is exact. Calls are counted until the next handoff arrives.
-- **Hovering a blue line or a sender's row** dims the other lines and shows each shared value with:
+- **Hovering a sender's row** dims the other lines and shows each shared value with:
   - where it sits in the sender's item: "in the call at step 1" or "line 58 of this item"
   - which line of the message has it
   - whether the receiver used it in its calls afterwards, and at which steps
-- **Hovering an orange line** shows the call, the step on each side and the characters read again.
+- **Hovering an entry under Found again** lights its orange line and both rows, and shows the call, the step on each side and the characters read again. The lines themselves are not hover targets, because they cross each other and a hover on one would be ambiguous.
 - **The right panel** shows the message text with every shared value underlined. Hovering a value lights up every item it came from. Under it, "Found again" lists the orange lines. Each one carries its delegation flag when a detector made one (Rediscovery, Repeated work), or "Same call" when no detector covers it.
 - **What counts as a value:** paths, IDs, numbers and code names, such as a function, a header or a branch. Plain phrases do not count, so the sample brief shares 4 values with the orchestrator's context.
 
