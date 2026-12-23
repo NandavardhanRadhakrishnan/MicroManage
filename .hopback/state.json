@@ -1,22 +1,25 @@
 {
   "schema_version": 1,
-  "revision": 102,
-  "updated_at": "2026-12-23T20:01:48.8461460Z",
+  "revision": 103,
+  "updated_at": "2026-12-23T20:12:27.0180090Z",
   "updated_by": {
     "session": "20261223T191040Z-c1a0de",
     "agent": "claude-code"
   },
   "project_status": "active",
-  "mode": "mid_feature",
-  "bottom_line": "Delegation flags are on the Lifetime page and the inspector is removed (T-57). Tool output summaries in the background (T-59) have started. Sprint work is on claude/zen-sagan-oe7ccv, not merged to main.",
-  "current_feature": {
-    "task_id": "T-59",
-    "why": "The Tool outputs view needs a summary of every tool output across runs without slowing startup.",
-    "stopped_at": "Not started in code.",
-    "next_step": "Plan the table and the background pass, and measure startup first."
-  },
+  "mode": "between_features",
+  "bottom_line": "The sprint finished T-61, T-56, T-57 and T-59: the handoff view, delegation flags on the Lifetime page, and stored tool output summaries. The commits are only on claude/zen-sagan-oe7ccv in the session's container, because the push was refused.",
+  "blockers": [
+    "Pushing claude/zen-sagan-oe7ccv is refused with a 403: Claude's GitHub access to the repository needs reconnecting."
+  ],
   "recommended_next": {
-    "task_id": "T-59",
-    "reason": "Its dependencies T-39 and T-54 are complete, and it is the last sprint task that needs no design round."
-  }
+    "task_id": "T-58",
+    "reason": "T-59's summaries are stored, so the Tool outputs view can be designed against real fields and counts."
+  },
+  "alternatives": [
+    {
+      "task_id": "T-24",
+      "reason": "Flagged for review: the sign-off screen it fixes no longer exists, so it can probably be cancelled."
+    }
+  ]
 }
