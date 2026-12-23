@@ -3,7 +3,9 @@
 // Until the pass that uses it is in.
 #![allow(dead_code)]
 
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::sync::Arc;
 
 use serde_json::Value as Json;
 
@@ -59,8 +61,7 @@ fn is_value(run: &str) -> bool {
 
 /// Whether a whole JSON string or number is a value.
 fn is_json_value(text: &str) -> bool {
-    let phrase = || text.contains(' ') && text.contains(letter_or_digit);
-    long_enough(text) && (has_mark(text) || phrase())
+    long_enough(text) && text.contains(is_word) && (text.contains(' ') || has_mark(text))
 }
 
 /// Calls `f` with every string and number, and the field it is in.
@@ -107,6 +108,82 @@ fn json_values(text: &str) -> Option<Vec<(String, String)>> {
         }
     });
     Some(out)
+}
+
+/// The values in which a run stands.
+#[derive(Clone, Default)]
+struct Filed {
+    /// The value that is this run and nothing else.
+    whole: Option<u32>,
+    /// Longer values, and where this run starts in each.
+    phrases: Vec<(u32, usize)>,
+}
+
+/// Every value of one agent, each with a number.
+#[derive(Clone, Default)]
+struct Vocabulary {
+    values: Vec<Arc<str>>,
+    ids: HashMap<Arc<str>, u32>,
+    runs: HashMap<String, Filed>,
+}
+
+impl Vocabulary {
+    /// The same text always gets the same number.
+    fn add(&mut self, value: &str) -> u32 {
+        if let Some(&id) = self.ids.get(value) {
+            return id;
+        }
+        let id = self.values.len() as u32;
+        let text: Arc<str> = value.into();
+        self.values.push(text.clone());
+        self.ids.insert(text, id);
+        // One run is enough to find a value by. The one with the fewest values
+        // so far keeps thousands of similar values from being tried in turn.
+        let filed = |r: &Range<usize>| {
+            let f = self.runs.get(&value[r.clone()]);
+            (f.map_or(0, |f| f.phrases.len()), usize::MAX - r.len())
+        };
+        if let Some(r) = runs(value).min_by_key(filed) {
+            let f = self.runs.entry(value[r.clone()].to_string()).or_default();
+            if r.len() == value.len() {
+                f.whole = Some(id);
+            } else {
+                f.phrases.push((id, r.start));
+            }
+        }
+        id
+    }
+
+    /// The values that appear whole in `text`, each once, in order of first
+    /// appearance. Whole: no run of `text` crosses the value's start or end.
+    fn find(&self, text: &str) -> Vec<u32> {
+        let all: Vec<Range<usize>> = runs(text).collect();
+        let crossed = |at: usize| {
+            let i = all.partition_point(|r| r.end <= at);
+            all.get(i).is_some_and(|r| r.start < at)
+        };
+        let mut found: Vec<(usize, u32)> = Vec::new();
+        for r in &all {
+            let Some(f) = self.runs.get(&text[r.clone()]) else {
+                continue;
+            };
+            found.extend(f.whole.map(|id| (r.start, id)));
+            for &(id, offset) in &f.phrases {
+                let value = self.values[id as usize].as_bytes();
+                if let Some(start) = r.start.checked_sub(offset)
+                    && text.as_bytes()[start..].starts_with(value)
+                    && !crossed(start)
+                    && !crossed(start + value.len())
+                {
+                    found.push((start, id));
+                }
+            }
+        }
+        found.sort_unstable();
+        let mut seen = HashSet::new();
+        found.retain(|(_, id)| seen.insert(*id));
+        found.into_iter().map(|(_, id)| id).collect()
+    }
 }
 
 #[cfg(test)]
@@ -181,5 +258,104 @@ mod tests {
         ] {
             assert_eq!(json_values(t), None, "{t}");
         }
+    }
+
+    /// The values found in `text`, out of `values`.
+    fn found(values: &[&str], text: &str) -> Vec<String> {
+        let mut v = Vocabulary::default();
+        for value in values {
+            v.add(value);
+        }
+        let name = |id: u32| values.iter().find(|x| v.clone().add(x) == id).unwrap();
+        v.find(text)
+            .into_iter()
+            .map(|id| name(id).to_string())
+            .collect()
+    }
+
+    fn check(value: &str, inside: &[&str], outside: &[&str]) {
+        for t in inside {
+            assert_eq!(found(&[value], t), [value], "{t}");
+        }
+        for t in outside {
+            assert!(found(&[value], t).is_empty(), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_run_matches_only_itself() {
+        check(
+            "src/a.rs",
+            &[
+                "cat src/a.rs, then",
+                "(src/a.rs)",
+                "src/a.rs",
+                "Read src/a.rs.",
+            ],
+            &["src/a.rs:12", "lib/src/a.rs", "src/a.rs.bak"],
+        );
+    }
+
+    #[test]
+    fn a_phrase_matches_whole() {
+        check(
+            "Notice period",
+            &[
+                "The Notice period.",
+                "\"Notice period\"",
+                "Notice period",
+                "Notice Notice period",
+            ],
+            &[
+                "Notice period_2",
+                "xNotice period",
+                "Notice  period",
+                "Notice perio",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_phrase_can_have_marks_at_its_ends() {
+        check("(see b_1)", &["x (see b_1) y"], &["see b_1"]);
+        check(
+            "--dry run",
+            &["cmd --dry run"],
+            &["--dry-run", "x--dry run"],
+        );
+    }
+
+    #[test]
+    fn other_alphabets_are_safe() {
+        check(
+            "été chaud",
+            &["🙂été chaud🙂"],
+            &["é🙂", "🙂 chaud", "chaud"],
+        );
+    }
+
+    #[test]
+    fn each_value_is_found_once() {
+        assert_eq!(found(&["a_11", "b_11"], "b_11 a_11 b_11"), ["b_11", "a_11"]);
+        assert_eq!(found(&["a_11", "a_11"], "a_11"), ["a_11"]);
+    }
+
+    #[test]
+    fn many_phrases_are_filed_by_run() {
+        let mut v = Vocabulary::default();
+        let ids: Vec<u32> = (0..20_000)
+            .map(|n| v.add(&format!("item {n} done")))
+            .collect();
+        let text: Vec<String> = (0..200).map(|n| format!("item {} done", n * 97)).collect();
+        let want: Vec<u32> = (0..200).map(|n| ids[n * 97]).collect();
+        assert_eq!(v.find(&text.join("\n")), want);
+        let most = v.runs.values().map(|f| f.phrases.len()).max().unwrap();
+        assert!(most < 10, "{most} phrases under one run");
+    }
+
+    #[test]
+    fn a_json_value_needs_a_letter_or_digit() {
+        assert!(!is_json_value("////"));
+        assert!(!is_json_value("-- --"));
     }
 }
