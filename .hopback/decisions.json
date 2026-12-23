@@ -618,6 +618,28 @@
       "decided_at": "2026-12-23T17:49:03.5427347Z",
       "source_session": "20261223T161812Z-168827",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-32",
+      "title": "Who implements the sprint tasks (T-61, T-56, T-57, T-59, T-24)?",
+      "status": "decided",
+      "context": "D-26 gives the Lifetime tasks to Codex, and D-31 made an exception for T-55 only. On 2026-12-23 the developer told Claude Code to pick the next tasks and keep implementing them while they are away.",
+      "options": [
+        {
+          "name": "Claude Code, in this session",
+          "tradeoffs": "the developer asked for it; Codex is not available here"
+        },
+        {
+          "name": "Codex",
+          "tradeoffs": "follows D-26"
+        }
+      ],
+      "created_at": "2026-12-23T19:10:40.1325780Z",
+      "source_session": "20261223T191040Z-c1a0de",
+      "recorded_by": "claude-code",
+      "decision": "Claude Code, in this session",
+      "rationale": "Developer's instruction for this sprint. Work lands on claude/zen-sagan-oe7ccv, not main.",
+      "decided_at": "2026-12-23T19:10:40.1325780Z"
     }
   ]
 }

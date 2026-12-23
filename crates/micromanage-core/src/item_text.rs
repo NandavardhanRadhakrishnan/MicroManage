@@ -36,14 +36,37 @@ pub struct TextMark {
     pub value: usize,
 }
 
+/// The item's line no longer holds the text the page was built from.
+#[derive(Debug)]
+pub struct Changed;
+
+impl std::fmt::Display for Changed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the line no longer holds this item")
+    }
+}
+
+impl std::error::Error for Changed {}
+
+/// Whether `item_text` failed because the transcript changed after the page
+/// was built.
+pub fn is_changed(e: &std::io::Error) -> bool {
+    e.get_ref().is_some_and(|e| e.is::<Changed>())
+}
+
 /// Reads the item's transcript line again. `Ok(None)` when the item is not one
-/// text, or when its line no longer holds it.
+/// text, such as a result that is only an image, or a message whose line no
+/// longer holds it. A tool's result, which is always found by its call's id,
+/// is an error that `is_changed` names when its line no longer holds it.
 pub fn item_text(page: &LifetimePage, row: usize) -> std::io::Result<Option<ItemText>> {
     let Some(item) = page.life.items.get(row) else {
         return Ok(None);
     };
     let result = matches!(item.kind, ItemKind::ToolResult { .. });
     if !result && !matches!(item.kind, ItemKind::Message(_) | ItemKind::Note) {
+        return Ok(None);
+    }
+    if result && item.chars == 0 {
         return Ok(None);
     }
     for s in &item.sources {
@@ -57,7 +80,29 @@ pub fn item_text(page: &LifetimePage, row: usize) -> std::io::Result<Option<Item
             return Ok(Some(marked(&text, result, &item.trace)));
         }
     }
+    if result {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            Changed,
+        ));
+    }
     Ok(None)
+}
+
+/// Characters as `lifetime` counts a result's: its text blocks, not the line
+/// breaks that join them.
+fn result_chars(content: &Json) -> u64 {
+    let count = |s: &str| s.chars().count() as u64;
+    match content {
+        Json::String(s) => count(s),
+        Json::Array(parts) => parts
+            .iter()
+            .filter(|b| b["type"] == "text")
+            .filter_map(|b| b["text"].as_str())
+            .map(count)
+            .sum(),
+        _ => 0,
+    }
 }
 
 /// The item's text, wherever it is in a transcript line.
@@ -66,7 +111,9 @@ fn text_in<'a>(v: &'a Json, item: &Item) -> Option<Cow<'a, str>> {
         && v["type"] == "tool_result"
         && v["tool_use_id"] == tool_use_id.as_str()
     {
-        return Some(result_text(&v["content"]));
+        let text = result_text(&v["content"]);
+        let same = result_chars(&v["content"]) == item.chars && text.starts_with(&item.preview);
+        return same.then_some(text);
     }
     match v {
         Json::String(s)
@@ -376,14 +423,47 @@ mod tests {
         assert!(item_text(&p, call_row(&p, "Read")).is_err());
     }
 
+    fn changed(r: std::io::Result<Option<ItemText>>) -> bool {
+        r.is_err_and(|e| is_changed(&e))
+    }
+
     #[test]
-    fn a_changed_line_is_none() {
+    fn a_changed_line_cannot_be_read() {
         let (_dir, file, p) = with_result(json!("RATE_MAX"));
         let row = call_row(&p, "Read");
         std::fs::write(&file, "{}\n".repeat(30)).unwrap();
-        assert_eq!(item_text(&p, row).unwrap(), None);
+        assert!(changed(item_text(&p, row)));
         std::fs::write(&file, "{}\n").unwrap();
-        assert_eq!(item_text(&p, row).unwrap(), None);
+        assert!(changed(item_text(&p, row)));
+    }
+
+    #[test]
+    fn a_rewritten_result_cannot_be_read() {
+        let (_dir, file, p) = with_result(json!("RATE_MAX here"));
+        let row = call_row(&p, "Read");
+        let text = std::fs::read_to_string(&file).unwrap();
+        // The same size, so only the text tells them apart.
+        std::fs::write(&file, text.replace("RATE_MAX here", "RATE_MAX gone")).unwrap();
+        assert!(changed(item_text(&p, row)));
+        std::fs::write(
+            &file,
+            text.replace("RATE_MAX here", "RATE_MAX here, longer"),
+        )
+        .unwrap();
+        assert!(changed(item_text(&p, row)));
+    }
+
+    #[test]
+    fn a_result_that_is_only_an_image_is_not_one_text() {
+        let image = json!([{"type": "image", "source": {"data": "RATE_MAX"}}]);
+        let (_dir, _, p) = with_result(image);
+        assert_eq!(item_text(&p, call_row(&p, "Read")).unwrap(), None);
+    }
+
+    #[test]
+    fn other_errors_are_not_a_change() {
+        let e = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert!(!is_changed(&e));
     }
 
     #[test]

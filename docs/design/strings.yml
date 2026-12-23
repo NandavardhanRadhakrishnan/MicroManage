@@ -1226,6 +1226,8 @@ life:
     en: "This agent has no steps."
   read_failed:
     en: "The transcript could not be read: %{detail}"
+  item_changed:
+    en: "The transcript has changed since this page opened. Open the agent again to see it."
   unf_title:
     en: "%{agent} has not finished"
   cut_title:

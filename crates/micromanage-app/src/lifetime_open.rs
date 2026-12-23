@@ -1,6 +1,7 @@
 //! A tool's result or a handback, opened beside the items: its text with the
 //! values the agent wrote again later marked, and where it wrote them.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -11,10 +12,10 @@ use gpui::{
     UnderlineStyle, div, prelude::FluentBuilder, px, relative, uniform_list,
 };
 use gpui_component::tooltip::Tooltip;
-use micromanage_core::item_text::{ItemText, TextLine, item_text};
+use micromanage_core::item_text::{ItemText, TextLine, is_changed, item_text};
 use micromanage_core::lifetime_page::Kind;
 use micromanage_core::references::{Match, Place, Trace, Written};
-use micromanage_core::source::LineRef;
+use micromanage_core::source::{LineRef, Source};
 use rust_i18n::t;
 
 use crate::format;
@@ -39,6 +40,8 @@ pub(crate) struct Opened {
     /// Or why it could not be read.
     text: Result<ItemText, String>,
     later: Arc<Vec<Later>>,
+    /// The item's lines and every line that referenced it, for the share.
+    share_sources: Vec<Source>,
     list: ListState,
 }
 
@@ -93,8 +96,13 @@ fn line_steps(trace: &Trace, line: &TextLine) -> Vec<usize> {
 /// The part of a line that is shown, and whether it was cut.
 fn cut(line: &TextLine) -> (&str, Vec<Range<usize>>, bool) {
     let text = clip(&line.text, LINE_CHARS);
-    let marks = line.marks.iter().map(|m| m.range.clone());
-    let marks = marks.filter(|r| r.end <= text.len()).collect();
+    // A mark that crosses the cut is underlined up to it. `clip` cuts on a
+    // character, so the end stays on one.
+    let marks = line
+        .marks
+        .iter()
+        .map(|m| m.range.start..m.range.end.min(text.len()));
+    let marks = marks.filter(|r| !r.is_empty()).collect();
     (text, marks, text.len() < line.text.len())
 }
 
@@ -110,6 +118,27 @@ fn share(d: &Data, row: usize) -> Option<String> {
         Place::Field(_) => t!("life.ref_fields", k = k, n = n),
     };
     Some(at_least(trace, share.to_string()))
+}
+
+/// The item's lines, then each line under "Referenced later" once, in order.
+fn share_sources(own: &[Source], later: &[Later]) -> Vec<Source> {
+    let mut seen: HashSet<&LineRef> = own.iter().map(|s| &s.at).collect();
+    let mut out = own.to_vec();
+    for l in later {
+        if seen.insert(&l.at) {
+            out.push(counted(&l.at));
+        }
+    }
+    out
+}
+
+/// What the pane says when an item cannot be read.
+fn read_failed(e: &std::io::Error) -> String {
+    if is_changed(e) {
+        t!("life.item_changed").to_string()
+    } else {
+        t!("life.read_failed", detail = e.to_string()).to_string()
+    }
 }
 
 /// Whether an item of this kind opens here. The others open their line.
@@ -210,7 +239,7 @@ impl LifetimeView {
         let text = match item_text(&d.page, row) {
             Ok(None) => return false,
             Ok(Some(text)) => Ok(text),
-            Err(e) => Err(t!("life.read_failed", detail = e.to_string()).to_string()),
+            Err(e) => Err(read_failed(&e)),
         };
         let lines = text.as_ref().map_or(&[][..], |t| &t.lines);
         let list = ListState::new(lines.len(), ListAlignment::Top, px(200.));
@@ -220,10 +249,12 @@ impl LifetimeView {
                 offset_in_item: px(0.),
             });
         }
+        let later = later(d, row);
         self.opened = Some(Rc::new(Opened {
             row,
             text,
-            later: Arc::new(later(d, row)),
+            share_sources: share_sources(&d.page.rows[row].sources, &later),
+            later: Arc::new(later),
             list,
         }));
         self.show(Side::Item, cx);
@@ -263,12 +294,7 @@ impl LifetimeView {
         .to_string();
         let req = self.request(d, name.clone(), size.clone(), r.sources.clone(), &[]);
         let share = share(d, row).map(|text| {
-            let mut sources = r.sources.clone();
-            for m in o.later.iter().map(|l| counted(&l.at)) {
-                if !sources.contains(&m) {
-                    sources.push(m);
-                }
-            }
+            let sources = o.share_sources.clone();
             let req = self.request(d, name.clone(), text.clone(), sources, &[]);
             div()
                 .text_color(t.hint)
@@ -450,6 +476,53 @@ mod tests {
         ] {
             assert_eq!(after_close(side), Side::Card);
         }
+    }
+
+    #[test]
+    fn a_mark_across_the_cut_is_underlined_up_to_it() {
+        use micromanage_core::item_text::TextMark;
+        let line = TextLine {
+            text: format!("{}b_11 and more", "é".repeat(LINE_CHARS - 2)),
+            marks: vec![TextMark {
+                range: 3_996..4_000,
+                value: 0,
+            }],
+        };
+        let (text, marks, was_cut) = cut(&line);
+        assert!(was_cut);
+        assert_eq!(&text[marks[0].clone()], "b_");
+    }
+
+    #[test]
+    fn share_sources_name_each_line_once() {
+        let at = |line| LineRef {
+            file: "a.jsonl".into(),
+            line,
+        };
+        let own = vec![counted(&at(1))];
+        let later: Vec<Later> = [1, 4, 4, 2, 4]
+            .into_iter()
+            .map(|line| Later {
+                step: 0,
+                what: String::new(),
+                at: at(line),
+            })
+            .collect();
+        let lines: Vec<u32> = share_sources(&own, &later)
+            .iter()
+            .map(|s| s.at.line)
+            .collect();
+        assert_eq!(lines, [1, 4, 2]);
+    }
+
+    #[test]
+    fn a_changed_transcript_says_so() {
+        use micromanage_core::item_text::Changed;
+        use std::io::{Error, ErrorKind};
+        let changed = read_failed(&Error::new(ErrorKind::InvalidData, Changed));
+        assert_eq!(changed, t!("life.item_changed"));
+        let other = read_failed(&Error::from(ErrorKind::NotFound));
+        assert!(other.starts_with("The transcript could not be read"));
     }
 
     #[test]

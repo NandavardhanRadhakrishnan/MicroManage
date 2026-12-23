@@ -74,6 +74,8 @@ The same segments drop into their step's column and stack. Each segment's height
   - The text opens just above the first marked line. JSON is shown indented, with one field per line.
   - "2 of 3 lines with new values referenced" counts only the lines, or fields, with a value that was new to the context.
   - A step under "Referenced later" opens the line the agent wrote. Close goes back to the item.
+  - A result that is only an image, or has no text, opens its transcript line instead.
+  - When the transcript has changed since the page opened, the pane says so instead of marking text the references were not found in. A value that crosses the 2,000-character cut of a line is underlined up to the cut.
 
 ## A long agent
 
