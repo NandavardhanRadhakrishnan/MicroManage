@@ -7,9 +7,12 @@
   "native_session_id": "5956a369-8e41-490b-a74d-e57e1f894a5c",
   "name": "hopback build: T-48 Brainstorm: features for debugging agent",
   "objective_task_id": "T-48",
-  "status": "active",
+  "status": "parked",
   "launched": true,
   "started_at": "2026-12-23T09:39:56.8029999Z",
+  "ended_at": "2026-12-23T13:18:25.9435863Z",
+  "parked_at": "2026-12-23T13:18:16.6057699Z",
+  "handoff": "sessions/20261223T093956Z-fc3309.md",
   "checkpoints": [
     {
       "at": "2026-12-23T10:29:53.3238241Z",

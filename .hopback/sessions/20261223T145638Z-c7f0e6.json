@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "20261223T145638Z-c7f0e6",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "codex",
+  "name": "hopback build: T-52 Lifetime page: Items view and step card",
+  "objective_task_id": "T-52",
+  "status": "interrupted",
+  "launched": true,
+  "started_at": "2026-12-23T14:56:38.461295Z",
+  "ended_at": "2026-12-23T14:56:45.4135705Z"
+}

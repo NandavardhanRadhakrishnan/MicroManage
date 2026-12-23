@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "20261223T141311Z-0522ef",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "ee8d75ec-b0d7-46df-bc21-ef8d56c7f790",
+  "status": "parked",
+  "launched": false,
+  "started_at": "2026-12-23T14:13:11.2056323Z",
+  "parked_at": "2026-12-23T14:49:44.9936301Z",
+  "handoff": "sessions/20261223T141311Z-0522ef.md",
+  "checkpoints": [
+    {
+      "at": "2026-12-23T14:28:55.8978907Z",
+      "file": "sessions/20261223T141311Z-0522ef.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-23T14:48:02.261707Z",
+      "file": "sessions/20261223T141311Z-0522ef.checkpoint-2.md"
+    }
+  ]
+}

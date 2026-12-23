@@ -1,26 +1,28 @@
 {
   "schema_version": 1,
-  "revision": 84,
-  "updated_at": "2026-12-23T13:14:04.8607827Z",
+  "revision": 92,
+  "updated_at": "2026-12-23T15:15:49.5771097Z",
   "updated_by": {
-    "session": "20261223T093956Z-fc3309",
+    "session": "20261223T145658Z-58e1b8",
     "agent": "claude-code"
   },
   "project_status": "active",
-  "mode": "between_features",
-  "bottom_line": "Search is committed and the Lifetime design is merged. The first Lifetime plan (T-49 to T-51, core only) is written and waits for your review before Codex starts.",
+  "mode": "mid_feature",
+  "bottom_line": "The T-52 plan for the Lifetime page is written and approved. No code yet; Codex starts at Task 1. The Lifetime core (T-49 to T-51) is committed locally, not pushed.",
+  "current_feature": {
+    "task_id": "T-52",
+    "why": "First screen of the Lifetime page, which T-53 and T-55 to T-57 build on.",
+    "stopped_at": "Plan approved: docs/superpowers/plans/2026-12-23-lifetime-page-items.md (uncommitted). No code changed.",
+    "next_step": "Codex (gpt-6.3-astra, medium effort) implements Task 1, item previews and spans in lifetime.rs."
+  },
   "recommended_next": {
-    "task_id": "T-39",
-    "reason": "First in the agreed build order: fix the startup delay so Lifetime is measured against a good baseline. It needs profiling, not a plan."
+    "task_id": "T-52",
+    "reason": "The plan is approved and ready to implement."
   },
   "alternatives": [
     {
-      "task_id": "T-49",
-      "reason": "Task 1 of the Lifetime core plan, once the plan is approved; small and independent of T-39"
-    },
-    {
-      "decision_id": "D-22",
-      "reason": "the five Search choices are committed as built; confirm or change them when you have time"
+      "task_id": "T-54",
+      "reason": "Visible references build only on T-51 core types."
     }
   ]
 }

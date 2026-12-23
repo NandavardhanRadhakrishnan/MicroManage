@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "20261223T131839Z-e36f1a",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "codex",
+  "native_session_id": "01a2a30d-ea9d-7512-a681-36dcaf7645be",
+  "name": "hopback build: T-39 Reduce startup delay when runs are alrea",
+  "objective_task_id": "T-39",
+  "status": "interrupted",
+  "launched": true,
+  "started_at": "2026-12-23T13:18:39.311316Z",
+  "ended_at": "2026-12-23T14:56:33.0437847Z",
+  "checkpoints": [
+    {
+      "at": "2026-12-23T13:31:42.1238006Z",
+      "file": "sessions/20261223T131839Z-e36f1a.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-23T13:33:37.8590663Z",
+      "file": "sessions/20261223T131839Z-e36f1a.checkpoint-2.md"
+    },
+    {
+      "at": "2026-12-23T14:05:53.173461Z",
+      "file": "sessions/20261223T131839Z-e36f1a.checkpoint-3.md"
+    }
+  ]
+}

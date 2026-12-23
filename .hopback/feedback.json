@@ -633,10 +633,55 @@
         "T-42"
       ],
       "status": "answered",
-      "answer": "No new tab. A new Lifetime page per agent opens from the run timeline; Agents gains a tool output view for the cross-run trend; the other screens gain links or small fixes. No backlog screen is replaced: T-39 should come before storing the cross-run data, T-40 and T-42 are unaffected, T-24 is unrelated. Placement is proposed, awaiting the developer's pick.",
+      "answer": "No new tab. Lifetime is a new page opened from the run timeline and replaces the delegation inspector (D-24). Agents gains a Tool outputs view for the across-runs trend. Runs, Compare, Search and Settings do not change. T-39 comes first; T-40 and T-42 are unaffected; T-24 is unrelated and probably obsolete.",
       "created_at": "2026-12-23T10:17:42.4040031Z",
-      "updated_at": "2026-12-23T10:17:42.4040031Z",
+      "updated_at": "2026-12-23T13:18:16.0710305Z",
       "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-44",
+      "type": "question",
+      "text": "how do i ask the hopback to do all the tasks one after the other",
+      "about": [
+        "T-39",
+        "T-49",
+        "T-50",
+        "T-51"
+      ],
+      "status": "answered",
+      "answer": "Hopback starts one task per build session and has no queue. Start a Codex build session on T-39 and ask it to continue with T-49, T-50 and T-51, with a commit and checkpoint after each. Later tasks still need plans or a design.",
+      "created_at": "2026-12-23T13:18:16.1874456Z",
+      "updated_at": "2026-12-23T13:18:16.1874456Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-45",
+      "type": "question",
+      "text": "why did the inital start up take time ?",
+      "about": [
+        "T-39"
+      ],
+      "status": "answered",
+      "answer": "On an existing index, startup was 6.25 s median: 4.77 s Git history (two git processes per CLAUDE.md or agent file, run one after another) and 0.97 s loading sessions (SQLite sorted rows carrying large outcome JSON). T-39 runs git log alone, 4 at a time, and sorts in memory: 3.09 s, of which Git 2.23 s. Git history is still the largest part.",
+      "created_at": "2026-12-23T14:48:11.260517Z",
+      "updated_at": "2026-12-23T14:48:11.260517Z",
+      "source_session": "20261223T141311Z-0522ef",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-46",
+      "type": "question",
+      "text": "why is there python ?",
+      "about": [
+        "T-52"
+      ],
+      "status": "answered",
+      "answer": "In the T-52 plan, only for scripts/gen_fixtures.py, the existing developer script that writes the synthetic test transcripts. The plan adds a --long option to it, to make a 400-step session for a manual check. The repo also uses Python in scripts/package.py for release packaging. The app itself contains no Python and does not need it to compile or run.",
+      "created_at": "2026-12-23T15:09:10.9020177Z",
+      "updated_at": "2026-12-23T15:09:15.2554274Z",
+      "source_session": "20261223T145658Z-58e1b8",
       "recorded_by": "claude-code"
     }
   ]

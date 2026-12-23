@@ -410,7 +410,7 @@
     {
       "id": "D-22",
       "title": "Keep the Search choices made while building T-43 to T-47?",
-      "status": "open",
+      "status": "decided",
       "context": "Made while the developer was away; implemented and tested, not committed. (1) New '=' prefix for a literal whole-value match; sidebar clicks on target, or on values holding '*', use it so counts match results. (2) is_error, permission and result_chars sit on both the call's row and its result's row, like tool and duration, so is_error:true counts a failed call twice unless kind: is given; input.* is only on tool_use rows. (3) A bare 'foo*' now means 'starts with foo'; it used to compile to 'ends with foo'. (4) Tool input strings are clipped to 2,000 characters instead of leaving out content/old_string/new_string (index +18%). (5) Sidebar shows output tokens only, labelled 'N output'.",
       "options": [
         {
@@ -422,7 +422,10 @@
           "tradeoffs": "name which; each is a small, local change in search/ or discover.rs"
         }
       ],
+      "decision": "Keep all five",
+      "rationale": "Developer confirmed the Search choices as built and committed.",
       "created_at": "2026-12-22T17:46:11.1726172Z",
+      "decided_at": "2026-12-23T14:54:00.6414721Z",
       "source_session": "20261222T164901Z-7972fa",
       "recorded_by": "claude-code"
     },
@@ -492,6 +495,32 @@
       "created_at": "2026-12-23T13:06:23.9568486Z",
       "decided_at": "2026-12-23T13:06:23.9568486Z",
       "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-27",
+      "title": "How should Lifetime treat responses copied from another chat whose request lives in that chat's file?",
+      "status": "decided",
+      "context": "lifetime_check on the local folder (2026-12-23): 137 steps name a request that does not rebuild, all NoRequest, in 2 main files, version 2.1.317. Each is a response copied from an earlier chat in another project folder; its api-request lines stayed in the original file, where the same step rebuilds. The plan expected 0 and says not to change the rules to fit.",
+      "options": [
+        {
+          "name": "New reason 'copied from another chat'",
+          "tradeoffs": "add NotRecorded::Copied using agent.copies; the copy shows usage only and the original keeps the context"
+        },
+        {
+          "name": "Rebuild from the owning file",
+          "tradeoffs": "follow the copy to the file holding the request; more reading per load, and items would come from another chat"
+        },
+        {
+          "name": "Leave as NoRequest",
+          "tradeoffs": "no work; these steps look like missing data"
+        }
+      ],
+      "decision": "Leave as NoRequest",
+      "rationale": "Developer's call: copied responses keep the plain 'request missing' reason; no new work.",
+      "created_at": "2026-12-23T14:28:38.637236Z",
+      "decided_at": "2026-12-23T14:47:51.0193614Z",
+      "source_session": "20261223T141311Z-0522ef",
       "recorded_by": "claude-code"
     }
   ]
