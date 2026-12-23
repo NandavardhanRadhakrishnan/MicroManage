@@ -719,6 +719,67 @@ def lifetime_sessions():
         yield session
 
 
+def references_session():
+    """Values that the agent writes again later, and some that it does not."""
+    session = Session("-work-beta", "l-refs", 30, cwd="/work/beta")
+    t = session.main
+
+    def record(kind, **fields):
+        t.raw(dict(t._base("api-request" + kind), **fields))
+
+    report = {"by_file": {"src/only.rs": 3},
+              "files": [{"label": "Notice period", "path": "src/limits.rs"},
+                        {"label": "Grace days", "path": "src/extra.rs"}],
+              "ok": True, "pct": 71.4}
+    steps = [
+        ([("tool_use", "Read", {"file_path": "src/limits.rs"})],
+         "fn burst_limit() {\nRATE_MAX = 4096\nplain words here\nretryAfter src/limits.rs"),
+        ([("text", "burst_limit uses RATE_MAX."), ("tool_use", "mcp__ci__report", {"run": "run_77"})],
+         json.dumps(report, separators=(",", ":"))),
+        ([("text", "The Notice period is 71.45"),
+          ("tool_use", "Edit", {"file_path": "src/limits.rs", "new_string": "8192", "old_string": "4096"})],
+         "Updated src/limits.rs and src/only.rs"),
+        ([("text", "Done")], None),
+        ([("text", "RATE_MAX and 4096 stay")], None),
+    ]
+    shape = {"system": [{"type": "text", "text": "Review files"}],
+             "tools": [{"name": name, "input_schema": {}} for name in ("Read", "Edit", "mcp__ci__report")]}
+    prompt = "Check src/limits.rs"
+    t.user(prompt)
+    record("-shape", shapeHash=digest(shape), shape=shape)
+    tail = [{"role": "user", "content": prompt}]
+    base, keep = None, 0
+    for n, (blocks, result) in enumerate(steps, 1):
+        key = "f" + str(n)
+        t.clock.adv(1000)
+        if n == 5:
+            t.raw(dict(t._base("system"), subtype="compact_boundary"))
+            base, keep = None, 0
+            tail = [{"role": "user", "content": "Earlier work on RATE_MAX"}]
+            record("-blob", hash=digest(tail[0]), message=tail[0])
+        last = keep + len(tail) - 1
+        record("", id=key, querySource="agent", shapeHash=digest(shape), params={"model": SONNET},
+               tail=list(map(digest, tail)),
+               cacheControl=[{"path": ["system", 0], "value": {}},
+                             {"path": ["messages", last, "content", 0], "value": {}}],
+               **({"base": base, "keep": keep} if base else {}))
+        base, keep = key, last + 1
+        ids = t.response(key, SONNET, blocks, U(10, 20, 100, 0), stop="tool_use" if result else "end_turn")
+        content = []
+        for i in range(-len(blocks), 0):
+            line = json.loads(t.lines[i])
+            line["message"]["id"] = "msg_" + key
+            line["requestRef"] = key
+            content.extend(line["message"]["content"])
+            t.lines[i] = json.dumps(line, separators=(",", ":"), ensure_ascii=False)
+        tail = [{"role": "assistant", "content": content}]
+        if result:
+            t.clock.adv(100)
+            t.result(ids[0], result)
+            tail.append(json.loads(t.lines[-1])["message"])
+    return session
+
+
 def long_session(steps):
     session = Session("-work-beta", "l-long", 30, cwd="/work/beta")
     recorded(session.main, "s", steps, compact=steps // 2 + 1)
@@ -739,7 +800,7 @@ def main():
         shutil.rmtree(projects)
     for s in build():
         s.write(out)
-    for s in lifetime_sessions():
+    for s in [*lifetime_sessions(), references_session()]:
         s.write(os.path.join(out, "lifetime"))
 
 

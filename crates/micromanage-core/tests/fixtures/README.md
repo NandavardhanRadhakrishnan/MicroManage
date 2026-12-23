@@ -55,3 +55,4 @@ Expected flags in `s-orchestrator`: rediscovery (code-reviewer reads `parser.rs`
 | `l-leave` | `d1` to `d6`, each with one Read | `d4`'s request keeps 1 message and drops the rest, with no compaction. A `compact_boundary` line sits before `d6`, whose request has no base and starts from a summary message. |
 | `l-gaps` | `g1` to `g5` | `g2` has no `requestRef`. `g3` names a request that does not exist. `g4`'s tail has a hash that resolves to nothing. `g5` is recorded, with `g1`'s request as its base. |
 | `l-parent` | One Agent call to a `reviewer` subagent with 2 steps | A request chain in a subagent file |
+| `l-refs` | `f1` to `f5`: Read, an MCP report, Edit, then two replies | A text result and a JSON result whose values the agent writes again later. An edit confirmation with nothing new. A compaction before `f5`, after which `RATE_MAX` comes back in a summary and `4096` does not. |

@@ -87,6 +87,8 @@ pub enum NotRecorded {
 pub struct Requests {
     refs: HashMap<String, String>,
     by_id: HashMap<String, Result<Request, NotRecorded>>,
+    /// message.id -> the response's own text blocks
+    texts: HashMap<String, Vec<Block>>,
 }
 
 #[derive(Default)]
@@ -316,6 +318,11 @@ impl Requests {
                         assistant = Some((id.into(), Vec::new()));
                     }
                     if let Some(parts) = blocks(&m["content"], &at) {
+                        let texts = parts.iter().filter(|b| b.value["type"] == "text");
+                        out.texts
+                            .entry(id.into())
+                            .or_default()
+                            .extend(texts.cloned());
                         assistant.as_mut().unwrap().1.extend(parts);
                     }
                 }
@@ -371,6 +378,11 @@ impl Requests {
         }
         out
     }
+    /// A response's text blocks with their lines, in file order.
+    pub(crate) fn text_of(&self, message_id: &str) -> &[Block] {
+        self.texts.get(message_id).map_or(&[], Vec::as_slice)
+    }
+
     pub fn for_response(&self, message_id: &str) -> Result<&Request, NotRecorded> {
         let id = self.refs.get(message_id).ok_or(NotRecorded::NoReference)?;
         self.by_id

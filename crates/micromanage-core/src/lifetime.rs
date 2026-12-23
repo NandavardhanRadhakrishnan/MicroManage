@@ -9,6 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::context::{Message, NotRecorded, Requests, Role, Shape};
+use crate::references::{self, Content, Trace};
 use crate::run::Session;
 use crate::source::{LineRef, Source, SourceRole, Traced};
 use crate::transcript::{At, Origin, Response, ToolUse, Transcript, Usage, UserMsg};
@@ -120,6 +121,8 @@ pub struct Item {
     pub preview: String,
     /// For `Message`: the line of the inbound message with this text.
     pub message: Option<LineRef>,
+    /// Its new values, and where the agent wrote them later.
+    pub trace: Trace,
 }
 
 /// Steps in a row in which an item is known, or not known, to be in the context.
@@ -424,6 +427,7 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
     let mut by_message: HashMap<*const Message, Vec<Unit>> = HashMap::new();
     let mut by_shape: HashMap<String, [Unit; 2]> = HashMap::new();
     let mut items: Vec<Item> = Vec::new();
+    let mut contents: Vec<Content> = Vec::new();
     let mut previous: Vec<(Key, usize)> = Vec::new();
     let mut steps = Vec::with_capacity(responses.len());
     let mut after = 0;
@@ -457,6 +461,10 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
                     .or_insert_with(|| lookup.units(m));
             }
             let mut units: Vec<&Unit> = shape.iter().collect();
+            let mut made_from = vec![
+                Content::System(&req.shape.system),
+                Content::Tools(&req.shape.tools),
+            ];
             let mut marker = None;
             for (i, m) in req.messages.iter().enumerate() {
                 for u in &by_message[&Arc::as_ptr(m)] {
@@ -468,6 +476,7 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
                         marker = Some(units.len());
                     }
                     units.push(u);
+                    made_from.push(Content::Blocks(&m.blocks[u.blocks.clone()]));
                 }
             }
             // Equal blocks pair up in order, so the same text twice stays two items.
@@ -477,7 +486,7 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
             }
             let mut ids = Vec::with_capacity(units.len());
             let mut new = Vec::new();
-            for u in &units {
+            for (u, content) in units.iter().zip(made_from) {
                 let id = match open.get_mut(&u.key).and_then(VecDeque::pop_front) {
                     Some(id) => id,
                     None => {
@@ -492,7 +501,9 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
                             sources: u.sources.clone(),
                             preview: u.preview.clone(),
                             message: u.message.clone(),
+                            trace: Trace::default(),
                         });
+                        contents.push(content);
                         new.push(items.len() - 1);
                         items.len() - 1
                     }
@@ -556,6 +567,10 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
             cache,
         });
     }
+    let traces = references::trace(&steps, &items, &contents, requests);
+    for (i, t) in items.iter_mut().zip(traces) {
+        i.trace = t;
+    }
     Lifetime { steps, items }
 }
 
@@ -563,6 +578,7 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
 mod tests {
     use super::*;
     use crate::parse::{ParseOutcome, parse_file};
+    use crate::references::{Outcome, Place, Written};
     use std::path::PathBuf;
     fn path(name: &str) -> PathBuf {
         let folder = if name == "s-solo" {
@@ -886,5 +902,156 @@ mod tests {
         l.steps[4].context = Err(NotRecorded::NoReference);
         l.items[p].last = 0;
         assert_eq!(l.spans(p), [span(0..1, true), span(1..5, false)]);
+    }
+
+    fn ix(l: &Lifetime, name: &str) -> usize {
+        of_kind(
+            l,
+            |k| matches!(k, ItemKind::ToolResult { name: n, .. } if n == name),
+        )
+    }
+    fn texts(t: &Trace) -> Vec<&str> {
+        t.values.iter().map(|v| v.text.as_str()).collect()
+    }
+    fn matched<'a>(t: &'a Trace, text: &str) -> Vec<(usize, &'a Written)> {
+        let v = t.values.iter().find(|v| v.text == text).unwrap();
+        v.matches.iter().map(|m| (m.step, &m.written)).collect()
+    }
+    fn places(t: &Trace) -> Vec<&Place> {
+        t.parts.iter().map(|p| &p.place).collect()
+    }
+    /// `l-refs` with its text changed.
+    fn changed(f: impl Fn(&str) -> String) -> Lifetime {
+        let text = f(&std::fs::read_to_string(path("l-refs")).unwrap());
+        let file: Arc<str> = "x".into();
+        let ParseOutcome::Parsed(t) = crate::parse::parse_str(file.clone(), &text) else {
+            panic!()
+        };
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        build(&t, &Requests::read(file, &lines))
+    }
+    #[test]
+    fn text_result_is_traced_by_line() {
+        let l = lifetime("l-refs");
+        let t = &l.items[ix(&l, "Read")].trace;
+        assert_eq!(texts(t), ["burst_limit", "RATE_MAX", "4096", "retryAfter"]);
+        assert_eq!(
+            places(t),
+            [&Place::Line(1), &Place::Line(2), &Place::Line(4)]
+        );
+        assert_eq!((t.referenced(), t.parts_referenced()), (3, 2));
+        assert_eq!(t.steps(), [1, 2]);
+        assert_eq!(t.outcome(), Outcome::Referenced { last: 2 });
+    }
+    #[test]
+    fn json_result_is_traced_by_field() {
+        let l = lifetime("l-refs");
+        let t = &l.items[ix(&l, "mcp__ci__report")].trace;
+        assert_eq!(
+            texts(t),
+            ["Notice period", "Grace days", "src/extra.rs", "71.4"]
+        );
+        let field = |f: &str| Place::Field(f.into());
+        assert_eq!(
+            places(t),
+            [
+                &field("files[].label"),
+                &field("files[].path"),
+                &field("pct")
+            ]
+        );
+        assert_eq!((t.referenced(), t.parts_referenced()), (1, 1));
+        assert_eq!(matched(t, "Notice period"), [(2, &Written::Text)]);
+    }
+    #[test]
+    fn a_value_from_the_call_is_not_new() {
+        let l = lifetime("l-refs");
+        let owners: Vec<usize> = (0..l.items.len())
+            .filter(|&i| texts(&l.items[i].trace).contains(&"src/limits.rs"))
+            .collect();
+        assert_eq!(owners, [first_prompt(&l)]);
+        let t = &l.items[owners[0]].trace;
+        assert_eq!(
+            matched(t, "src/limits.rs"),
+            [(0, &Written::Call(0)), (2, &Written::Call(0))]
+        );
+    }
+    #[test]
+    fn an_edit_confirmation_has_nothing_new() {
+        // It names one path from the prompt, and one that is a key in the report.
+        let l = lifetime("l-refs");
+        let t = &l.items[ix(&l, "Edit")].trace;
+        assert_eq!(t.outcome(), Outcome::NothingNew);
+    }
+    #[test]
+    fn no_credit_after_leaving() {
+        let l = lifetime("l-refs");
+        let t = &l.items[ix(&l, "Read")].trace;
+        assert_eq!(matched(t, "4096"), [(2, &Written::Call(0))]);
+    }
+    #[test]
+    fn a_value_that_comes_back_has_a_new_owner() {
+        let l = lifetime("l-refs");
+        let i = l
+            .items
+            .iter()
+            .find(|i| i.preview.starts_with("Earlier"))
+            .unwrap();
+        assert_eq!(matched(&i.trace, "RATE_MAX"), [(4, &Written::Text)]);
+        assert_eq!(places(&i.trace), [&Place::Line(1)]);
+    }
+    #[test]
+    fn matches_name_their_lines() {
+        let l = lifetime("l-refs");
+        let lines = crate::source::read_lines(&path("l-refs")).unwrap();
+        let mut count = 0;
+        for v in l.items.iter().flat_map(|i| &i.trace.values) {
+            for m in &v.matches {
+                count += 1;
+                assert!(
+                    lines[m.at.line as usize - 1].contains(&v.text),
+                    "{}",
+                    v.text
+                );
+                if let Written::Call(c) = m.written {
+                    assert_eq!(l.steps[m.step].tool_uses[c].at.line, m.at);
+                }
+            }
+        }
+        assert_eq!(count, 7);
+    }
+    #[test]
+    fn output_is_an_item_too() {
+        let l = lifetime("l-refs");
+        let of =
+            |step| &l.items[of_kind(&l, |k| *k == ItemKind::Output { step: Some(step) })].trace;
+        assert_eq!(texts(of(1)), ["run_77"]);
+        assert!(of(1).parts.is_empty());
+        // New values that never come up again are not "nothing new".
+        assert_eq!(texts(of(2)), ["71.45", "8192"]);
+        assert_eq!(of(2).outcome(), Outcome::NoReference);
+    }
+    #[test]
+    fn text_written_after_indexing_adds_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("-work-beta/l-refs.jsonl");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::copy(path("l-refs"), &file).unwrap();
+        let s = indexed(dir.path(), "l-refs");
+        let before = load(&s, 0).unwrap();
+        let mut grown = std::fs::read_to_string(&file).unwrap();
+        let last = grown.lines().last().unwrap().to_string();
+        assert!(last.contains("RATE_MAX and 4096 stay"));
+        grown.push_str(&last.replace("and 4096 stay", "again"));
+        grown.push('\n');
+        std::fs::write(&file, grown).unwrap();
+        assert_eq!(load(&s, 0).unwrap(), before);
+    }
+    #[test]
+    fn gaps_still_count() {
+        let l = changed(|t| t.replace(r#","requestRef":"f3""#, ""));
+        assert!(l.steps[2].context.is_err() && l.steps[3].context.is_ok());
+        let t = &l.items[ix(&l, "Read")].trace;
+        assert_eq!(matched(t, "4096"), [(2, &Written::Call(0))]);
     }
 }

@@ -1,13 +1,16 @@
 //! Which values of a context item the agent wrote again later. A match is a
 //! hint: an agent can use something without quoting it.
-// Until the pass that uses it is in.
-#![allow(dead_code)]
 
-use std::collections::{HashMap, HashSet};
+use std::borrow::Cow;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
 use serde_json::Value as Json;
+
+use crate::context::{Block, Requests};
+use crate::lifetime::{Item, ItemKind, Step};
+use crate::source::LineRef;
 
 /// Which version of the rule made a result. Raise it when the rule changes, so
 /// that stored summaries are redone.
@@ -99,15 +102,38 @@ fn json(text: &str) -> Option<Json> {
     serde_json::from_str(text).ok()
 }
 
-/// Each string or number with its field, when `text` is an object or array.
-fn json_values(text: &str) -> Option<Vec<(String, String)>> {
+/// Each value with its field, sorted by field. Values in the same field stay in
+/// the order of the text.
+fn json_values(v: &Json) -> Vec<(String, String)> {
     let mut out = Vec::new();
-    walk(&json(text)?, &mut String::new(), &mut |field, v| {
+    walk(v, &mut String::new(), &mut |field, v| {
         if is_json_value(v) {
             out.push((field.to_string(), v.to_string()));
         }
     });
-    Some(out)
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// Every string and number in `v`.
+fn strings(v: &Json) -> Vec<String> {
+    let mut out = Vec::new();
+    walk(v, &mut String::new(), &mut |_, s| out.push(s.to_string()));
+    out
+}
+
+/// Every key in `v`.
+fn keys(v: &Json, out: &mut Vec<String>) {
+    match v {
+        Json::Array(a) => a.iter().for_each(|v| keys(v, out)),
+        Json::Object(o) => {
+            for (k, v) in o {
+                out.push(k.clone());
+                keys(v, out);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The values in which a run stands.
@@ -184,6 +210,303 @@ impl Vocabulary {
         found.retain(|(_, id)| seen.insert(*id));
         found.into_iter().map(|(_, id)| id).collect()
     }
+
+    /// The values that appear whole in any of `texts`, each once.
+    fn find_all(&self, texts: &[impl AsRef<str>]) -> Vec<u32> {
+        let mut seen = HashSet::new();
+        let found = texts.iter().flat_map(|t| self.find(t.as_ref()));
+        found.filter(|id| seen.insert(*id)).collect()
+    }
+}
+
+/// One item's new values and where the agent wrote them later.
+#[derive(Debug, Default, PartialEq)]
+pub struct Trace {
+    /// Distinct values that were not in the context before, in order of
+    /// appearance. For a JSON result, sorted by field.
+    pub values: Vec<NewValue>,
+    /// The lines or fields that hold at least one of `values`. Lines are in
+    /// order, fields are sorted by name. Empty for the system prompt, the tool
+    /// definitions, tool changes and the agent's own output, which are not one
+    /// text.
+    pub parts: Vec<Part>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct NewValue {
+    pub text: String,
+    /// In order of step. One per text block or call that contains it.
+    pub matches: Vec<Match>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Match {
+    pub step: usize,
+    pub written: Written,
+    pub at: LineRef,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Written {
+    Text,
+    /// An index into the step's `tool_uses`.
+    Call(usize),
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Part {
+    pub place: Place,
+    /// Indices into `Trace::values`.
+    pub values: Vec<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Place {
+    /// Counted from 1 inside the item's text.
+    Line(u32),
+    Field(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Outcome {
+    /// It had no value that was not already in the context.
+    NothingNew,
+    NoReference,
+    Referenced {
+        last: usize,
+    },
+}
+
+impl Trace {
+    pub fn outcome(&self) -> Outcome {
+        let last = self
+            .values
+            .iter()
+            .filter_map(|v| v.matches.last())
+            .max_by_key(|m| m.step);
+        match last {
+            Some(m) => Outcome::Referenced { last: m.step },
+            None if self.values.is_empty() => Outcome::NothingNew,
+            None => Outcome::NoReference,
+        }
+    }
+
+    /// How many of `values` the agent wrote later.
+    pub fn referenced(&self) -> usize {
+        self.values.iter().filter(|v| !v.matches.is_empty()).count()
+    }
+
+    /// How many of `parts` hold a value the agent wrote later.
+    pub fn parts_referenced(&self) -> usize {
+        let hit = |p: &&Part| p.values.iter().any(|&v| !self.values[v].matches.is_empty());
+        self.parts.iter().filter(hit).count()
+    }
+
+    /// Every step with a match, once each, in order.
+    pub fn steps(&self) -> Vec<usize> {
+        let all = self.values.iter().flat_map(|v| &v.matches);
+        all.map(|m| m.step)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+}
+
+/// What an item was made from.
+#[derive(Clone, Copy)]
+pub(crate) enum Content<'a> {
+    System(&'a [Json]),
+    Tools(&'a [Json]),
+    Blocks(&'a [Block]),
+}
+
+/// A result's text blocks, joined by line breaks.
+fn result_text(content: &Json) -> Cow<'_, str> {
+    match content {
+        Json::String(s) => s.into(),
+        Json::Array(parts) => {
+            let texts = parts.iter().filter(|b| b["type"] == "text");
+            let texts: Vec<&str> = texts.filter_map(|b| b["text"].as_str()).collect();
+            match texts[..] {
+                [one] => one.into(),
+                _ => texts.join("\n").into(),
+            }
+        }
+        _ => "".into(),
+    }
+}
+
+/// What the rule reads from one item.
+#[derive(Default)]
+struct Reading<'a> {
+    /// Every value, with its place when the item is one text.
+    values: Vec<(Option<Place>, String)>,
+    /// Everything that can contain a value.
+    texts: Vec<Cow<'a, str>>,
+}
+
+impl<'a> Reading<'a> {
+    fn of(kind: &ItemKind, content: Content<'a>) -> Self {
+        let mut out = Self::default();
+        let one_text = matches!(
+            kind,
+            ItemKind::ToolResult { .. } | ItemKind::Message(_) | ItemKind::Note
+        );
+        match content {
+            Content::System(blocks) => {
+                for t in blocks.iter().filter_map(|b| b["text"].as_str()) {
+                    out.text(t.into(), one_text);
+                }
+            }
+            Content::Tools(tools) => tools.iter().for_each(|t| out.json(t)),
+            Content::Blocks(blocks) => {
+                for b in blocks.iter().map(|b| &b.value) {
+                    match b["type"].as_str() {
+                        Some(t @ ("text" | "thinking")) => {
+                            out.text(b[t].as_str().unwrap_or_default().into(), one_text)
+                        }
+                        Some("tool_use") => out.json(&b["input"]),
+                        Some("tool_addition" | "tool_removal") => out.json(&b["tool"]),
+                        Some("tool_result") => out.result(result_text(&b["content"])),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn text(&mut self, text: Cow<'a, str>, numbered: bool) {
+        for (i, line) in text.split('\n').enumerate() {
+            let place = numbered.then_some(Place::Line(i as u32 + 1));
+            let found = runs(line).map(|r| &line[r]).filter(|r| is_value(r));
+            self.values
+                .extend(found.map(|v| (place.clone(), v.to_string())));
+        }
+        self.texts.push(text);
+    }
+
+    /// Strings and numbers that are not a tool's result: the text rule.
+    fn json(&mut self, v: &Json) {
+        for s in strings(v) {
+            self.text(s.into(), false);
+        }
+        self.keys(v);
+    }
+
+    fn result(&mut self, text: Cow<'a, str>) {
+        let Some(v) = json(&text) else {
+            return self.text(text, true);
+        };
+        let values = json_values(&v).into_iter();
+        self.values
+            .extend(values.map(|(f, v)| (Some(Place::Field(f)), v)));
+        self.texts.extend(strings(&v).into_iter().map(Cow::from));
+        self.keys(&v);
+    }
+
+    fn keys(&mut self, v: &Json) {
+        let mut out = Vec::new();
+        keys(v, &mut out);
+        self.texts.extend(out.into_iter().map(Cow::from));
+    }
+}
+
+/// Credits each value to the first item in the context that contained it, and
+/// lists where the agent wrote it while that item was in the context. One trace
+/// per item. `contents` has one entry per item.
+pub(crate) fn trace(
+    steps: &[Step],
+    items: &[Item],
+    contents: &[Content],
+    requests: &Requests,
+) -> Vec<Trace> {
+    let mut vocabulary = Vocabulary::default();
+    let mut texts = Vec::with_capacity(items.len());
+    let mut values = Vec::with_capacity(items.len());
+    for (i, c) in items.iter().zip(contents) {
+        let r = Reading::of(&i.kind, *c);
+        let numbered = r
+            .values
+            .into_iter()
+            .map(|(place, v)| (place, vocabulary.add(&v)));
+        values.push(numbered.collect::<Vec<_>>());
+        texts.push(r.texts);
+    }
+    let mut arriving: Vec<Vec<usize>> = vec![Vec::new(); steps.len()];
+    let mut leaving = arriving.clone();
+    for (i, item) in items.iter().enumerate() {
+        arriving[item.first].push(i);
+        if let Some(s) = item.left {
+            leaving[s].push(i);
+        }
+    }
+    let count = vocabulary.values.len();
+    // How many items in the context contain each value, and which item and
+    // which of its new values it is credited to.
+    let mut held = vec![0u32; count];
+    let mut owner: Vec<Option<(usize, usize)>> = vec![None; count];
+    let mut contained: Vec<Vec<u32>> = vec![Vec::new(); items.len()];
+    let mut out: Vec<Trace> = items.iter().map(|_| Trace::default()).collect();
+    for (s, step) in steps.iter().enumerate() {
+        for &i in &leaving[s] {
+            for id in std::mem::take(&mut contained[i]) {
+                held[id as usize] -= 1;
+                owner[id as usize].take_if(|(item, _)| *item == i);
+            }
+        }
+        for &i in &arriving[s] {
+            let mut in_part = HashSet::new();
+            for (place, id) in std::mem::take(&mut values[i]) {
+                if held[id as usize] > 0 {
+                    continue;
+                }
+                let t = &mut out[i];
+                let (_, value) = *owner[id as usize].get_or_insert_with(|| {
+                    t.values.push(NewValue {
+                        text: vocabulary.values[id as usize].to_string(),
+                        matches: Vec::new(),
+                    });
+                    (i, t.values.len() - 1)
+                });
+                let Some(place) = place else { continue };
+                if t.parts.last().is_none_or(|p| p.place != place) {
+                    t.parts.push(Part {
+                        place,
+                        values: Vec::new(),
+                    });
+                }
+                let part = t.parts.len() - 1;
+                if in_part.insert((part, value)) {
+                    t.parts[part].values.push(value);
+                }
+            }
+            contained[i] = vocabulary.find_all(&std::mem::take(&mut texts[i]));
+            for &id in &contained[i] {
+                held[id as usize] += 1;
+            }
+        }
+        let mut credit = |ids: Vec<u32>, written: Written, at: &LineRef| {
+            for (item, value) in ids.into_iter().filter_map(|id| owner[id as usize]) {
+                out[item].values[value].matches.push(Match {
+                    step: s,
+                    written,
+                    at: at.clone(),
+                });
+            }
+        };
+        // The file may have grown since it was indexed.
+        let known = |b: &&Block| b.at.line <= step.end.line.line;
+        for b in requests.text_of(&step.message_id).iter().filter(known) {
+            let text = b.value["text"].as_str().unwrap_or_default();
+            credit(vocabulary.find(text), Written::Text, &b.at);
+        }
+        for (c, u) in step.tool_uses.iter().enumerate() {
+            let ids = vocabulary.find_all(&strings(&u.input));
+            credit(ids, Written::Call(c), &u.at.line);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -235,14 +558,14 @@ mod tests {
 
     #[test]
     fn values_kept_from_json() {
-        let got = json_values(
+        let values = |t: &str| json_values(&json(t).unwrap());
+        let got = values(
             r#"{"files":[{"label":"Notice period","ok":true},{"label":"name","n":71.4}],"id":412,"pad":"      "}"#,
-        )
-        .unwrap();
+        );
         let want = [("files[].label", "Notice period"), ("files[].n", "71.4")];
         assert_eq!(got, want.map(|(f, v)| (f.to_string(), v.to_string())));
         assert_eq!(
-            json_values(r#"["src/a.rs"]"#).unwrap(),
+            values(r#"["src/a.rs"]"#),
             [("[]".to_string(), "src/a.rs".to_string())]
         );
     }
@@ -256,7 +579,7 @@ mod tests {
             "\"src/a.rs\"",
             "plain",
         ] {
-            assert_eq!(json_values(t), None, "{t}");
+            assert_eq!(json(t), None, "{t}");
         }
     }
 
