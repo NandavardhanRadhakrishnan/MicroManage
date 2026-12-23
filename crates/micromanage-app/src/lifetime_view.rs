@@ -6,6 +6,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use gpui::{
     AnyElement, AppContext, Bounds, Context, Div, Entity, Global, InteractiveElement, IntoElement,
@@ -22,7 +23,8 @@ use rust_i18n::t;
 
 use crate::detail_pane::{DetailEvent, DetailPane};
 use crate::format;
-use crate::lifetime_items::Cols;
+use crate::lifetime_items::{Cols, ROW_H};
+use crate::lifetime_motion::{Change, Motion, centred};
 use crate::nav::{self, MARK_TIME, Page, SourceRequest, Tab};
 use crate::pane::{LIFETIME_PANE, LIFETIME_STEP};
 use crate::run_view::{lane_name, short_models};
@@ -152,6 +154,7 @@ pub struct LifetimeView {
     /// The selected row, as an index into `LifetimePage::rows`.
     pub(crate) item: Option<usize>,
     pub(crate) mode: Mode,
+    pub(crate) motion: Option<Motion>,
     /// The step and row of the part under the pointer, in Stacked.
     pub(crate) hover: Option<(usize, usize)>,
     pub(crate) order: Order,
@@ -238,6 +241,7 @@ impl LifetimeView {
             step: 0,
             item: None,
             mode: Mode::default(),
+            motion: None,
             hover: None,
             order: Order::default(),
             rows: Arc::default(),
@@ -288,6 +292,7 @@ impl LifetimeView {
         }
         self.step = step;
         self.hover = None;
+        self.motion = None;
         self.reveal = true;
         self.keep(cx);
         self.follow_step(cx);
@@ -301,11 +306,35 @@ impl LifetimeView {
         if matches!(d.page.recorded, Recorded::Nothing { .. }) {
             return;
         }
+        let height = self.rows_height();
         self.mode = match self.mode {
             Mode::Items => Mode::Stacked,
             Mode::Stacked => Mode::Items,
         };
         self.hover = None;
+        // The rows go where they will be, so nothing moves twice.
+        if self.mode == Mode::Items {
+            let row = self.item_index().map(|ix| (ix, ix as f32 * ROW_H));
+            let scroll = self.list_scroll();
+            let to = match row {
+                Some((ix, y)) if y < scroll || y + ROW_H > scroll + height => {
+                    centred(ix, self.rows.len(), height)
+                }
+                _ => scroll,
+            };
+            self.set_list_scroll(to);
+        }
+        let now = Instant::now();
+        let running = self
+            .motion
+            .take()
+            .filter(|m| m.change == Change::Mode && m.progress(now).is_some());
+        // The forms above LONG steps have no pieces in common.
+        if let Some(m) = running {
+            self.motion = Some(m.turned(now));
+        } else if !self.cols.is_long() {
+            self.start_motion(Change::Mode, cx);
+        }
         cx.notify();
     }
 
@@ -314,6 +343,7 @@ impl LifetimeView {
         let Some(d) = self.data() else { return };
         if self.item == Some(row) {
             self.item = None;
+            self.motion = None;
             self.keep(cx);
             cx.notify();
         } else if let Some(r) = d.page.rows.get(row) {
@@ -326,7 +356,10 @@ impl LifetimeView {
     /// Fits the columns into the plot as it was last painted.
     fn place_cols(&mut self, count: usize) {
         let width = f32::from(self.plot.get().size.width);
-        self.reveal |= width != self.cols.width;
+        if width != self.cols.width {
+            self.reveal = true;
+            self.motion = None;
+        }
         self.cols = Cols::new(width, count, self.scroll_x);
         if self.reveal && width > 0. {
             self.cols = Cols::new(width, count, self.cols.reveal(self.step));
@@ -635,7 +668,7 @@ pub(crate) fn notice(
 }
 
 impl Render for LifetimeView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
         let d = self.data();
         let page = div()
@@ -662,6 +695,13 @@ impl Render for LifetimeView {
             return page.child(message(t!("life.no_steps").to_string()));
         }
         self.place_cols(d.page.life.steps.len());
+        // This frame draws where a motion ended, so only a running one needs
+        // another.
+        self.motion
+            .take_if(|m| m.progress(Instant::now()).is_none());
+        if self.motion.is_some() {
+            window.request_animation_frame();
+        }
         let split = match self.side {
             Side::Card => LIFETIME_STEP,
             _ => LIFETIME_PANE,

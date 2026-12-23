@@ -16,8 +16,10 @@ use rust_i18n::t;
 
 use crate::format;
 use crate::lifetime_axis;
+use crate::lifetime_motion::{Change, centred};
 use crate::lifetime_stack::measure;
 use crate::lifetime_view::{Data, LifetimeView, Mode, Order};
+use crate::nav::SourceRequest;
 use crate::theme::{Text, TextStyle, Tokens, UI_FONT, panel, space, tokens};
 use crate::widgets::{ROW_GROUP, heading, number, segmented_some};
 
@@ -28,7 +30,7 @@ pub const NAMES_W: f32 = 330.;
 pub const ROW_H: f32 = 22.;
 /// The column header: the step, its tools and its cache bar.
 const HEAD_H: f32 = 54.;
-const BAR_H: f32 = 10.;
+pub(crate) const BAR_H: f32 = 10.;
 /// The width of an item's size, and what surrounds its name.
 const SIZE_W: f32 = 84.;
 const NAME_PAD: f32 = 36.;
@@ -275,6 +277,9 @@ impl LifetimeView {
     fn scroll_cols(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
         let d = e.delta.pixel_delta(px(ROW_H));
         let (dx, dy) = (f32::from(d.x), f32::from(d.y));
+        if self.motion.take().is_some() {
+            cx.notify();
+        }
         if !e.modifiers.shift && dx.abs() <= dy.abs() {
             return;
         }
@@ -287,20 +292,30 @@ impl LifetimeView {
 
     fn set_order(&mut self, order: Order, cx: &mut Context<Self>) {
         let Some(d) = self.data() else { return };
+        if self.order == order {
+            return;
+        }
         self.order = order;
-        self.rows = Arc::new(order.rows(&d.page));
-        self.reveal_row(ScrollStrategy::Center);
+        let scroll = self.list_scroll();
+        let rows = std::mem::replace(&mut self.rows, Arc::new(order.rows(&d.page)));
+        let to = self.item_index().map_or(scroll, |ix| {
+            centred(ix, self.rows.len(), self.rows_height())
+        });
+        self.set_list_scroll(to);
+        self.start_motion(Change::Sort { rows, scroll }, cx);
         cx.notify();
     }
 
     /// Scrolls the selected row into view.
     pub(crate) fn reveal_row(&self, strategy: ScrollStrategy) {
-        if let Some(ix) = self
-            .item
-            .and_then(|i| self.rows.iter().position(|r| *r == i))
-        {
+        if let Some(ix) = self.item_index() {
             self.list.scroll_to_item(ix, strategy);
         }
+    }
+
+    /// Where the selected item is among the rows.
+    pub(crate) fn item_index(&self) -> Option<usize> {
+        self.rows.iter().position(|r| Some(*r) == self.item)
     }
 
     /// The selected step: a frame round its column, or a line above LONG steps.
@@ -360,9 +375,14 @@ impl LifetimeView {
         // The last row of an older run says the rest is not known.
         let count = self.rows.len() + usize::from(nothing);
 
+        let now = std::time::Instant::now();
+        let moving = self.motion.as_ref();
+        let moving = moving.and_then(|m| Some((m.change.clone(), m.progress(now)?)));
         // The frame runs from the header to the last row, or to the bottom
         // edge when the rows go on past it.
+        let stacks = matches!(moving, Some((Change::Mode, _)));
         let frame = match self.mode {
+            _ if stacks => self.step_frame(t).h_full(),
             Mode::Items => self.step_frame(t).h(px(HEAD_H + count as f32 * ROW_H)),
             Mode::Stacked => self.step_frame(t).h_full(),
         };
@@ -392,9 +412,13 @@ impl LifetimeView {
             .flex()
             .flex_col()
             .child(self.render_steps(d, cx))
-            .child(div().flex_1().min_h_0().child(match self.mode {
-                Mode::Items => self.render_rows(d, count, cx),
-                Mode::Stacked => self.render_stacked(d, cx),
+            .child(div().flex_1().min_h_0().child(match (moving, self.mode) {
+                (Some((change, p)), _) => {
+                    let list = self.row_list(d, count, cx);
+                    self.render_motion(&change, p, &list, cx)
+                }
+                (None, Mode::Items) => self.render_rows(d, count, cx),
+                (None, Mode::Stacked) => self.render_stacked(d, cx),
             }))
             .child(frame)
             .child(sideways);
@@ -580,50 +604,158 @@ impl LifetimeView {
             )
     }
 
+    fn row_list(&self, d: &Arc<Data>, count: usize, cx: &mut Context<Self>) -> RowList {
+        let long = self.cols.is_long();
+        RowList {
+            view: cx.entity(),
+            subject: self.subject(d),
+            d: d.clone(),
+            rows: self.rows.clone(),
+            count,
+            cols: self.cols,
+            item: self.item,
+            here: (long && d.page.life.steps[self.step].context.is_ok()).then_some(self.step),
+            max: name_chars(cx),
+            t: *tokens(cx),
+        }
+    }
+
     fn render_rows(&self, d: &Arc<Data>, count: usize, cx: &mut Context<Self>) -> AnyElement {
-        let t = *tokens(cx);
-        let (d, rows, cols, item) = (d.clone(), self.rows.clone(), self.cols, self.item);
-        let max = name_chars(cx);
-        let view = cx.entity();
-        // In a long agent, items that are not in the context at the step are
-        // grey. When the step is not recorded, that is not known.
-        let step = self.step;
-        let known = cols.is_long() && d.page.life.steps[step].context.is_ok();
-        let list = uniform_list("life-rows", count, move |range, _, cx| {
-            range
-                .map(|ix| match rows.get(ix) {
-                    Some(&row) => {
-                        let mut here = d.page.rows[row].spans.iter();
-                        let look = Look {
-                            cols,
-                            selected: item == Some(row),
-                            grey: known && !here.any(|s| s.recorded && s.steps.contains(&step)),
-                            max,
-                        };
-                        item_row(&view, &d, row, look, &t, cx)
-                    }
-                    None => line(&t)
-                        .child(
-                            div()
-                                .w(px(NAMES_W))
-                                .flex_none()
-                                .text_color(t.ink_muted)
-                                .child(t!("life.nr_items").to_string()),
-                        )
-                        .child(div().flex_1().h_full().child(bar_canvas(
-                            d.clone(),
-                            None,
-                            cols,
-                            false,
-                            t,
-                        )))
-                        .into_any_element(),
-                })
-                .collect::<Vec<_>>()
+        let rows = self.row_list(d, count, cx);
+        uniform_list("life-rows", count, move |range, _, _| {
+            range.map(|ix| rows.row(ix)).collect::<Vec<_>>()
         })
         .track_scroll(&self.list)
-        .size_full();
-        list.into_any_element()
+        .size_full()
+        .into_any_element()
+    }
+}
+
+/// What the rows are drawn from. The page draws rows itself during a motion,
+/// when its own entity cannot be read, so everything they need is here.
+pub(crate) struct RowList {
+    view: gpui::Entity<LifetimeView>,
+    subject: String,
+    pub d: Arc<Data>,
+    rows: Arc<Vec<usize>>,
+    /// With the last line of an older run, which has no row.
+    pub count: usize,
+    cols: Cols,
+    item: Option<usize>,
+    /// The step whose missing items are grey: the selected one in a long
+    /// agent. None when that step is not recorded, since it is not known then.
+    here: Option<usize>,
+    /// Characters that fit in a name.
+    max: usize,
+    t: Tokens,
+}
+
+impl RowList {
+    pub fn row(&self, ix: usize) -> AnyElement {
+        let t = &self.t;
+        let Some(&row) = self.rows.get(ix) else {
+            let bars = bar_canvas(self.d.clone(), None, self.cols, false, *t);
+            return line(t)
+                .child(
+                    div()
+                        .w(px(NAMES_W))
+                        .flex_none()
+                        .text_color(t.ink_muted)
+                        .child(t!("life.nr_items").to_string()),
+                )
+                .child(div().flex_1().h_full().child(bars))
+                .into_any_element();
+        };
+        let spans = &self.d.page.rows[row].spans;
+        let missing = |step: usize| !spans.iter().any(|s| s.recorded && s.steps.contains(&step));
+        let look = Look {
+            cols: self.cols,
+            selected: self.item == Some(row),
+            grey: self.here.is_some_and(missing),
+            max: self.max,
+        };
+        self.item_row(row, look)
+    }
+
+    fn item_row(&self, row: usize, look: Look) -> AnyElement {
+        let (d, t) = (&self.d, &self.t);
+        let Look {
+            cols,
+            selected,
+            grey,
+            max,
+        } = look;
+        let r = &d.page.rows[row];
+        let name = row_name(&r.name, d);
+        let size_text = format::count(r.chars);
+        let req = SourceRequest {
+            occurrences: Default::default(),
+            what: name.clone(),
+            subject: self.subject.clone(),
+            value: size_text.clone(),
+            sources: r.sources.clone(),
+            marks: &[],
+        };
+        let tip = row_tip(r, &name);
+        // The size opens its lines, so only the name and the bar select.
+        let part = |id: &'static str| {
+            let (view, tip) = (self.view.clone(), tip.clone());
+            div()
+                .id((id, row))
+                .h_full()
+                .cursor_pointer()
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .on_click(move |_, _, cx| view.update(cx, |v, cx| v.select_item(row, cx)))
+        };
+        line(t)
+            .group(ROW_GROUP)
+            .relative()
+            .when(grey, |el| el.text_color(t.ink_muted))
+            .when(selected, |el| {
+                el.bg(t.soft_hl).child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(3.))
+                        .bg(t.fill_hl),
+                )
+            })
+            .child(
+                part("life-name")
+                    .w(px(NAMES_W - SIZE_W))
+                    .flex_none()
+                    .pl(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(kind_swatch(r.kind, t))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(format::middle(&name, max)),
+                    ),
+            )
+            .child(
+                div()
+                    .w(px(SIZE_W))
+                    .flex_none()
+                    .pr(px(12.))
+                    .flex()
+                    .justify_end()
+                    .child(number(("life-size", row), size_text, Some(req), false, t)),
+            )
+            .child(part("life-bar").flex_1().child(bar_canvas(
+                d.clone(),
+                Some(row),
+                cols,
+                selected,
+                *t,
+            )))
+            .into_any_element()
     }
 }
 
@@ -648,88 +780,6 @@ struct Look {
     grey: bool,
     /// Characters that fit in its name.
     max: usize,
-}
-
-fn item_row(
-    view: &gpui::Entity<LifetimeView>,
-    d: &Arc<Data>,
-    row: usize,
-    look: Look,
-    t: &Tokens,
-    cx: &App,
-) -> AnyElement {
-    let Look {
-        cols,
-        selected,
-        grey,
-        max,
-    } = look;
-    let r = &d.page.rows[row];
-    let name = row_name(&r.name, d);
-    let size_text = format::count(r.chars);
-    let req = view
-        .read(cx)
-        .request(d, name.clone(), size_text.clone(), r.sources.clone(), &[]);
-    let tip = row_tip(r, &name);
-    // The size opens its lines, so only the name and the bar select.
-    let part = |id: &'static str| {
-        let (view, tip) = (view.clone(), tip.clone());
-        div()
-            .id((id, row))
-            .h_full()
-            .cursor_pointer()
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-            .on_click(move |_, _, cx| view.update(cx, |v, cx| v.select_item(row, cx)))
-    };
-    line(t)
-        .group(ROW_GROUP)
-        .relative()
-        .when(grey, |el| el.text_color(t.ink_muted))
-        .when(selected, |el| {
-            el.bg(t.soft_hl).child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .bottom_0()
-                    .w(px(3.))
-                    .bg(t.fill_hl),
-            )
-        })
-        .child(
-            part("life-name")
-                .w(px(NAMES_W - SIZE_W))
-                .flex_none()
-                .pl(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .child(kind_swatch(r.kind, t))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .child(format::middle(&name, max)),
-                ),
-        )
-        .child(
-            div()
-                .w(px(SIZE_W))
-                .flex_none()
-                .pr(px(12.))
-                .flex()
-                .justify_end()
-                .child(number(("life-size", row), size_text, Some(req), false, t)),
-        )
-        .child(part("life-bar").flex_1().child(bar_canvas(
-            d.clone(),
-            Some(row),
-            cols,
-            selected,
-            *t,
-        )))
-        .into_any_element()
 }
 
 /// The kinds and marks on the page. The system prompt and tools share one.

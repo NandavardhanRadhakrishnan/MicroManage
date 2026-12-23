@@ -119,9 +119,9 @@ pub fn span_text(r: &Row) -> String {
 }
 
 /// Paints in the plot's own coordinates.
-struct Paint<'a> {
-    at: Point<Pixels>,
-    window: &'a mut Window,
+pub(crate) struct Paint<'a> {
+    pub at: Point<Pixels>,
+    pub window: &'a mut Window,
 }
 
 impl Paint<'_> {
@@ -132,12 +132,12 @@ impl Paint<'_> {
         )
     }
 
-    fn fill(&mut self, x: (f32, f32), y: (f32, f32), c: gpui::Rgba) {
+    pub fn fill(&mut self, x: (f32, f32), y: (f32, f32), c: gpui::Rgba) {
         let b = self.bounds(x, y);
         self.window.paint_quad(fill(b, c));
     }
 
-    fn frame(&mut self, x: (f32, f32), y: (f32, f32), c: gpui::Rgba, style: BorderStyle) {
+    pub fn frame(&mut self, x: (f32, f32), y: (f32, f32), c: gpui::Rgba, style: BorderStyle) {
         let b = self.bounds(x, y);
         self.window.paint_quad(outline(b, c, style));
     }
