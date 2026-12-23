@@ -10,6 +10,11 @@ of an API response, each repeating the full usage; tool results as user lines;
 subagents in <session>/subagents/agent-<id>.jsonl plus .meta.json.
 
 Usage: python -I scripts/gen_fixtures.py [output_dir]
+       python -I scripts/gen_fixtures.py --long N DIR
+
+--long writes one recorded session of N steps, each with one Read, and a
+compaction halfway, into DIR/projects. It is for checking the app by hand, and
+leaves the committed fixtures alone.
 """
 
 import hashlib
@@ -624,7 +629,8 @@ def digest(message):
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
-def recorded(t, prefix, count):
+def recorded(t, prefix, count, compact=None):
+    """Writes `count` recorded steps. `compact` is the step after a compaction."""
     def record(kind, **fields):
         t.raw(dict(t._base("api-request" + kind), **fields))
 
@@ -648,7 +654,7 @@ def recorded(t, prefix, count):
             record("-shape", shapeHash=digest(shape), shape=shape)
         if key == "d4":
             keep = 1
-        if key == "d6":
+        if key == "d6" or n == compact:
             t.raw(dict(t._base("system"), subtype="compact_boundary"))
             base, keep = None, 0
             tail = [{"role": "user", "content": "Earlier work"}]
@@ -676,6 +682,8 @@ def recorded(t, prefix, count):
                 args = {"subagent_type": "reviewer", "prompt": prompt, "description": "Review"}
             block = ("tool_use", name, args) if name else ("text", "Done")
             read = {"c2": 100, "c3": 200, "c5": 99}.get(key, 0)
+            if compact:
+                read = 100 * (n - (compact if n >= compact else 1))
             t.response(key + str(i), SONNET, [block], U(10, 20, 100, read),
                        stop="tool_use" if name else "end_turn")
             line = json.loads(t.lines.pop())
@@ -707,7 +715,18 @@ def lifetime_sessions():
         yield session
 
 
+def long_session(steps):
+    session = Session("-work-beta", "l-long", 30, cwd="/work/beta")
+    recorded(session.main, "s", steps, compact=steps // 2 + 1)
+    return session
+
+
 def main():
+    if sys.argv[1:2] == ["--long"]:
+        if len(sys.argv) != 4 or not sys.argv[2].isdigit() or int(sys.argv[2]) < 2:
+            sys.exit("Usage: gen_fixtures.py --long N DIR, where N is 2 or more")
+        long_session(int(sys.argv[2])).write(sys.argv[3])
+        return
     here = os.path.dirname(os.path.abspath(__file__))
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
         here, "..", "crates", "micromanage-core", "tests", "fixtures", "claude")

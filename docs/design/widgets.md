@@ -32,6 +32,7 @@ GPUI can fill a shape with diagonal stripes through `pattern_slash`. Check that 
 | 06 Search | `Input`, `BarChart`, virtual list for expandable results | Drag selection on the histogram, count bars in the field list |
 | 07 Source view | `DataTable` for the parts, virtual list for transcript lines, the [line detail pane](#line-detail-pane) | None |
 | 08 Settings | `Input`, `NumberInput`, `DataTable`, `RadioGroup`, `Switch` | None |
+| 10 Lifetime | `ToggleGroup` for the order, `Button`, virtual lists for the items and the prompt, the [line detail pane](#line-detail-pane) | **Item bars**, one canvas per visible row. Only the visible columns are painted. |
 | 09 Runs | `DataTable`, `Select` | Split bar in a cell, scaled to the longest run |
 | Empty | A plain column of text, `Button` | None |
 | Indexing | `Progress` | None, unless the segmented bar is kept |
@@ -98,6 +99,8 @@ Every separator between two panes can be dragged. Each `Split` in `crates/microm
 | 02 Run breakdown | Timeline and tokens, detail pane | Detail pane | 440 px | 320 / 560 px |
 | 07 Source view | Parts, lines | Parts | 410 px | 240 / 420 px |
 | 07 Source view | Lines, line detail | Line detail | 520 px | 320 / 420 px |
+| 10 Lifetime | Items, step card | Step card | 340 px | 260 / 560 px |
+| 10 Lifetime | Items, prompt, output or line | The pane | 520 px | 320 / 460 px |
 | 03 Agent history | Charts, selection panel | Selection panel | 430 px | 320 / 480 px |
 | 03 Agent history | Charts and panel, runs table | Runs table | 300 px | 120 / 260 px |
 

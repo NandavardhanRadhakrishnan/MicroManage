@@ -7,18 +7,20 @@ flowchart TD
   F[Findings] -->|Finding| V[Source view]
   R[Runs] -->|Open run| B[Run breakdown]
   R -->|Unparsed tag| U[Unparsed reason]
-  B -->|Subagent name| D[Delegation inspector]
+  B -->|Agent name| L[Lifetime]
+  L -->|Delegation inspector, for a subagent| D[Delegation inspector]
+  L -->|Show in timeline| B
   V -->|Delegation inspector on a flag occurrence| D
   D -->|Show in timeline| B
   A[Agents] -->|Open run| B
   A -->|Definition version| C[Before / after]
   C -->|Dot| B
   Q[Search] -->|Open run| B
-  B & D & A & C & Q & F -->|Any number| V[Source view]
+  B & L & D & A & C & Q & F -->|Any number| V[Source view]
   V -->|Back or Esc| P[Previous screen, selection kept]
 ```
 
-The six tabs are always visible: Findings, Runs, Agents, Before / after, Search, Settings. The delegation inspector and source view keep the tab they were opened from. Show in timeline selects the inspected subagent and preserves the original timeline when opened from a lane.
+The six tabs are always visible: Findings, Runs, Agents, Before / after, Search, Settings. The Lifetime page, the delegation inspector and the source view keep the tab they were opened from. Show in timeline, on the Lifetime page and in the inspector, selects that agent. When its run is already open, it goes back to that run and keeps the zoom.
 
 ## A number opens its transcript lines
 
@@ -80,6 +82,27 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 | Table headers | Click | Sorts. A triangle marks the sorted column. |
 
 A selection is shared by the heatmap, the trend and the runs table, and it stays when the metric changes. A new selection ends any list of runs, which may have been made from the old one. Changing the agent or the project clears both.
+
+## Lifetime page
+
+[`lifetime.md`](lifetime.md) describes the whole page. This is what works now.
+
+| Action | Result |
+|---|---|
+| Click a step's header, or J, K | Selects the step. The step card shows it, and the columns scroll to it. |
+| Click an item, in its row or under New | Selects the item and moves to the step where it arrived. Clicking it again clears it. |
+| O | Opens the selected item's first line in place of the step card |
+| Click a call in the step card | Opens the call in place of the step card |
+| Prompt | Lists every item of the step's request, in order. A click opens the item's line. |
+| Output | Shows the step's text, its lines and its calls |
+| Arrival, Size | Sorts the rows. The selected item stays in view. |
+| Scroll | Moves through the items |
+| Shift+scroll, or scroll sideways | Moves through the steps when they do not all fit |
+| Esc, or Close | Closes what is in the step card's place. A second Esc clears the item, a third goes back. |
+| Backspace | Goes back one page |
+
+- When the step changes, Prompt and Output follow it. An opened item or call closes, and so does Prompt when the new step's prompt was not recorded.
+- Each agent keeps its step and item while the app is open. An agent opens at step 1 the first time.
 
 ## Line detail pane
 
@@ -161,6 +184,9 @@ Use Cmd in place of Ctrl on macOS. The shortcuts panel behind "?" is not drawn.
 | ? | Show the shortcuts for this screen | Everywhere |
 | J, K | Next, previous row | Tables, search results, source view lines |
 | J, K | Next, previous call by start time across agents | Timeline |
+| J, K | Next, previous step | Lifetime |
+| O | Open the selected item | Lifetime |
+| Backspace | Back one page, without closing a pane first | Any page opened from another |
 | Space | Select, or expand | Sign-off, search |
 | F, O | Mark finished, open anyway | Sign-off |
 | Left, Right | Collapse, expand an agent | Timeline |

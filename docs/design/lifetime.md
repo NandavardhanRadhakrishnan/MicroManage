@@ -40,6 +40,10 @@ From top to bottom:
 
 Each context item is a row, and each step is a column. A step's column header shows its number, its calls, and a bar of how much of the prompt was read from the cache.
 
+A column is never narrower than 64 px. When the steps do not all fit, the columns scroll sideways and the names stay in place. Until the continuous axis is built, this also applies [above 40 steps](#a-long-agent).
+
+A note, such as a reminder that Claude Code adds, is named by its own first line, without a leading `<system-reminder>`. The names in the images ("CLAUDE.md", "Git status") are sample data: nothing in a transcript gives them.
+
 The rows can be sorted by **arrival** or by **size**, with the largest item first. Arrival is the default. Sorting by size brings a large item with a long pale bar to the top at any length. The rows move to their new places, as in the switch between modes. Stacked mode always stacks by arrival.
 
 - **A bar starts** at the step where the item entered the context. This is exact. An agent's output from step 4 enters the context at step 5.

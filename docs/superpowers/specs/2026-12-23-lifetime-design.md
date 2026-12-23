@@ -177,6 +177,10 @@ Every number and match carries its `Source` lines. The app computes nothing.
 5. **Cache position can be unknown** for a step, as above.
 6. **The nav bar** uses the current tabs, not Sign-off.
 7. The boards still in the older layout (opened handback, cache cut, compacted, not finished) are built in version B, as `lifetime.md` says.
+8. **Notes are named by their own first line,** without a leading `<system-reminder>`. The boards' names would need guessing.
+9. **Prompt lists every item in prompt order** with its first 240 characters. A click opens the item's transcript line, which holds the full text.
+10. **The compaction notice does not give a summary's size.** Nothing in the parsed data says which item is the summary.
+11. **Notices about one step sit at the top of the step card.** Notices about the whole agent sit under the header.
 
 ## Testing
 
