@@ -1061,7 +1061,7 @@ life:
   legend_hint:
     en: "Blue ◇ is a hint"
   hint_help:
-    en: "A hint means a distinctive value from the item appears again later. An agent can use something without quoting it."
+    en: "A hint means a distinctive value from the item appears again later. Values are paths, identifiers, numbers and code names of at least 4 characters. An agent can use something without quoting it."
   f_steps:
     en: "%{count} steps"
   f_spawned:
@@ -1136,6 +1136,16 @@ life:
     en: "new"
   no_ref:
     en: "no visible reference"
+  tt_no_ref:
+    en: "No visible reference"
+  nothing_new:
+    en: "Nothing new to trace: every value was already in the context"
+  ref_not_known:
+    en: "No visible reference found, but an earlier step was not recorded"
+  ref_values:
+    en: "%{k} of %{n} values referenced"
+  ref_values_least:
+    en: "At least %{k} of %{n} values referenced"
   ref_lines:
     en: "%{k} of %{n} lines"
   ref_fields:

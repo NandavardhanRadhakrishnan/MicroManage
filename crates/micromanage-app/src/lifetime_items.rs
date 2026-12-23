@@ -16,8 +16,9 @@ use rust_i18n::t;
 
 use crate::format;
 use crate::lifetime_axis;
+use crate::lifetime_marks::{diamond_icon, diamonds, pale, reference_lines, split, ticks};
 use crate::lifetime_motion::{Change, centred};
-use crate::lifetime_stack::measure;
+use crate::lifetime_stack::{Paint, measure};
 use crate::lifetime_view::{Data, LifetimeView, Mode, Order, row_after_sort};
 use crate::nav::SourceRequest;
 use crate::theme::{Text, TextStyle, Tokens, UI_FONT, panel, space, tokens};
@@ -174,8 +175,10 @@ pub(crate) fn kind_label(kind: Kind) -> String {
     .to_string()
 }
 
-/// The full name, size and arrival, and what the size leaves out.
-fn row_tip(r: &Row, name: &str) -> String {
+/// The full name, size and arrival, what the size leaves out, and the last
+/// visible reference.
+fn row_tip(d: &Data, row: usize, name: &str) -> String {
+    let r = &d.page.rows[row];
     let count = |n: u64| format::count(n);
     let mut lines = vec![
         crate::widgets::clip(name, 300).to_string(),
@@ -183,6 +186,7 @@ fn row_tip(r: &Row, name: &str) -> String {
         t!("life.tt_arrived", step = count(r.first as u64 + 1)).to_string(),
     ];
     lines.extend(not_counted(r));
+    lines.extend(reference_lines(&d.page, row).unwrap_or_default());
     lines.join("\n")
 }
 
@@ -256,15 +260,51 @@ fn bar_canvas(
                     if !s.recorded {
                         window.paint_quad(fill(bar, t.soft_hl));
                         window.paint_quad(outline(bar, t.fill_hl, BorderStyle::Dashed));
-                    } else if r.kind == Kind::Note {
-                        window.paint_quad(outline(bar, t.ink_muted, BorderStyle::Solid));
                     } else {
-                        window.paint_quad(fill(bar, kind_colour(r.kind, &t)));
+                        // Last to first, so that a solid part under 1 px wide
+                        // stays in view.
+                        for (steps, is_pale) in split(&s.steps, r.pale_from).into_iter().rev() {
+                            let (a, z) = cols.edges(&steps);
+                            let (a, z) = (a.max(x0), z.min(x1));
+                            if z < a {
+                                continue;
+                            }
+                            let part = rect(b, a, z, y, BAR_H);
+                            let c = if is_pale {
+                                pale(r.kind, &t)
+                            } else {
+                                kind_colour(r.kind, &t)
+                            };
+                            if r.kind == Kind::Note {
+                                window.paint_quad(outline(part, c, BorderStyle::Solid));
+                            } else {
+                                window.paint_quad(fill(part, c));
+                            }
+                        }
                     }
                     if selected {
                         window.paint_quad(fill(rect(b, x0, x1, y - 1., 2.), t.ink));
                         window.paint_quad(fill(rect(b, x0, x1, y + BAR_H - 1., 2.), t.ink));
                     }
+                }
+                let mut p = Paint {
+                    at: b.origin,
+                    window,
+                };
+                if cols.is_long() {
+                    for (x, crosses) in ticks(&cols, &r.marks) {
+                        let (x, top, low) = ((x - 1., x + 1.), y - 3., y + BAR_H + 3.);
+                        if crosses {
+                            p.fill(x, (top, low), t.hint);
+                        } else {
+                            p.fill(x, (top, y), t.hint);
+                            p.fill(x, (y + BAR_H, low), t.hint);
+                        }
+                    }
+                } else {
+                    let marks = r.marks.iter().filter(|s| shown.contains(s));
+                    let at: Vec<_> = marks.map(|&s| (cols.mid(s), y + BAR_H / 2.)).collect();
+                    diamonds(&mut p, &at, &t);
                 }
             });
         },
@@ -509,7 +549,8 @@ impl LifetimeView {
                             },
                         ))
                     })
-                    .when(cols.is_long() && sorts, |el| el.child(self.counts(d, t))),
+                    .when(cols.is_long() && sorts, |el| el.child(self.counts(d, t)))
+                    .when(!nothing, |el| el.child(hint_note(t))),
             )
             .child(body)
             .child(legend(d, cols, self.mode, t))
@@ -727,7 +768,7 @@ impl RowList {
             sources: r.sources.clone(),
             marks: &[],
         };
-        let tip = row_tip(r, &name);
+        let tip = row_tip(d, row, &name);
         // The size opens its lines, so only the name and the bar select.
         let part = |id: &'static str| {
             let (view, tip) = (self.view.clone(), tip.clone());
@@ -790,6 +831,29 @@ impl RowList {
     }
 }
 
+/// Says that references are hints, and what a hint is.
+fn hint_note(t: &Tokens) -> impl IntoElement + use<> {
+    div()
+        .id("life-hint")
+        .ml_auto()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .text(Text::Data)
+        .text_color(t.hint)
+        .child(diamond_icon(t))
+        .child(t!("life.legend_hint").to_string())
+        .tooltip(|window, cx| {
+            Tooltip::element(|_, _| {
+                div()
+                    .max_w(px(420.))
+                    .child(t!("life.hint_help").to_string())
+            })
+            .build(window, cx)
+        })
+}
+
 /// An empty row of the list.
 fn line(t: &Tokens) -> Div {
     div()
@@ -834,6 +898,21 @@ fn legend(d: &Data, cols: Cols, mode: Mode, t: &Tokens) -> Div {
             .child(swatch)
             .child(text)
     };
+    let recorded = !matches!(d.page.recorded, Recorded::Nothing { .. });
+    let faded = recorded.then(|| {
+        let swatch = div().size(px(12.)).flex_none().bg(pale(Kind::Result, t));
+        entry(swatch, t!("life.legend_faded").to_string())
+    });
+    // The chart by kind has no marks.
+    let refs = (recorded && !(cols.is_long() && mode == Mode::Stacked)).then(|| {
+        let sign = if cols.is_long() {
+            let tick = div().w(px(2.)).h(px(BAR_H + 6.)).bg(t.hint);
+            div().w(px(12.)).flex().justify_center().child(tick)
+        } else {
+            div().child(diamond_icon(t))
+        };
+        entry(sign, t!("life.legend_refs").to_string())
+    });
     let unknown = gaps.then(|| {
         entry(
             div()
@@ -881,6 +960,8 @@ fn legend(d: &Data, cols: Cols, mode: Mode, t: &Tokens) -> Div {
                 .into_iter()
                 .map(|k| entry(kind_swatch(k, t), kind_label(k))),
         )
+        .children(faded)
+        .children(refs)
         .children(unknown)
         .children(reach)
         .children(strip)

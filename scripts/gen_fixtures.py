@@ -632,8 +632,9 @@ def digest(message):
 def recorded(t, prefix, count, compact=None):
     """Writes `count` recorded steps. `compact` is the step after a compaction.
 
-    With it, results also vary in size, and the cache is cut a quarter of the
-    way in."""
+    With it, results also vary in size, the cache is cut a quarter of the way
+    in, and every third call names a value from the result 1, 5 or 20 steps
+    before."""
     def record(kind, **fields):
         t.raw(dict(t._base("api-request" + kind), **fields))
 
@@ -681,6 +682,8 @@ def recorded(t, prefix, count, compact=None):
         results = []
         for i, name in enumerate(names or [None]):
             args = {"file_path": "demo.rs"}
+            if compact and n % 3 == 0:
+                args["offset_of"] = "mark_" + str(n - (1, 5, 20)[n // 3 % 3])
             if name == "Agent":
                 args = {"subagent_type": "reviewer", "prompt": prompt, "description": "Review"}
             block = ("tool_use", name, args) if name else ("text", "Done")
@@ -699,7 +702,7 @@ def recorded(t, prefix, count, compact=None):
             if name:
                 t.clock.adv(100)
                 size = 200 + (n * 2657) % 6800 if compact else 0
-                t.result(calls[-1]["id"], ("result " + key).ljust(size, "."))
+                t.result(calls[-1]["id"], ("result " + key + (" mark_" + str(n) if compact else "")).ljust(size, "."))
                 results.extend(json.loads(t.lines[-1])["message"]["content"])
         if prefix == "a" and n < count:
             t.user("continue")

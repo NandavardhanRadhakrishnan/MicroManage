@@ -41,6 +41,8 @@ pub struct Tokens {
     pub k_sys: Rgba,
     pub k_tools: Rgba,
     pub k_hbf: Rgba,
+    /// Lifetime: a value seen again later, and nothing else.
+    pub hint: Rgba,
 }
 
 pub const LIGHT: Tokens = Tokens {
@@ -66,6 +68,7 @@ pub const LIGHT: Tokens = Tokens {
     k_sys: rgb_const(0xa9a59a),
     k_tools: rgb_const(0xcbc7bb),
     k_hbf: rgb_const(0x4f8a2e),
+    hint: rgb_const(0x2a5bd7),
 };
 
 pub const DARK: Tokens = Tokens {
@@ -91,6 +94,7 @@ pub const DARK: Tokens = Tokens {
     k_sys: rgb_const(0x6b706d),
     k_tools: rgb_const(0x464b49),
     k_hbf: rgb_const(0x6fb04a),
+    hint: rgb_const(0x8fb4ff),
 };
 
 const fn rgb_const(hex: u32) -> Rgba {

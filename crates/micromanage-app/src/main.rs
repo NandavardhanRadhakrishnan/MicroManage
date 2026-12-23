@@ -12,6 +12,7 @@ mod history_chart;
 mod inspector;
 mod lifetime_axis;
 mod lifetime_items;
+mod lifetime_marks;
 mod lifetime_motion;
 mod lifetime_stack;
 mod lifetime_step;
