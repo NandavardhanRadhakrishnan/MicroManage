@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use crate::breakdown::{Call, call_target, last_line};
 use crate::context::NotRecorded;
-use crate::lifetime::{self, Item, ItemKind, Lifetime, Span, preview};
+use crate::lifetime::{self, Item, ItemKind, Lifetime, Reach, Span, Step, preview};
 use crate::run::Session;
 use crate::source::{LineRef, Source, SourceRole, Traced};
 use crate::transcript::{Event, Origin, ToolResult, ToolUse};
@@ -19,6 +19,9 @@ pub struct LifetimePage {
     pub recorded: Recorded,
     /// One per `life.steps`.
     pub steps: Vec<StepFacts>,
+    /// Steps where the cache was cut short, and steps after a compaction.
+    pub cuts: Vec<usize>,
+    pub compactions: Vec<usize>,
     /// The largest `StepContext::chars`. `None` when nothing is recorded.
     pub peak: Option<Traced<u64>>,
     pub calls: Traced<usize>,
@@ -50,6 +53,29 @@ pub enum Kind {
     Result,
     Handback,
     Note,
+}
+
+impl Kind {
+    /// From the bottom of a stack to the top.
+    pub const STACK: [Kind; 7] = [
+        Kind::System,
+        Kind::Tools,
+        Kind::Note,
+        Kind::Message,
+        Kind::Result,
+        Kind::Handback,
+        Kind::Output,
+    ];
+}
+
+/// One kind's share of the context at a step.
+#[derive(Debug, PartialEq)]
+pub struct KindSize {
+    /// `System` stands for the system prompt and the tool definitions.
+    pub kind: Kind,
+    /// How many items, with their lines.
+    pub items: Traced<usize>,
+    pub chars: Traced<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -99,6 +125,11 @@ pub struct StepFacts {
     pub new: Option<Vec<usize>>,
     /// Items whose `left` is this step, and their characters.
     pub left: Option<Left>,
+    /// Characters per kind, in `Kind::STACK` order. `None` when not recorded.
+    pub kinds: Option<[u64; 7]>,
+    /// Characters from the start of this step's prompt to the end of the item
+    /// the cache reached. `None` when the position is not known.
+    pub reach_chars: Option<u64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -317,6 +348,26 @@ fn recorded(session: &Session, agent: usize, life: &Lifetime) -> Recorded {
     }
 }
 
+fn kinds(step: &Step, rows: &[Row]) -> Option<[u64; 7]> {
+    let items = &step.context.as_ref().ok()?.items;
+    Some(Kind::STACK.map(|k| {
+        let rows = items.iter().map(|&i| &rows[i]);
+        rows.filter(|r| r.kind == k).map(|r| r.chars).sum()
+    }))
+}
+
+fn reach_chars(step: &Step, rows: &[Row]) -> Option<u64> {
+    let items = &step.context.as_ref().ok()?.items;
+    match step.cache.reach {
+        Reach::Nothing => Some(0),
+        Reach::Through { item: Some(i), .. } => {
+            let end = items.iter().position(|x| *x == i)?;
+            Some(items[..=end].iter().map(|&x| rows[x].chars).sum())
+        }
+        Reach::Through { item: None, .. } | Reach::Unknown => None,
+    }
+}
+
 fn step_facts(
     session: &Session,
     agent: usize,
@@ -363,6 +414,8 @@ fn step_facts(
                 Err(_) => None,
             },
             left,
+            kinds: kinds(s, rows),
+            reach_chars: reach_chars(s, rows),
         })
         .collect()
 }
@@ -432,7 +485,13 @@ pub fn load_page(session: &Session, agent: usize) -> std::io::Result<LifetimePag
         .flat_map(|s| &s.tool_uses)
         .map(|u| counted(&u.at.line))
         .collect();
+    let marked = |has: fn(&Step) -> bool| {
+        let steps = life.steps.iter().enumerate();
+        steps.filter(|(_, s)| has(s)).map(|(i, _)| i).collect()
+    };
     Ok(LifetimePage {
+        cuts: marked(|s| s.cache.cut),
+        compactions: marked(|s| !s.compactions.is_empty()),
         peak: peak.cloned(),
         calls: Traced::new(calls.len(), calls),
         spawned_at: spawned_at(session, agent),
@@ -451,6 +510,38 @@ impl LifetimePage {
         let mut order: Vec<usize> = (0..self.rows.len()).collect();
         order.sort_by_key(|&i| Reverse(self.rows[i].chars));
         order
+    }
+
+    /// The kinds in the context at a step, in stack order, without empty ones.
+    /// Their lines are gathered here, because keeping them for every step of a
+    /// long agent would repeat each item's lines hundreds of times.
+    pub fn kinds_at(&self, step: usize) -> Option<Vec<KindSize>> {
+        let items = &self.life.steps.get(step)?.context.as_ref().ok()?.items;
+        let mut out: Vec<KindSize> = Vec::new();
+        for kind in Kind::STACK {
+            for r in items.iter().map(|&i| &self.rows[i]) {
+                if r.kind != kind {
+                    continue;
+                }
+                let shown = match kind {
+                    Kind::Tools => Kind::System,
+                    k => k,
+                };
+                if out.last().is_none_or(|k| k.kind != shown) {
+                    out.push(KindSize {
+                        kind: shown,
+                        items: Traced::new(0, Vec::new()),
+                        chars: Traced::new(0, Vec::new()),
+                    });
+                }
+                let Some(k) = out.last_mut() else { continue };
+                k.items.value += 1;
+                k.chars.value += r.chars;
+                k.items.sources.extend(r.sources.iter().cloned());
+                k.chars.sources.extend(r.sources.iter().cloned());
+            }
+        }
+        Some(out)
     }
 }
 
@@ -491,16 +582,19 @@ mod tests {
         p.rows.iter().filter(|r| r.name == *name).count()
     }
 
+    /// Agents with at least one recorded step.
+    const RECORDED: [(&str, usize); 6] = [
+        ("l-short", 0),
+        ("l-cache", 0),
+        ("l-leave", 0),
+        ("l-gaps", 0),
+        ("l-parent", 0),
+        ("l-parent", 1),
+    ];
+
     #[test]
     fn rows_match_items() {
-        for (name, agent) in [
-            ("l-short", 0),
-            ("l-cache", 0),
-            ("l-leave", 0),
-            ("l-gaps", 0),
-            ("l-parent", 0),
-            ("l-parent", 1),
-        ] {
+        for (name, agent) in RECORDED {
             let p = page(name, agent);
             assert!(!p.rows.is_empty());
             let rows: Vec<_> = p.rows.iter().map(|r| (r.chars, r.first)).collect();
@@ -718,5 +812,78 @@ mod tests {
             .map(|c| c.chars.value)
             .max();
         assert_eq!(Some(peak), largest);
+    }
+
+    #[test]
+    fn kinds_add_up_to_the_context() {
+        for (name, agent) in RECORDED {
+            let p = page(name, agent);
+            for (i, s) in p.life.steps.iter().enumerate() {
+                let at = p.kinds_at(i);
+                let Ok(c) = &s.context else {
+                    assert_eq!((p.steps[i].kinds, at), (None, None), "{name} {i}");
+                    continue;
+                };
+                let kinds = p.steps[i].kinds.unwrap();
+                assert_eq!(kinds.iter().sum::<u64>(), c.chars.value, "{name} {i}");
+                let at = at.unwrap();
+                let chars: u64 = at.iter().map(|k| k.chars.value).sum();
+                let items: usize = at.iter().map(|k| k.items.value).sum();
+                assert_eq!((chars, items), (c.chars.value, c.items.len()));
+                assert!(at.iter().all(|k| !k.items.sources.is_empty()));
+            }
+        }
+    }
+
+    #[test]
+    fn system_and_tools_are_one_entry() {
+        let at = page("l-short", 0).kinds_at(0).unwrap();
+        assert_eq!((at[0].kind, at[0].items.value), (Kind::System, 2));
+        assert!(at.iter().all(|k| k.kind != Kind::Tools));
+        let order = |k: Kind| Kind::STACK.iter().position(|s| *s == k);
+        assert!(at.windows(2).all(|w| order(w[0].kind) < order(w[1].kind)));
+    }
+
+    #[test]
+    fn the_reach_is_a_place_in_the_prompt() {
+        let p = page("l-cache", 0);
+        let context = |s: usize| p.life.steps[s].context.as_ref().unwrap();
+        let marker = context(0).marker.unwrap();
+        let end = context(1).items.iter().position(|i| *i == marker).unwrap();
+        let through: u64 = context(1).items[..=end]
+            .iter()
+            .map(|i| p.rows[*i].chars)
+            .sum();
+        assert!(through > 0);
+        assert_eq!(p.steps[1].reach_chars, Some(through));
+        assert_eq!(p.steps[3].reach_chars, Some(0));
+        assert_eq!(p.steps[4].reach_chars, None);
+        for (name, agent) in RECORDED {
+            let p = page(name, agent);
+            for (s, f) in p.life.steps.iter().zip(&p.steps) {
+                if let (Ok(c), Some(reach)) = (&s.context, f.reach_chars) {
+                    assert!(reach <= c.chars.value, "{name}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_gap_has_no_kinds() {
+        let (gaps, old) = (page("l-gaps", 0), page("s-solo", 0));
+        let steps = (1..4)
+            .map(|i| (&gaps, i))
+            .chain((0..old.steps.len()).map(|i| (&old, i)));
+        for (p, i) in steps {
+            assert_eq!((p.steps[i].kinds, p.steps[i].reach_chars), (None, None));
+            assert_eq!(p.kinds_at(i), None);
+        }
+    }
+
+    #[test]
+    fn cuts_and_compactions_are_listed() {
+        let p = page("l-cache", 0);
+        assert_eq!((p.cuts, p.compactions), (vec![3, 4], vec![]));
+        assert_eq!(page("l-leave", 0).compactions, [5]);
     }
 }
