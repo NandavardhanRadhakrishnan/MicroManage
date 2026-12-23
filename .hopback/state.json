@@ -1,22 +1,16 @@
 {
   "schema_version": 1,
-  "revision": 94,
-  "updated_at": "2026-12-23T16:14:01.5586683Z",
+  "revision": 96,
+  "updated_at": "2026-12-23T17:17:24.1250832Z",
   "updated_by": {
-    "session": "20261223T152044Z-37d8f6",
+    "session": "20261223T161812Z-168827",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "between_features",
-  "bottom_line": "The Lifetime page's Items view and step card (T-52) are done, merged to main and pushed. Next is the plan for Stacked mode and long agents (T-53).",
+  "bottom_line": "The Lifetime page's Stacked mode and long-agent views (T-53) are done, reviewed, merged to main and pushed. Next is T-54, visible references.",
   "recommended_next": {
-    "task_id": "T-53",
-    "reason": "Next on the Lifetime page. Agents above 40 steps scroll sideways until it adds the continuous axis."
-  },
-  "alternatives": [
-    {
-      "task_id": "T-54",
-      "reason": "Visible references build only on core, so they can go first or alongside."
-    }
-  ]
+    "task_id": "T-54",
+    "reason": "Visible references are the next piece the Lifetime page needs, and they build only on core."
+  }
 }

@@ -109,13 +109,14 @@
       "description": "Stacked mode with the switch animation, and the forms used above 40 steps: a continuous step axis with the cache strip in Items, and segments grouped by kind in Stacked. Half of main agents run past 40 steps, so check it with 400 steps and about 800 items. Design: docs/design/lifetime.md. Implement with Codex, gpt-6.3-astra, medium effort.",
       "type": "feature",
       "priority": "high",
-      "status": "planned",
+      "status": "completed",
       "rank": 7,
       "depends_on": [
         "T-52"
       ],
       "created_at": "2026-12-23T13:06:23.9568486Z",
-      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T17:15:40.2926771Z",
+      "completed_at": "2026-12-23T17:15:40.2926771Z",
       "source_session": "20261223T093956Z-fc3309",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -126,13 +127,13 @@
       "description": "Take values from text and JSON by the fixed rule, credit each to the first item that contained it, and find later exact matches in the agent's own text and tool inputs. Three outcomes: last visible reference with K of M values, no visible reference, nothing new to trace. Shares by JSON field or by line, with source lines for every match. Give the rule a version number. Spec: 'Visible reference' in 2026-12-23-lifetime-design.md. Implement with Codex, gpt-6.3-astra, medium effort.",
       "type": "feature",
       "priority": "high",
-      "status": "planned",
+      "status": "in_progress",
       "rank": 8,
       "depends_on": [
         "T-51"
       ],
       "created_at": "2026-12-23T13:06:23.9568486Z",
-      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T17:22:40.5231994Z",
       "source_session": "20261223T093956Z-fc3309",
       "recorded_by": "claude-code",
       "origin": "user_requested"

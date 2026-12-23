@@ -548,6 +548,32 @@
       "decided_at": "2026-12-23T15:21:48.3535128Z",
       "source_session": "20261223T152044Z-37d8f6",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-29",
+      "title": "Who implements T-53?",
+      "status": "decided",
+      "context": "D-26 gives the Lifetime tasks to Codex and D-28's exception covered T-52 only, but the developer opened T-53 in Claude Code. The plan is docs/superpowers/plans/2026-12-23-lifetime-page-stacked.md.",
+      "options": [
+        {
+          "name": "Claude Code, in this session",
+          "tradeoffs": "same as T-52, one review at the end"
+        },
+        {
+          "name": "Codex, run from Claude Code",
+          "tradeoffs": "follows D-26, reviewed task by task"
+        },
+        {
+          "name": "Codex, run by the developer",
+          "tradeoffs": "Claude Code only reviews"
+        }
+      ],
+      "decision": "Claude Code, in this session",
+      "rationale": "Developer's call, an exception to D-26 for T-53.",
+      "created_at": "2026-12-23T16:23:10.3458618Z",
+      "decided_at": "2026-12-23T16:24:34.5538877Z",
+      "source_session": "20261223T161812Z-168827",
+      "recorded_by": "claude-code"
     }
   ]
 }

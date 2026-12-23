@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "20261223T161812Z-168827",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "04bf35ca-f099-4e5c-8c20-77500c99d108",
+  "name": "hopback build: T-53 Lifetime page: Stacked mode and long age",
+  "objective_task_id": "T-53",
+  "status": "active",
+  "launched": true,
+  "started_at": "2026-12-23T16:18:12.903786Z",
+  "checkpoints": [
+    {
+      "at": "2026-12-23T17:15:40.6586759Z",
+      "file": "sessions/20261223T161812Z-168827.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-23T17:17:24.2559695Z",
+      "file": "sessions/20261223T161812Z-168827.checkpoint-2.md"
+    },
+    {
+      "at": "2026-12-23T17:27:01.1007759Z",
+      "file": "sessions/20261223T161812Z-168827.checkpoint-3.md"
+    }
+  ]
+}
