@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "revision": 97,
-  "updated_at": "2026-12-23T17:54:35.1293959Z",
+  "revision": 98,
+  "updated_at": "2026-12-23T19:03:54.2116381Z",
   "updated_by": {
     "session": "20261223T161812Z-168827",
     "agent": "claude-code"
   },
   "project_status": "active",
   "mode": "mid_feature",
-  "bottom_line": "Visible references are done in core, reviewed and merged to main (T-54). Drawing them on the Lifetime page (T-55) has started.",
+  "bottom_line": "The Lifetime page shows visible references and opens an item with its referenced parts marked (T-55). It is built and tested on a branch, not merged into main.",
   "current_feature": {
     "task_id": "T-55",
     "why": "Shows which parts of the context the agent wrote again later.",
-    "stopped_at": "The plan is approved. No code is written yet.",
-    "next_step": "Task 1 of docs/superpowers/plans/2026-12-23-lifetime-page-references.md."
+    "stopped_at": "All six plan tasks are committed on lifetime-page-references. The developer stopped the independent review before it reported.",
+    "next_step": "Decide whether to merge the branch into main."
   },
   "recommended_next": {
     "task_id": "T-55",
-    "reason": "Core has the references, and the page does not show them yet."
+    "reason": "Only the merge is left."
   }
 }
