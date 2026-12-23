@@ -549,3 +549,7 @@
 {"id":"20261223T191040Z-3ccd88","ts":"2026-12-23T19:10:40.1317690Z","type":"session_started","session":"20261223T191040Z-c1a0de","agent":"claude-code","data":{"launched":false,"role":"build","task_id":"T-61"}}
 {"id":"20261223T191040Z-58a3fd","ts":"2026-12-23T19:10:40.1363270Z","type":"decision_recorded","session":"20261223T191040Z-c1a0de","agent":"claude-code","data":{"decision_id":"D-32","status":"decided","title":"Who implements the sprint tasks (T-61, T-56, T-57, T-59, T-24)?"}}
 {"id":"20261223T191040Z-4b9c96","ts":"2026-12-23T19:10:40.1380200Z","type":"task_updated","session":"20261223T191040Z-c1a0de","agent":"claude-code","data":{"changes":["status"],"task_id":"T-61"}}
+{"id":"20261223T192456Z-e03d88","ts":"2026-12-23T19:24:56.7598420Z","type":"task_updated","session":"20261223T191040Z-c1a0de","agent":"claude-code","data":{"changes":["status"],"task_id":"T-61"}}
+{"id":"20261223T192456Z-2aaeb0","ts":"2026-12-23T19:24:56.7612720Z","type":"task_updated","session":"20261223T191040Z-c1a0de","agent":"claude-code","data":{"changes":["status"],"task_id":"T-56"}}
+{"id":"20261223T192456Z-3d4ce3","ts":"2026-12-23T19:24:56.7615000Z","type":"session_checkpointed","session":"20261223T191040Z-c1a0de","agent":"claude-code","data":{"checkpoint":"sessions/20261223T191040Z-c1a0de.checkpoint-1.md"}}
+{"id":"20261223T192456Z-8d3b23","ts":"2026-12-23T19:24:56.7622860Z","type":"state_updated","session":"20261223T191040Z-c1a0de","agent":"claude-code","data":{"revision":100}}

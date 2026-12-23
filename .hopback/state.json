@@ -1,14 +1,20 @@
 {
   "schema_version": 1,
-  "revision": 99,
-  "updated_at": "2026-12-23T19:07:00.8753345Z",
+  "revision": 100,
+  "updated_at": "2026-12-23T19:24:56.7619320Z",
   "updated_by": {
-    "session": "20261223T161812Z-168827",
+    "session": "20261223T191040Z-c1a0de",
     "agent": "claude-code"
   },
   "project_status": "active",
-  "mode": "between_features",
-  "bottom_line": "The Lifetime page now shows visible references and opens an item with its referenced parts marked (T-55). It is merged into main. Next is the handoff view between a parent and its subagent (T-56).",
+  "mode": "mid_feature",
+  "bottom_line": "T-55 is reviewed and four problems are fixed (T-61). The handoff view between a parent and its subagent (T-56) has started. Sprint work is on claude/zen-sagan-oe7ccv, not merged to main.",
+  "current_feature": {
+    "task_id": "T-56",
+    "why": "Shows what a subagent was given and what it found again.",
+    "stopped_at": "Reading the spec and design.",
+    "next_step": "Write the T-56 plan."
+  },
   "recommended_next": {
     "task_id": "T-56",
     "reason": "It is the next part of the Lifetime page, and T-57 waits for it."
