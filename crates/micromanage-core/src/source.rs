@@ -103,6 +103,21 @@ pub fn read_lines(path: &Path) -> std::io::Result<Vec<String>> {
     Ok(out)
 }
 
+/// One line, counted from 1, without reading the lines after it.
+pub fn read_line(path: &Path, line: u32) -> std::io::Result<Option<String>> {
+    let f = std::fs::File::open(path)?;
+    let Some(skip) = line.checked_sub(1) else {
+        return Ok(None);
+    };
+    let mut lines = BufReader::new(f).split(b'\n').skip(skip as usize);
+    let bytes = lines.next().transpose()?;
+    Ok(bytes.map(|b| {
+        String::from_utf8_lossy(&b)
+            .trim_end_matches('\r')
+            .to_string()
+    }))
+}
+
 /// The number of lines in the file and its last `n` lines, numbered from 1.
 pub fn tail(path: &Path, n: usize) -> std::io::Result<(u32, Vec<(u32, String)>)> {
     let lines = read_lines(path)?;

@@ -28,7 +28,7 @@ fn is_word(c: char) -> bool {
 }
 
 /// Trimmed runs of letters, digits and `_ . / \ : -`, as byte ranges, in order.
-fn runs(text: &str) -> impl Iterator<Item = Range<usize>> {
+pub(crate) fn runs(text: &str) -> impl Iterator<Item = Range<usize>> {
     text.split(|c| !is_word(c) && !matches!(c, '.' | '/' | '\\' | ':' | '-'))
         .filter_map(|part| {
             let run = part.trim_matches(|c| !is_word(c));
@@ -99,7 +99,7 @@ fn walk(v: &Json, field: &mut String, f: &mut impl FnMut(&str, &str)) {
 }
 
 /// `text` as JSON, when all of it is one object or array.
-fn json(text: &str) -> Option<Json> {
+pub(crate) fn json(text: &str) -> Option<Json> {
     if !text.trim_start().starts_with(['{', '[']) {
         return None;
     }
@@ -333,7 +333,7 @@ pub(crate) enum Content<'a> {
 }
 
 /// A result's text blocks, joined by line breaks.
-fn result_text(content: &Json) -> Cow<'_, str> {
+pub(crate) fn result_text(content: &Json) -> Cow<'_, str> {
     match content {
         Json::String(s) => s.into(),
         Json::Array(parts) => {

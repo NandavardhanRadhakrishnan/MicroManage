@@ -12,6 +12,7 @@ pub mod discovery;
 pub mod findings;
 pub mod history;
 pub mod index;
+pub mod item_text;
 pub mod lifetime;
 pub mod lifetime_page;
 pub mod line_detail;

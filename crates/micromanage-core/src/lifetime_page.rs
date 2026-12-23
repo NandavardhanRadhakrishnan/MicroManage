@@ -586,14 +586,14 @@ impl LifetimePage {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
 
     fn fixtures() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/claude")
     }
-    fn indexed(projects: &Path, session: &str) -> Session {
+    pub(crate) fn indexed(projects: &Path, session: &str) -> Session {
         let mut index = crate::index::Index::open_in_memory().unwrap();
         index
             .update(
@@ -612,7 +612,7 @@ mod tests {
         };
         indexed(&fixtures().join(folder), name)
     }
-    fn page(name: &str, agent: usize) -> LifetimePage {
+    pub(crate) fn page(name: &str, agent: usize) -> LifetimePage {
         load_page(&session(name), agent).unwrap()
     }
     fn names(p: &LifetimePage) -> Vec<Name> {
@@ -751,7 +751,7 @@ mod tests {
     }
 
     /// A copy of `name` and its subagents in a temp folder that tests may change.
-    fn copy(name: &str) -> (tempfile::TempDir, PathBuf) {
+    pub(crate) fn copy(name: &str) -> (tempfile::TempDir, PathBuf) {
         fn copy_dir(from: &Path, to: &Path) {
             std::fs::create_dir_all(to).unwrap();
             for e in std::fs::read_dir(from).unwrap() {
@@ -927,7 +927,7 @@ mod tests {
         assert_eq!(page("l-leave", 0).compactions, [5]);
     }
 
-    fn call_row(p: &LifetimePage, name: &str) -> usize {
+    pub(crate) fn call_row(p: &LifetimePage, name: &str) -> usize {
         let is = |r: &Row| matches!(&r.name, Name::Call { tool, .. } if tool == name);
         p.rows.iter().position(is).unwrap()
     }
