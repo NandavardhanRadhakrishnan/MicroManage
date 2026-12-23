@@ -152,7 +152,11 @@ impl Catalog {
                 self.calls.insert(call.into(), id.into());
             }
         }
-        self.texts.entry(joined(parts)).or_insert_with(|| id.into());
+        // A response with no text would match every blob with no text.
+        let text = joined(parts);
+        if !text.is_empty() {
+            self.texts.entry(text).or_insert_with(|| id.into());
+        }
     }
     fn blob(&mut self, v: &Value, at: &LineRef) -> Option<()> {
         let hash = v["hash"].as_str()?.to_owned();
@@ -488,6 +492,20 @@ mod tests {
                 );
             }
         }
+    }
+    #[test]
+    fn blob_without_text_or_known_call_has_no_response() {
+        let blob = json!({"role":"assistant","content":[{"type":"tool_use","id":"t9","name":"Read","input":{}}]});
+        let lines = [
+            json!({"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Read","input":{}}]}}),
+            json!({"type":"api-request-shape","shapeHash":"s","shape":{"system":[],"tools":[]}}),
+            json!({"type":"api-request-blob","hash":"b","message":blob}),
+            json!({"type":"api-request","id":"q","shapeHash":"s","tail":["b"]}),
+            json!({"type":"assistant","requestRef":"q","message":{"id":"m2","content":[]}}),
+        ]
+        .map(|v| v.to_string());
+        let r = Requests::read("x".into(), &lines);
+        assert_eq!(r.for_response("m2").unwrap().messages[0].message_id, None);
     }
     #[test]
     fn line_that_is_not_json_is_skipped() {
