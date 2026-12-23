@@ -18,7 +18,7 @@ use crate::format;
 use crate::lifetime_axis;
 use crate::lifetime_motion::{Change, centred};
 use crate::lifetime_stack::measure;
-use crate::lifetime_view::{Data, LifetimeView, Mode, Order};
+use crate::lifetime_view::{Data, LifetimeView, Mode, Order, row_after_sort};
 use crate::nav::SourceRequest;
 use crate::theme::{Text, TextStyle, Tokens, UI_FONT, panel, space, tokens};
 use crate::widgets::{ROW_GROUP, heading, number, segmented_some};
@@ -162,7 +162,7 @@ pub fn kind_swatch(kind: Kind, t: &Tokens) -> Div {
     }
 }
 
-fn kind_label(kind: Kind) -> String {
+pub(crate) fn kind_label(kind: Kind) -> String {
     match kind {
         Kind::System | Kind::Tools => t!("life.kind_fixed"),
         Kind::Message => t!("life.kind_msg"),
@@ -298,9 +298,9 @@ impl LifetimeView {
         self.order = order;
         let scroll = self.list_scroll();
         let rows = std::mem::replace(&mut self.rows, Arc::new(order.rows(&d.page)));
-        let to = self.item_index().map_or(scroll, |ix| {
-            centred(ix, self.rows.len(), self.rows_height())
-        });
+        let new = d.page.steps.get(self.step).and_then(|s| s.new.as_deref());
+        let to = row_after_sort(order, self.item_index(), new)
+            .map_or(0., |ix| centred(ix, self.rows.len(), self.rows_height()));
         self.set_list_scroll(to);
         self.start_motion(Change::Sort { rows, scroll }, cx);
         cx.notify();
@@ -368,13 +368,9 @@ impl LifetimeView {
             .children(here)
     }
 
-    pub(crate) fn render_items(&self, d: &Arc<Data>, cx: &mut Context<Self>) -> AnyElement {
+    /// The step header, with the rows or the stacks under it.
+    fn render_body(&self, d: &Arc<Data>, count: usize, cx: &mut Context<Self>) -> AnyElement {
         let t = tokens(cx);
-        let nothing = matches!(d.page.recorded, Recorded::Nothing { .. });
-        let cols = self.cols;
-        // The last row of an older run says the rest is not known.
-        let count = self.rows.len() + usize::from(nothing);
-
         let now = std::time::Instant::now();
         let moving = self.motion.as_ref();
         let moving = moving.and_then(|m| Some((m.change.clone(), m.progress(now)?)));
@@ -403,11 +399,8 @@ impl LifetimeView {
             .right_0()
             .on_scroll(cx.listener(|v, e: &ScrollEvent, _, cx| v.scroll_cols(e, cx)));
 
-        let body = div()
-            .flex_1()
-            .min_h_0()
-            .mx(space::PANEL_PAD)
-            .mt(px(8.))
+        div()
+            .size_full()
             .relative()
             .flex()
             .flex_col()
@@ -421,7 +414,30 @@ impl LifetimeView {
                 (None, Mode::Stacked) => self.render_stacked(d, cx),
             }))
             .child(frame)
-            .child(sideways);
+            .child(sideways)
+            .into_any_element()
+    }
+
+    pub(crate) fn render_items(&self, d: &Arc<Data>, cx: &mut Context<Self>) -> AnyElement {
+        let t = tokens(cx);
+        let nothing = matches!(d.page.recorded, Recorded::Nothing { .. });
+        let cols = self.cols;
+        // The last row of an older run says the rest is not known.
+        let count = self.rows.len() + usize::from(nothing);
+
+        // A long agent's stacks have their axis under them, not a header.
+        let whole = cols.is_long() && self.mode == Mode::Stacked;
+        let body = if whole {
+            self.render_long(d, cx)
+        } else {
+            self.render_body(d, count, cx)
+        };
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .mx(space::PANEL_PAD)
+            .mt(px(8.))
+            .child(body);
 
         let this = cx.entity();
         let modes = segmented_some(
@@ -461,26 +477,28 @@ impl LifetimeView {
                     .border_color(t.frame)
                     .child(heading(t!("life.lanes"), t))
                     .child(modes)
-                    .child(
-                        div()
-                            .text(Text::Data)
-                            .text_color(t.ink_muted)
-                            .child(t!("life.sort_by").to_string()),
-                    )
-                    .child(segmented_some(
-                        "life-sort",
-                        vec![
-                            t!("life.sort_arrival").to_string(),
-                            t!("life.sort_size").to_string(),
-                        ],
-                        if sorts { self.order as usize } else { 0 },
-                        |_| sorts,
-                        t,
-                        move |i, _, cx| {
-                            let order = if i == 0 { Order::Arrival } else { Order::Size };
-                            this.update(cx, |v, cx| v.set_order(order, cx));
-                        },
-                    ))
+                    .when(!whole, |el| {
+                        el.child(
+                            div()
+                                .text(Text::Data)
+                                .text_color(t.ink_muted)
+                                .child(t!("life.sort_by").to_string()),
+                        )
+                        .child(segmented_some(
+                            "life-sort",
+                            vec![
+                                t!("life.sort_arrival").to_string(),
+                                t!("life.sort_size").to_string(),
+                            ],
+                            if sorts { self.order as usize } else { 0 },
+                            |_| sorts,
+                            t,
+                            move |i, _, cx| {
+                                let order = if i == 0 { Order::Arrival } else { Order::Size };
+                                this.update(cx, |v, cx| v.set_order(order, cx));
+                            },
+                        ))
+                    })
                     .when(cols.is_long() && sorts, |el| el.child(self.counts(d, t))),
             )
             .child(body)
@@ -515,13 +533,16 @@ impl LifetimeView {
                 .child(
                     div()
                         .flex()
+                        .items_center()
                         .gap(px(5.))
                         .text(Text::Data)
                         .child(format::count(i as u64 + 1))
                         .when(s.cache.cut, |el| {
                             el.child(div().text_color(t.trace).child("▼"))
                         })
-                        .when(!s.compactions.is_empty(), |el| el.child("□")),
+                        .when(!s.compactions.is_empty(), |el| {
+                            el.child(lifetime_axis::compact_sign(t))
+                        }),
                 )
                 .child(
                     div()
@@ -828,8 +849,12 @@ fn legend(d: &Data, cols: Cols, mode: Mode, t: &Tokens) -> Div {
         let sign = div().text_color(t.trace).child("▼");
         entry(sign, t!("life.leg_cut").to_string())
     });
-    let compacted = (!d.page.compactions.is_empty())
-        .then(|| entry(div().child("□"), t!("life.leg_compact").to_string()));
+    let compacted = (!d.page.compactions.is_empty()).then(|| {
+        entry(
+            lifetime_axis::compact_sign(t),
+            t!("life.leg_compact").to_string(),
+        )
+    });
     div()
         .flex_none()
         .px(space::PANEL_PAD)

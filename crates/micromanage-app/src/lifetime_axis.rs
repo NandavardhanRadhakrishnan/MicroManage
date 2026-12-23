@@ -3,7 +3,10 @@
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Div, IntoElement, ParentElement, Styled, canvas, div, fill, point, px, size};
+use gpui::{
+    Bounds, Div, IntoElement, ParentElement, Styled, canvas, div, fill, point,
+    prelude::FluentBuilder, px, size,
+};
 
 use crate::format;
 use crate::lifetime_items::Cols;
@@ -26,26 +29,48 @@ pub fn ticks(cols: &Cols) -> Vec<usize> {
     (0..cols.count.min(1)).chain(rest).collect()
 }
 
+/// The steps with a mark, and whether each was cut and compacted. A compaction
+/// often cuts the cache at the same step, so both share one place.
+fn marked(cuts: &[usize], compactions: &[usize]) -> Vec<(usize, bool, bool)> {
+    let mut steps: Vec<usize> = cuts.iter().chain(compactions).copied().collect();
+    steps.sort_unstable();
+    steps.dedup();
+    let marks = steps.into_iter();
+    marks
+        .map(|s| (s, cuts.contains(&s), compactions.contains(&s)))
+        .collect()
+}
+
+/// The sign of a compaction.
+pub(crate) fn compact_sign(t: &Tokens) -> Div {
+    div()
+        .size(px(8.))
+        .flex_none()
+        .border_2()
+        .border_color(t.ink)
+}
+
 /// ▼ and □ at their steps.
 pub(crate) fn marks(d: &Data, cols: Cols, t: &Tokens) -> Div {
-    let mark = |step: usize, sign: &'static str, colour| {
+    let steps = marked(&d.page.cuts, &d.page.compactions);
+    let mark = |(step, cut, compacted): (usize, bool, bool)| {
         div()
             .absolute()
             .left(px(cols.mid(step) - LABEL_W / 2.))
             .w(px(LABEL_W))
-            .text_center()
-            .text_color(colour)
-            .child(sign)
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(2.))
+            .when(cut, |el| el.child(div().text_color(t.trace).child("▼")))
+            .when(compacted, |el| el.child(compact_sign(t)))
     };
-    let cuts = d.page.cuts.iter().map(|&s| mark(s, "▼", t.trace));
-    let compactions = d.page.compactions.iter().map(|&s| mark(s, "□", t.ink));
     div()
         .relative()
         .w_full()
         .h(px(15.))
         .text(Text::Caption)
-        .children(cuts)
-        .children(compactions)
+        .children(steps.into_iter().map(mark))
 }
 
 /// Tick labels. The selected step's, when it has one, is amber.
@@ -111,5 +136,13 @@ mod tests {
         assert_eq!(labels(1_000)[..3], [0, 99, 199]);
         // Before the first paint the plot has no width.
         assert_eq!(ticks(&Cols::new(0., 400, 0.)), [0]);
+    }
+
+    #[test]
+    fn a_cut_and_a_compaction_share_their_step() {
+        assert_eq!(
+            marked(&[3, 9], &[9, 12]),
+            [(3, true, false), (9, true, true), (12, false, true)]
+        );
     }
 }

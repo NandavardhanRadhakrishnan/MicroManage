@@ -10,14 +10,18 @@ use gpui::{
     prelude::FluentBuilder, px, size,
 };
 use micromanage_core::lifetime_page::{Kind, LifetimePage, Row};
+use micromanage_core::source::{Source, SourceRole};
 use rust_i18n::t;
 
 use crate::format;
 use crate::history_chart::count_step;
-use crate::lifetime_items::{Cols, NAMES_W, kind_colour, kind_swatch, not_counted, row_name};
+use crate::lifetime_axis::{labels, marks, ticks};
+use crate::lifetime_items::{
+    Cols, NAMES_W, kind_colour, kind_label, kind_swatch, not_counted, row_name,
+};
 use crate::lifetime_view::{Data, LifetimeView};
 use crate::theme::{Text, TextStyle, Tokens, blend, tokens};
-use crate::widgets::{ROW_GROUP, heading, number};
+use crate::widgets::{ROW_GROUP, heading, number, unknown_tag};
 
 /// Room above the tallest stack for its total.
 const TOTAL_H: f32 = 24.;
@@ -27,6 +31,8 @@ const GAP_H: f32 = 24.;
 const STACK_SHARE: f32 = 0.57;
 /// How far the cache tick reaches past the stack.
 const TICK: f32 = 9.;
+/// The kinds of a long agent. The value labels have the rest of the names' space.
+const LIST_W: f32 = 264.;
 /// The tooltip's width, and the most height it needs.
 const TIP_W: f32 = 260.;
 const TIP_H: f32 = 124.;
@@ -98,6 +104,61 @@ pub fn hit(
         .iter()
         .find(|p| y >= scale.y(p.chars.end) && y < scale.y(p.chars.start))
         .map(|p| (step, p.row))
+}
+
+/// One step's kinds from the bottom up, each with its top and bottom edge.
+/// Kinds with nothing in them are left out.
+fn bands(kinds: &[u64; 7], scale: &Scale) -> Vec<(Kind, f32, f32)> {
+    let mut at = 0;
+    let mut out = Vec::new();
+    for (kind, chars) in Kind::STACK.into_iter().zip(kinds) {
+        if *chars > 0 {
+            out.push((kind, scale.y(at + chars), scale.y(at)));
+            at += chars;
+        }
+    }
+    out
+}
+
+/// The runs of steps for which `is` holds.
+fn runs(steps: impl IntoIterator<Item = bool>) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    for (i, _) in steps.into_iter().enumerate().filter(|(_, is)| *is) {
+        match out.last_mut().filter(|r| r.end == i) {
+            Some(r) => r.end = i + 1,
+            None => out.push(i..i + 1),
+        }
+    }
+    out
+}
+
+/// Where the cache line is drawn: it breaks where the position is not known.
+fn reach_runs(reach: impl IntoIterator<Item = Option<u64>>) -> Vec<Range<usize>> {
+    runs(reach.into_iter().map(|r| r.is_some()))
+}
+
+/// The steps in a row whose context is not recorded.
+fn gap_runs(page: &LifetimePage) -> Vec<Range<usize>> {
+    runs(page.life.steps.iter().map(|s| s.context.is_err()))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Cut,
+    Compaction,
+}
+
+/// Names the step of a single mark, or says how many there are.
+fn mark_text(mark: Mark, steps: &[usize]) -> Option<String> {
+    let one = steps.first().map(|s| format::count(*s as u64 + 1))?;
+    let count = format::count(steps.len() as u64);
+    let text = match (mark, steps.len()) {
+        (Mark::Cut, 1) => t!("life.cut_title", step = one),
+        (Mark::Cut, _) => t!("life.long_cuts", count = count),
+        (Mark::Compaction, 1) => t!("life.long_compact", step = one),
+        (Mark::Compaction, _) => t!("life.long_compacts", count = count),
+    };
+    Some(text.to_string())
 }
 
 /// The steps an item was in the context, as far as they are recorded.
@@ -257,6 +318,67 @@ fn stacks_canvas(
     .size_full()
 }
 
+/// The context by kind above LONG steps, as one shape over all steps.
+fn kinds_canvas(d: Arc<Data>, cols: Cols, scale: Scale, t: Tokens) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |b, _, window, _| {
+            let mask = ContentMask { bounds: b };
+            window.with_content_mask(Some(mask), |window| {
+                let mut p = Paint {
+                    at: b.origin,
+                    window,
+                };
+                for step in ticks(&cols) {
+                    let x = cols.mid(step).floor();
+                    p.fill((x, x + 1.), (0., scale.h), t.rule);
+                }
+                for v in scale.lines() {
+                    let y = scale.y(v);
+                    p.fill((0., cols.width), (y, y + 1.), t.rule);
+                }
+                let steps = &d.page.steps;
+                let edges = |step: usize| {
+                    let x = cols.pixels(step);
+                    (x.start as f32, x.end as f32)
+                };
+                for (i, s) in steps.iter().enumerate() {
+                    let x = edges(i);
+                    if x.0 == x.1 {
+                        continue;
+                    }
+                    for (kind, top, low) in s.kinds.iter().flat_map(|k| bands(k, &scale)) {
+                        // An outline per step would fill a note's band.
+                        let c = match kind {
+                            Kind::Note => blend(t.ink_muted, 0.3, &t),
+                            k => kind_colour(k, &t),
+                        };
+                        p.fill(x, (top, low), c);
+                    }
+                }
+                for run in gap_runs(&d.page) {
+                    let x = (edges(run.start).0, edges(run.end - 1).1);
+                    p.gap((x.0, x.1.max(x.0 + 1.)), scale.h, &t);
+                }
+                for run in reach_runs(steps.iter().map(|s| s.reach_chars)) {
+                    let mut before: Option<f32> = None;
+                    for i in run {
+                        let x = edges(i);
+                        let y = scale.y(steps[i].reach_chars.unwrap_or_default());
+                        // Up or down from the step before, then along.
+                        let from = before.replace(y).unwrap_or(y);
+                        let side = (from.min(y) - 0.75, from.max(y) + 0.75);
+                        p.fill((x.0 - 0.75, x.0 + 0.75), side, t.ink);
+                        p.fill(x, (y - 0.75, y + 0.75), t.ink);
+                    }
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
 impl LifetimeView {
     pub(crate) fn scale(&self, d: &Data) -> Scale {
         Scale {
@@ -353,6 +475,186 @@ impl LifetimeView {
             )
             .child(plot)
             .into_any_element()
+    }
+
+    /// Stacked above LONG steps, with its own axis under the plot.
+    pub(crate) fn render_long(&self, d: &Arc<Data>, cx: &mut Context<Self>) -> AnyElement {
+        let t = tokens(cx);
+        let (cols, scale) = (self.cols, self.scale(d));
+        let plot = div()
+            .flex_1()
+            .min_h_0()
+            .relative()
+            .overflow_hidden()
+            .border_b_1()
+            .border_color(t.ink)
+            .child(measure(self.plot.clone()))
+            .child(measure(self.stack_plot.clone()))
+            .child(kinds_canvas(d.clone(), cols, scale, *t))
+            .child(self.step_frame(t).h_full());
+        let chart = div()
+            .id("life-kinds")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|v, e: &MouseDownEvent, _, cx| {
+                    let x = f32::from(e.position.x - v.plot.get().origin.x);
+                    if let Some(step) = v.cols.step_at(x) {
+                        v.select_step(step, cx);
+                    }
+                }),
+            )
+            .child(plot)
+            .child(labels(cols, self.step, t))
+            .child(marks(d, cols, t));
+        div()
+            .size_full()
+            .flex()
+            .child(
+                div()
+                    .w(px(NAMES_W))
+                    .flex_none()
+                    .h_full()
+                    .relative()
+                    .overflow_hidden()
+                    .children(value_labels(&scale, t))
+                    .child(self.kind_list(d, t)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(chart)
+                    .child(self.mark_lines(d, t)),
+            )
+            .into_any_element()
+    }
+
+    /// Each kind's size at the selected step.
+    fn kind_list(&self, d: &Data, t: &Tokens) -> Div {
+        let step = format::count(self.step as u64 + 1);
+        let list = div()
+            .w(px(LIST_W))
+            .flex()
+            .flex_col()
+            .text(Text::Data)
+            .child(heading(t!("life.long_kinds", step = step), t).pb(px(6.)));
+        let what = |id: (&'static str, usize), name: &str, text: String, sources| {
+            let req = self.request(d, name, text.clone(), sources, &[]);
+            number(id, text, Some(req), false, t)
+        };
+        let line = || {
+            div()
+                .group(ROW_GROUP)
+                .h(px(28.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .border_b_1()
+                .border_color(t.rule)
+        };
+        let context = d.page.life.steps[self.step].context.as_ref();
+        let list =
+            match (d.page.kinds_at(self.step), context) {
+                (Some(kinds), Ok(context)) => {
+                    let rows =
+                        kinds.into_iter().enumerate().map(|(i, k)| {
+                            let name = kind_label(k.kind);
+                            let count = format::count(k.items.value as u64);
+                            let count = match k.items.value {
+                                1 => t!("life.n_item", count = count),
+                                _ => t!("life.n_items", count = count),
+                            };
+                            let chars = format::count(k.chars.value);
+                            line()
+                                .child(kind_swatch(k.kind, t))
+                                .child(div().flex_1().min_w_0().truncate().child(name.clone()))
+                                .child(div().text(Text::Caption).text_color(t.ink_muted).child(
+                                    what(
+                                        ("life-kind-items", i),
+                                        &name,
+                                        count.to_string(),
+                                        k.items.sources,
+                                    ),
+                                ))
+                                .child(div().min_w(px(54.)).flex().justify_end().child(what(
+                                    ("life-kind-chars", i),
+                                    &name,
+                                    chars,
+                                    k.chars.sources,
+                                )))
+                        });
+                    let total = t!("life.long_total").to_string();
+                    let sum = what(
+                        ("life-kind-total", 0),
+                        &total,
+                        format::count(context.chars.value),
+                        context.chars.sources.clone(),
+                    );
+                    list.children(rows).child(
+                        line()
+                            .border_b_0()
+                            .child(div().flex_1().child(total))
+                            .child(sum),
+                    )
+                }
+                _ => list.child(
+                    div()
+                        .flex()
+                        .child(unknown_tag(t!("life.nr").to_string(), t)),
+                ),
+            };
+        match self.item {
+            Some(_) => list.child(self.item_box(d, t).mt(px(14.)).border_t_1().w_full()),
+            None => list,
+        }
+    }
+
+    /// Where the cache was cut and the context compacted, in words.
+    fn mark_lines(&self, d: &Data, t: &Tokens) -> Div {
+        let steps = &d.page.life.steps;
+        let cuts = d
+            .page
+            .cuts
+            .iter()
+            .flat_map(|&s| steps[s].cache.sources.clone());
+        let compactions = d.page.compactions.iter().flat_map(|&s| {
+            steps[s].compactions.iter().map(|c| Source {
+                at: c.line.clone(),
+                role: SourceRole::Counted,
+            })
+        });
+        let line = |id: &'static str, text: Option<String>, sources| {
+            let text = text?;
+            let req = self.request(d, text.clone(), "", sources, &[]);
+            Some(number(id, text, Some(req), false, t))
+        };
+        div()
+            .group(ROW_GROUP)
+            .flex_none()
+            .py(px(6.))
+            .flex()
+            .flex_wrap()
+            .gap_x(px(20.))
+            .text(Text::Caption)
+            .text_color(t.ink_muted)
+            .children(line(
+                "life-cuts",
+                mark_text(Mark::Cut, &d.page.cuts),
+                cuts.collect(),
+            ))
+            .children(line(
+                "life-compactions",
+                mark_text(Mark::Compaction, &d.page.compactions),
+                compactions.collect(),
+            ))
     }
 
     /// The selected item, where the row names are in Items.
@@ -561,5 +863,58 @@ mod tests {
             span_text(row),
             t!("life.sel_span_one", a = last.to_string())
         );
+    }
+
+    #[test]
+    fn bands_cover_the_stack() {
+        let scale = Scale { max: 100, h: 124. };
+        let b = bands(&[10, 20, 0, 5, 40, 0, 25], &scale);
+        let kinds: Vec<Kind> = b.iter().map(|b| b.0).collect();
+        assert_eq!(
+            kinds,
+            [
+                Kind::System,
+                Kind::Tools,
+                Kind::Message,
+                Kind::Result,
+                Kind::Output
+            ]
+        );
+        assert_eq!(b[0].2, scale.y(0));
+        assert_eq!(b[4].1, scale.y(100));
+        assert!(b.windows(2).all(|w| w[0].1 == w[1].2));
+        assert!(bands(&[0; 7], &scale).is_empty());
+    }
+
+    #[test]
+    fn the_reach_breaks_at_unknown_steps() {
+        let runs = |r: &[Option<u64>]| reach_runs(r.iter().copied());
+        assert_eq!(runs(&[Some(4), Some(0), None, Some(9)]), [0..2, 3..4]);
+        assert!(runs(&[None, None]).is_empty());
+        assert!(runs(&[]).is_empty());
+    }
+
+    #[test]
+    fn gaps_are_one_box_each() {
+        let gaps = gap_runs(&data("l-gaps", 0).page);
+        assert_eq!(gaps, std::slice::from_ref(&(1..4)));
+        assert!(gap_runs(&data("l-short", 0).page).is_empty());
+    }
+
+    #[test]
+    fn mark_lines_count_themselves() {
+        for (mark, one, more) in [
+            (Mark::Cut, "life.cut_title", "life.long_cuts"),
+            (Mark::Compaction, "life.long_compact", "life.long_compacts"),
+        ] {
+            assert_eq!(mark_text(mark, &[]), None);
+            assert_eq!(
+                mark_text(mark, &[187]).unwrap(),
+                t!(one, step = "188").to_string()
+            );
+            let text = mark_text(mark, &[3, 9]).unwrap();
+            assert_eq!(text, t!(more, count = "2").to_string());
+            assert!(text.contains('2'), "{text}");
+        }
     }
 }

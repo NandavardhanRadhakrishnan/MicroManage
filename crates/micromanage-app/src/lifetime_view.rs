@@ -126,6 +126,16 @@ fn row_to_show(order: Order, item: Option<usize>, new: Option<&[usize]>) -> Opti
     new?.first().copied()
 }
 
+/// The place to centre after a sort: the selected item's, or in order of
+/// arrival the first new one's. None goes to the top, where the largest are.
+pub(crate) fn row_after_sort(
+    order: Order,
+    selected: Option<usize>,
+    new: Option<&[usize]>,
+) -> Option<usize> {
+    selected.or_else(|| row_to_show(order, None, new))
+}
+
 /// Where the page opens: the step asked for, else where the agent was left,
 /// within the steps and rows there are.
 fn restored(
@@ -809,5 +819,16 @@ pub(crate) mod tests {
         assert_eq!(row_to_show(Order::Arrival, Some(3), Some(new)), None);
         assert_eq!(row_to_show(Order::Arrival, None, Some(&[])), None);
         assert_eq!(row_to_show(Order::Arrival, None, None), None);
+    }
+
+    #[test]
+    fn sorting_shows_what_was_asked_for() {
+        let new: &[usize] = &[7, 8];
+        // The selected item stays in view.
+        assert_eq!(row_after_sort(Order::Size, Some(30), Some(new)), Some(30));
+        assert_eq!(row_after_sort(Order::Arrival, Some(3), Some(new)), Some(3));
+        // Else the largest items, or the ones new at the step.
+        assert_eq!(row_after_sort(Order::Size, None, Some(new)), None);
+        assert_eq!(row_after_sort(Order::Arrival, None, Some(new)), Some(7));
     }
 }

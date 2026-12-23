@@ -1332,6 +1332,12 @@ life:
     en: "With no visible reference after it"
   long_kinds:
     en: "Context at step %{step}, by kind"
+  long_compact:
+    en: "Context compacted before step %{step}"
+  long_cuts:
+    en: "Cache cut short at %{count} steps"
+  long_compacts:
+    en: "Context compacted %{count} times"
   long_total:
     en: "Total"
   long_note:

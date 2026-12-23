@@ -630,7 +630,10 @@ def digest(message):
 
 
 def recorded(t, prefix, count, compact=None):
-    """Writes `count` recorded steps. `compact` is the step after a compaction."""
+    """Writes `count` recorded steps. `compact` is the step after a compaction.
+
+    With it, results also vary in size, and the cache is cut a quarter of the
+    way in."""
     def record(kind, **fields):
         t.raw(dict(t._base("api-request" + kind), **fields))
 
@@ -683,7 +686,7 @@ def recorded(t, prefix, count, compact=None):
             block = ("tool_use", name, args) if name else ("text", "Done")
             read = {"c2": 100, "c3": 200, "c5": 99}.get(key, 0)
             if compact:
-                read = 100 * (n - (compact if n >= compact else 1))
+                read = 0 if n == count // 4 else 100 * (n - (compact if n >= compact else 1))
             t.response(key + str(i), SONNET, [block], U(10, 20, 100, read),
                        stop="tool_use" if name else "end_turn")
             line = json.loads(t.lines.pop())
@@ -695,7 +698,8 @@ def recorded(t, prefix, count, compact=None):
             t.raw(line)
             if name:
                 t.clock.adv(100)
-                t.result(calls[-1]["id"], "result " + key)
+                size = 200 + (n * 2657) % 6800 if compact else 0
+                t.result(calls[-1]["id"], ("result " + key).ljust(size, "."))
                 results.extend(json.loads(t.lines[-1])["message"]["content"])
         if prefix == "a" and n < count:
             t.user("continue")
