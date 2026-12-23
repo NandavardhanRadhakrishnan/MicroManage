@@ -15,14 +15,17 @@ All images are 1440×900.
 | Items mode, an item selected | [items](lifetime/10-lifetime-items.png), [dark](lifetime/10-lifetime-items.dark.png), [1280×800](lifetime/10-lifetime-items.1280x800.png) |
 | Stacked mode, the same item, one segment hovered | [stacked](lifetime/10b-lifetime-stacked.png), [dark](lifetime/10b-lifetime-stacked.dark.png) |
 | A 400-step agent, Stacked by kind | [400 steps](lifetime/10c-lifetime-400-steps.png) |
+| A 400-step agent, Items sorted by size | [400 steps, items](lifetime/10d-lifetime-400-steps-items.png) |
 | Handoff view: the brief, hovering a parent item | [brief](lifetime/11-handoff-brief.png), [dark](lifetime/11-handoff-brief.dark.png) |
 | Handoff view: the follow-up | [follow-up](lifetime/11b-handoff-follow-up.png) |
 | Handoff view: handback 1, the other way | [handback](lifetime/11c-handoff-handback.png) |
+| Handoff view: a subagent spawned at step 150 of a 400-step parent, about 300 items | [long parent](lifetime/11d-handoff-long-parent.png) |
 | A tool result opened, referenced fields marked | [tool result](lifetime/12-tool-result-opened.png) |
+| An older run whose context was not recorded | [not recorded](lifetime/13c-not-recorded.png) |
 | A handback opened in the main agent | [handback opened](lifetime/12b-handback-opened.png) |
-| Cache cut short, context compacted, not recorded, not finished | [cut](lifetime/13-cache-cut.png), [compacted](lifetime/13b-compacted.png), [not recorded](lifetime/13c-not-recorded.png), [not finished](lifetime/13d-not-finished.png) |
+| Cache cut short, context compacted, not finished | [cut](lifetime/13-cache-cut.png), [compacted](lifetime/13b-compacted.png), [not finished](lifetime/13d-not-finished.png) |
 
-The images in rows 12 and 13 are drawn in the A layout. Their content carries over to B unchanged: an opened item's line pane and a state notice take the place of B's step card. In B, the cache cut and the compaction also appear in the Stacked bars, as the 400-step image shows.
+The last two rows are still drawn in the A layout. Their content carries over to B unchanged: an opened item's line pane and a state notice take the place of B's step card. In B, the cache cut and the compaction also appear in the Stacked bars, as the 400-step image shows.
 
 ## Layout
 
@@ -37,9 +40,11 @@ From top to bottom:
 
 Each context item is a row, and each step is a column. A step's column header shows its number, its calls, and a bar of how much of the prompt was read from the cache.
 
+The rows can be sorted by **arrival** or by **size**, with the largest item first. Arrival is the default. Sorting by size brings a large item with a long pale bar to the top at any length. The rows move to their new places, as in the switch between modes. Stacked mode always stacks by arrival.
+
 - **A bar starts** at the step where the item entered the context. This is exact. An agent's output from step 4 enters the context at step 5.
-- **A bar ends** where the item left the context, which is a compaction, or else at the last step. This is exact, because Claude Code resends the whole context with every request until it compacts.
-- **The bar is solid** up to the item's last visible reference and **pale** after it. ◇ marks each step with a visible reference. Both are hints (see below).
+- **A bar ends** where the recorded requests show the item leaving the context, or else at the last step. Usually that is a compaction, but a request can also drop or replace earlier messages without one. This is exact, because each recorded request lists what it sent.
+- **The bar is solid** up to the item's last visible reference and **pale** after it. ◇ marks every step with a visible reference, not only the last. Both are hints (see below).
 
 ## Stacked mode
 
@@ -61,7 +66,16 @@ The same segments drop into their step's column and stack. Each segment's height
 
 ## A long agent
 
-Above 40 steps, Stacked groups the segments by kind, the same way the run breakdown's long charts do. The left column lists each kind's size at the selected step, including the part with no visible reference. Items mode should group the rows by kind, with each kind opening to its items. That grouping is not drawn yet.
+Long agents are the normal case: half of main agents run past 40 steps. Above 40 steps, both modes change form.
+
+- **Items:**
+  - The step columns become one continuous step axis. Ticks mark every 50 steps, ▼ marks a cache cut and □ a compaction.
+  - A strip under the axis shows how much of each step's prompt was read from cache.
+  - Each item is one bar, solid up to its last visible reference and pale after it. Each visible reference is a thin blue tick instead of a ◇, because diamonds would overlap.
+  - The selected step is an amber line through every row. Rows that are not in the context at that step are greyed.
+  - The header gives the item count and how many are in the context at the selected step.
+  - Sorting by size is the quick way to find the few large items. The image shows the first rows of 806.
+- **Stacked:** the segments are grouped by kind, the same way the run breakdown's long charts do. The left column lists each kind's size at the selected step, including the part with no visible reference.
 
 ## Handoff view
 
@@ -80,6 +94,16 @@ The sender's items, up to the step it sent from, are on the left. The receiver's
   - whether the receiver used it in its calls afterwards, and at which steps
 - **Hovering an orange line** shows the call, the step on each side and the characters read again.
 - **The right panel** shows the message text with every shared value underlined. Hovering a value lights up every item it came from. Under it, "Found again" lists the orange lines. Each one carries its delegation flag when a detector made one (Rediscovery, Repeated work), or "Same call" when no detector covers it.
+- **What counts as a value:** paths, IDs, numbers and code names, such as a function, a header or a branch. Plain phrases do not count, so the sample brief shares 4 values with the orchestrator's context.
+
+### A sender with hundreds of items
+
+Most subagents are spawned after the parent's step 40. The long-parent image shows a subagent spawned at step 150 of the 400-step orchestrator, which has 303 items in its context at that point.
+
+- **The sender's side shows only linked items by default:** the items that share a value with the message, and those whose call the receiver made again. "Linked 14 | All 303" switches to every item. Between linked items, a gap row folds the rest, for example "104 other items, 171,889 chars", so their order stays visible.
+- **Its steps run on a continuous axis,** as in a long Items view. The rows can be sorted by arrival or by size.
+- **A value found in many items links only its two newest ones,** because a directory such as `src/routes/` can be in dozens. The tooltip says how many items have the value in all, and from which step. Under the message, "Shared values" lists each value with its item count.
+- **A call the parent made many times links its newest result,** and says how many times the parent made it before the brief.
 
 ## Keys
 
@@ -114,12 +138,11 @@ The new colours are in [`tokens.md`](tokens.md), under Lifetime.
 
 ## Open questions
 
-1. **What counts as a visible reference?** The design assumes exact text matching against later tool-call inputs and the agent's own output. The rule still needs to say how values are taken from an item: which paths, identifiers and quoted strings, and how short a value may be. It decides every hint on this page.
+1. **How are values taken from an item?** The design counts paths, IDs, numbers and code names, matched exactly against later tool-call inputs and the agent's own output. The full rule still needs to say how each kind is recognised, and how short a value may be. It decides every hint on this page.
 2. **Should rediscovery cover follow-ups?** The detector only counts calls a child repeats from before it was spawned. After the follow-up, code-reviewer re-reads `keys.ts`, which the orchestrator had read, and the view shows it as "Same call". If the detector is extended, the flag would appear there instead.
 3. **The nav bar in these mockups still says Sign-off.** `main` has since renamed it Findings (`nav.findings`). The page should use the current nav.
-4. **Items mode for long agents,** grouped by kind, is described above but not drawn.
-5. **Handbacks are hard to tell from the system prompt by colour alone.** The palette check puts handback teal (`k-hbf`) against the system-prompt grey at ΔE 6.7 in light and 6.2 in dark, where 15 is the minimum for full colour vision. Next to tool-result teal, it is 4.1 and 3.9 for colour-blind readers. Items mode labels every row and hover names every Stacked segment, so nothing depends on colour alone. A stripe texture on handback segments would fix it, if the developer agrees.
-6. **Screen 04 can be retired** once this page is in, because Lifetime shows everything it shows. Whether the existing delegation inspector stays as a shortcut is the developer's call.
+4. **Items leaving the context without a compaction.** Requests can drop or replace earlier messages: 14 requests across 10 transcripts do, while only 4 transcripts have a compaction. The bars should end where the recorded requests show an item leaving. The sample data has only compactions, so no board shows such an ending yet.
+5. **Screen 04 can be retired** once this page is in, because Lifetime shows everything it shows. Whether the existing delegation inspector stays as a shortcut is the developer's call.
 
 ## Sample data
 

@@ -1228,6 +1228,40 @@ life:
     en: "Select an item to follow it through the steps."
   n_item:
     en: "%{count} item"
+  sort_by:
+    en: "Sort"
+  sort_arrival:
+    en: "Arrival"
+  legend_refs:
+    en: "Visible reference"
+  cache_strip:
+    en: "Cache read"
+  alive_at:
+    en: "%{count} in the context at step %{step}"
+  gap_items:
+    en: "%{count} other items"
+  gap_item_one:
+    en: "1 other item"
+  show_linked:
+    en: "Linked %{count}"
+  show_all:
+    en: "All %{count}"
+  ho_more_src:
+    en: "In %{count} items in all, the first from step %{first}"
+  ho_foot_long:
+    en: "Each value is an exact text match. That the brief took it from this item is a hint. Each value links its two newest items."
+  ho_again_n:
+    en: "The parent made this call %{count} times before the brief."
+  panel_vals:
+    en: "Shared values"
+  in_items:
+    en: "in %{count} items"
+  nr_items:
+    en: "Other context items: not recorded"
+  leg_arrived:
+    en: "Arrived, from the transcript"
+  leg_nr:
+    en: "Context not recorded"
   n_items:
     en: "%{count} items"
   k_pale_part:
@@ -1270,9 +1304,9 @@ life:
     en: "%{msg}, %{chars} chars"
   panel_hint:
     en: "%{count} values also appear in the context of %{agent}. Hover one to see where."
-  panel_again_0:
+  panel_again_none:
     en: "Found again: no calls"
-  panel_hint_1:
+  panel_hint_one:
     en: "1 value also appears in the context of %{agent}. Hover it to see where."
   ho_tab_brief:
     en: "Brief"

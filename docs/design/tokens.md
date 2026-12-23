@@ -92,17 +92,17 @@ The kind of each context item on the Lifetime page. The pale form, used after an
 | Messages, brief, follow-up | `ink` | `#1b1d1c` | `#ece7dd` |
 | Own output | `fill-model` | `#dc4a2a` | `#ff5533` |
 | Tool results | `fill-tool` | `#0b6b7d` | `#8fe0ec` |
-| Handbacks | `k-hbf` | `#79aeb7` | `#3d7c86` |
+| Handbacks | `k-hbf` | `#4f8a2e` | `#6fb04a` |
 | Notes (CLAUDE.md, a changed file, a summary) | `ink-muted` outline | `#57534c` | `#a69f94` |
 
 A hint, meaning a value seen again rather than an exact fact, has its own colour. It is used for nothing else.
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| `hint` | `#2a5bd7` | `#8fb4ff` | Hint text, ◇ marks, dashed handoff lines |
+| `hint` | `#2a5bd7` | `#8fb4ff` | Hint text, ◇ marks and long-view reference ticks, dashed handoff lines |
 | `soft-hint` | `#e3eafb` | `#16223d` | Background of a highlighted shared value |
 
-Handbacks and the system prompt are too close in colour: see open question 5 in [`lifetime.md`](lifetime.md).
+Own output, tool results and handbacks were checked as a set for colour-blind separation. The closest pair scores ΔE 12.5 in light and 21.3 in dark, where 8 is the usual minimum. Handbacks are green rather than striped, because stripes mean waiting. The system-prompt and tool-definition greys are background context and are not part of the set.
 
 ## Text styles
 
