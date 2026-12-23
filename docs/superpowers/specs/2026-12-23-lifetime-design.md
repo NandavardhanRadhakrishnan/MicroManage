@@ -99,9 +99,18 @@ An exact text match between a value in an item and something the agent wrote lat
 
 Hyphens alone do not qualify, because ordinary words such as "timing-safe" have them. This also leaves out names such as `x-forwarded-for`, which the mockups show as matched.
 
-**Taking values from JSON.** When the whole result parses as an object or array, each string or number is one value, and its field is its path with array positions removed, such as `files[].label`. Keep a value of at least 4 characters that passes the rule above or contains a space, so `Notice period` counts and `true` or `name` do not. A value must match as a whole, not inside a longer run.
+**Taking values from JSON.** When the whole result parses as an object or array, each string or number is one value, and its field is its path with array positions removed, such as `files[].label`. Keep a value of at least 4 characters that passes the rule above or contains a space, so `Notice period` counts and `true` or `name` do not. It also needs at least one letter, digit or `_`. A value must match as a whole, not inside a longer run.
+
+- This rule is for tool results only. Every other item uses the text rule on each of its texts: text blocks, thinking that has text, and the strings and numbers in tool inputs and tool definitions.
+- A key is not a value, but an item with a value as a key does contain it, so a later item with the same value is not the first.
+- A number is compared as `serde_json` prints it, so `71.40` is `71.4`.
+- Several text blocks in one result are joined with a line break, both to test for JSON and to number the lines.
 
 **Only new values count.** A value belongs to the first item in the agent's context that contained it. A file path that was already in the call that read the file proves nothing about the result.
+
+- "Already in the context" means in the context when the item arrives. After the item a value belongs to has left, for example at a compaction, the next item to bring the value back owns it. Otherwise a file read again after a compaction would have nothing new to trace.
+- A reference counts only while its item is in the context, from its arrival until it left. Steps in between whose request was not recorded still count, because what the agent wrote there is in the transcript. Another item that holds the same value and stays does not take it over.
+- A run with no recorded step has no references. Its system prompt and tool definitions are not known, so nothing can be called new.
 
 That gives three outcomes, and the page must keep them apart:
 
@@ -113,7 +122,9 @@ That gives three outcomes, and the page must keep them apart:
 
 The third is not in the mockups, but 57% of results under 1,000 characters fall into it, such as edit confirmations. Drawing them as "no visible reference" would be misleading.
 
-With this rule, 82% of results over 10,000 characters have some visible reference, but only 9% of their values do. **The share is the useful number, so show it wherever the last reference is shown.**
+With this rule, 82% of results over 10,000 characters have some visible reference, but only 9% of their values do. **The share is the useful number, so show it wherever the last reference is shown.** The finished rule gave 80.5% and 8.5% over 1,242 such results on the same day, and 58.2% of the short results had nothing new. Shares by line or field count only the lines or fields that hold a new value, the same way M counts only new values.
+
+One known effect: line numbers from 1000 up, which the Read tool prints, have 4 digits and count as values.
 
 The minimum of 4 characters is a fixed part of the definition. It is not tuned per run, and the help text states it.
 

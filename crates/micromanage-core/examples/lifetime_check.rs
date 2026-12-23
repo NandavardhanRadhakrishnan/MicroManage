@@ -10,7 +10,34 @@ use std::time::{Duration, Instant};
 
 use micromanage_core::context::NotRecorded;
 use micromanage_core::index::Index;
-use micromanage_core::lifetime::{Reach, load};
+use micromanage_core::lifetime::{ItemKind, Reach, load};
+use micromanage_core::references::Outcome;
+
+/// Tool results of one range of sizes.
+#[derive(Default)]
+struct Results {
+    nothing_new: u64,
+    no_reference: u64,
+    referenced: u64,
+    values: u64,
+    values_referenced: u64,
+}
+
+impl Results {
+    fn print(&self, name: &str) {
+        let all = self.nothing_new + self.no_reference + self.referenced;
+        let pct = |n: u64, of: u64| 100.0 * n as f64 / of.max(1) as f64;
+        println!(
+            "results, {name}: {all}, referenced {:.1}%, no reference {:.1}%, nothing new {:.1}%, values referenced {} of {} ({:.1}%)",
+            pct(self.referenced, all),
+            pct(self.no_reference, all),
+            pct(self.nothing_new, all),
+            self.values_referenced,
+            self.values,
+            pct(self.values_referenced, self.values),
+        );
+    }
+}
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -31,6 +58,7 @@ fn main() {
     let mut reach: BTreeMap<&str, u64> = BTreeMap::new();
     let (mut cut, mut shape_changed) = (0u64, 0u64);
     let (mut items, mut left, mut left_without_compaction) = (0u64, 0u64, 0u64);
+    let mut results: [Results; 3] = Default::default();
     let mut slowest = (Duration::ZERO, 0usize);
     let mut largest = (0u64, 0usize);
     let t = Instant::now();
@@ -79,6 +107,21 @@ fn main() {
             }
             items += l.items.len() as u64;
             for i in &l.items {
+                if matches!(i.kind, ItemKind::ToolResult { .. }) {
+                    let size = match i.chars {
+                        0..1_000 => 0,
+                        1_000..=10_000 => 1,
+                        _ => 2,
+                    };
+                    let r = &mut results[size];
+                    match i.trace.outcome() {
+                        Outcome::NothingNew => r.nothing_new += 1,
+                        Outcome::NoReference => r.no_reference += 1,
+                        Outcome::Referenced { .. } => r.referenced += 1,
+                    }
+                    r.values += i.trace.values.len() as u64;
+                    r.values_referenced += i.trace.referenced() as u64;
+                }
                 if let Some(s) = i.left {
                     left += 1;
                     if l.steps[s].compactions.is_empty() {
@@ -111,6 +154,10 @@ fn main() {
         pct(known, steps)
     );
     println!("items: {items}, left {left}, left without a compaction {left_without_compaction}");
+    let sizes = ["under 1,000 chars", "1,000 to 10,000", "over 10,000"];
+    for (r, name) in results.iter().zip(sizes) {
+        r.print(name);
+    }
     println!(
         "slowest load: {:.3} s for {} steps",
         slowest.0.as_secs_f64(),
