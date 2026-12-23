@@ -145,14 +145,15 @@
       "description": "Solid and pale bars, reference marks (diamonds, or ticks above 40 steps), the share of values referenced, and the line pane that marks referenced fields or lines and lists the later steps. Never say unused, and never add references to Findings. Design: docs/design/lifetime.md. Implement with Codex, gpt-6.3-astra, medium effort.",
       "type": "feature",
       "priority": "high",
-      "status": "in_progress",
+      "status": "completed",
       "rank": 9,
       "depends_on": [
         "T-53",
         "T-54"
       ],
       "created_at": "2026-12-23T13:06:23.9568486Z",
-      "updated_at": "2026-12-23T17:54:34.6537526Z",
+      "updated_at": "2026-12-23T19:06:52.5980675Z",
+      "completed_at": "2026-12-23T19:06:52.5980675Z",
       "source_session": "20261223T093956Z-fc3309",
       "recorded_by": "claude-code",
       "origin": "user_requested"

@@ -1,22 +1,16 @@
 {
   "schema_version": 1,
-  "revision": 98,
-  "updated_at": "2026-12-23T19:03:54.2116381Z",
+  "revision": 99,
+  "updated_at": "2026-12-23T19:07:00.8753345Z",
   "updated_by": {
     "session": "20261223T161812Z-168827",
     "agent": "claude-code"
   },
   "project_status": "active",
-  "mode": "mid_feature",
-  "bottom_line": "The Lifetime page shows visible references and opens an item with its referenced parts marked (T-55). It is built and tested on a branch, not merged into main.",
-  "current_feature": {
-    "task_id": "T-55",
-    "why": "Shows which parts of the context the agent wrote again later.",
-    "stopped_at": "All six plan tasks are committed on lifetime-page-references. The developer stopped the independent review before it reported.",
-    "next_step": "Decide whether to merge the branch into main."
-  },
+  "mode": "between_features",
+  "bottom_line": "The Lifetime page now shows visible references and opens an item with its referenced parts marked (T-55). It is merged into main. Next is the handoff view between a parent and its subagent (T-56).",
   "recommended_next": {
-    "task_id": "T-55",
-    "reason": "Only the merge is left."
+    "task_id": "T-56",
+    "reason": "It is the next part of the Lifetime page, and T-57 waits for it."
   }
 }
