@@ -73,10 +73,15 @@ pub fn file_history(dir: &Path, rel_path: &str) -> FileHistory {
             .success()
             .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     };
-    if !dir.is_dir() || git(&["rev-parse", "--show-toplevel"]).is_none() {
+    if !dir.is_dir() {
         return FileHistory::default();
     }
-    let commits = git(&["log", "--format=%H %ct", "--", rel_path])
+    let log = git(&["log", "--format=%H %ct", "--", rel_path]);
+    // Only probe separately when log fails (e.g. an unborn branch).
+    if log.is_none() && git(&["rev-parse", "--show-toplevel"]).is_none() {
+        return FileHistory::default();
+    }
+    let commits = log
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -122,6 +127,31 @@ pub struct VersionResolver {
 impl VersionResolver {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Limit the number of simultaneous Git processes even on large machines.
+    pub(crate) fn preload(&mut self, files: std::collections::HashSet<(PathBuf, String)>) {
+        use rayon::prelude::*;
+        let pending: Vec<_> = files
+            .into_iter()
+            .filter(|key| !self.cache.contains_key(key))
+            .collect();
+        if pending.len() < 2 {
+            return;
+        }
+        // If threads are unavailable, history() still loads on demand.
+        if let Ok(pool) = rayon::ThreadPoolBuilder::new().num_threads(4).build() {
+            let histories: Vec<_> = pool.install(|| {
+                pending
+                    .into_par_iter()
+                    .map(|key| {
+                        let history = file_history(&key.0, &key.1);
+                        (key, history)
+                    })
+                    .collect()
+            });
+            self.cache.extend(histories);
+        }
     }
 
     fn history(&mut self, dir: &Path, rel: &str) -> &FileHistory {

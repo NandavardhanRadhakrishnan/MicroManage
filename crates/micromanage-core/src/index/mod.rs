@@ -238,11 +238,10 @@ impl Index {
     }
 
     fn load(&self, only: Option<&str>) -> Result<Vec<Session>> {
-        let rows: Vec<(FileRow, String)> = {
+        let mut rows: Vec<(FileRow, String)> = {
             let mut q = self.conn.prepare(
                 "SELECT path, project, session_id, agent_id, meta_path, size, mtime_ms, outcome
-                 FROM files WHERE ?1 IS NULL OR session_id = ?1
-                 ORDER BY project, session_id, path",
+                 FROM files WHERE ?1 IS NULL OR session_id = ?1",
             )?;
             q.query_map([only], |r| {
                 Ok((
@@ -260,6 +259,9 @@ impl Index {
             })?
             .collect::<rusqlite::Result<_>>()?
         };
+        // Groups are ordered by project and session below. Sort only the
+        // handles here so SQLite never spills large outcome JSON to a sorter.
+        rows.sort_unstable_by(|a, b| a.0.path.cmp(&b.0.path));
         let finished: HashSet<String> = {
             let mut q = self.conn.prepare("SELECT session_id FROM signoff")?;
             q.query_map([], |r| r.get(0))?

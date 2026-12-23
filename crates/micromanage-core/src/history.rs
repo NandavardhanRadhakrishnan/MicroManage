@@ -97,6 +97,26 @@ pub fn rows(
     versions: &mut VersionResolver,
     prices: &PriceTable,
 ) -> Vec<RunRow> {
+    let mut files = std::collections::HashSet::new();
+    for a in sessions
+        .iter()
+        .filter(|s| !s.is_unparsed())
+        .flat_map(|s| &s.agents)
+    {
+        let Some(dir) = a.transcript.cwd.as_deref().map(Path::new) else {
+            continue;
+        };
+        files.insert((dir.to_owned(), "CLAUDE.md".to_owned()));
+        if (a.parent.is_some() || a.agent_id.is_some())
+            && a.meta.as_ref().and_then(|m| m.is_built_in) != Some(true)
+        {
+            files.insert((
+                dir.to_owned(),
+                format!(".claude/agents/{}.md", a.agent_type),
+            ));
+        }
+    }
+    versions.preload(files);
     let mut out = Vec::new();
     for s in sessions {
         if s.is_unparsed() {
