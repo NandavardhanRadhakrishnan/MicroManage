@@ -1,16 +1,22 @@
 {
   "schema_version": 1,
-  "revision": 96,
-  "updated_at": "2026-12-23T17:17:24.1250832Z",
+  "revision": 97,
+  "updated_at": "2026-12-23T17:54:35.1293959Z",
   "updated_by": {
     "session": "20261223T161812Z-168827",
     "agent": "claude-code"
   },
   "project_status": "active",
-  "mode": "between_features",
-  "bottom_line": "The Lifetime page's Stacked mode and long-agent views (T-53) are done, reviewed, merged to main and pushed. Next is T-54, visible references.",
+  "mode": "mid_feature",
+  "bottom_line": "Visible references are done in core, reviewed and merged to main (T-54). Drawing them on the Lifetime page (T-55) has started.",
+  "current_feature": {
+    "task_id": "T-55",
+    "why": "Shows which parts of the context the agent wrote again later.",
+    "stopped_at": "The plan is approved. No code is written yet.",
+    "next_step": "Task 1 of docs/superpowers/plans/2026-12-23-lifetime-page-references.md."
+  },
   "recommended_next": {
-    "task_id": "T-54",
-    "reason": "Visible references are the next piece the Lifetime page needs, and they build only on core."
+    "task_id": "T-55",
+    "reason": "Core has the references, and the page does not show them yet."
   }
 }

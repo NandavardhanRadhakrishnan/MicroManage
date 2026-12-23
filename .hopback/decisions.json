@@ -596,6 +596,28 @@
       "decided_at": "2026-12-23T17:27:40.6000626Z",
       "source_session": "20261223T161812Z-168827",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-31",
+      "title": "Who implements T-55?",
+      "status": "decided",
+      "context": "D-26 gives the Lifetime tasks to Codex. D-28 to D-30 made exceptions for T-52 to T-54. The plan is docs/superpowers/plans/2026-12-23-lifetime-page-references.md.",
+      "options": [
+        {
+          "name": "Claude Code, in this session",
+          "tradeoffs": "it wrote the page code this changes"
+        },
+        {
+          "name": "Codex",
+          "tradeoffs": "follows D-26"
+        }
+      ],
+      "decision": "Claude Code, in this session",
+      "rationale": "Developer's call. Applies to T-55 only; D-26 still holds for the other Lifetime tasks. Starts once T-54 is reviewed and merged.",
+      "created_at": "2026-12-23T17:49:03.5427347Z",
+      "decided_at": "2026-12-23T17:49:03.5427347Z",
+      "source_session": "20261223T161812Z-168827",
+      "recorded_by": "claude-code"
     }
   ]
 }
