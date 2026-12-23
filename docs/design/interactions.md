@@ -91,7 +91,7 @@ A selection is shared by the heatmap, the trend and the runs table, and it stays
 |---|---|
 | Click a step's header, or J, K | Selects the step. The step card shows it, and the columns scroll to it. When the rows are in order of arrival and no item is selected, J and K also scroll them to the first item new at that step. |
 | Click the step axis, above 40 steps | Selects the step at that point. In Stacked, a click in the chart does the same. |
-| Items, Stacked, or S | Switches between rows and stacks. It does nothing for a run with no recorded context. |
+| Items, Stacked, or S | Switches between rows and stacks. The rows come back as they were left. If another step was chosen in Stacked and no item is selected, rows in order of arrival move to the first item new at that step. It does nothing for a run with no recorded context. |
 | Hover a part of a stack | Shows the item, its size and the step where it arrived. Up to 40 steps only. |
 | Click a part of a stack | Selects the item, like a click on its row. Up to 40 steps only. |
 | Click an item, in its row or under New | Selects the item and moves to the step where it arrived. Clicking it again clears it. |

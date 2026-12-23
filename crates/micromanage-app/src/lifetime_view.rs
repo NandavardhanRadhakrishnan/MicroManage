@@ -136,6 +136,44 @@ pub(crate) fn row_after_sort(
     selected.or_else(|| row_to_show(order, None, new))
 }
 
+/// What is known when Stacked goes back to Items.
+struct Return<'a> {
+    order: Order,
+    /// The selected item's place among the rows.
+    selected: Option<usize>,
+    /// The rows new at the selected step.
+    new: Option<&'a [usize]>,
+    /// The step changed since the rows were last shown.
+    step_changed: bool,
+    /// The pieces are still on their way to the stacks.
+    turning: bool,
+    scroll: f32,
+    rows: usize,
+    height: f32,
+}
+
+impl Return<'_> {
+    /// How far down the rows are when they come back.
+    fn scroll(&self) -> f32 {
+        // Every piece is placed from the scroll, so changing it would make
+        // them all jump.
+        if self.turning {
+            return self.scroll;
+        }
+        // At the same step, the rows come back as they were left.
+        let new = self.new.filter(|_| self.step_changed);
+        let Some(ix) = row_after_sort(self.order, self.selected, new) else {
+            return self.scroll;
+        };
+        let y = ix as f32 * ROW_H;
+        if y < self.scroll || y + ROW_H > self.scroll + self.height {
+            centred(ix, self.rows, self.height)
+        } else {
+            self.scroll
+        }
+    }
+}
+
 /// Where the page opens: the step asked for, else where the agent was left,
 /// within the steps and rows there are.
 fn restored(
@@ -164,6 +202,8 @@ pub struct LifetimeView {
     /// The selected row, as an index into `LifetimePage::rows`.
     pub(crate) item: Option<usize>,
     pub(crate) mode: Mode,
+    /// The step when Items was last left.
+    items_step: usize,
     pub(crate) motion: Option<Motion>,
     /// The step and row of the part under the pointer, in Stacked.
     pub(crate) hover: Option<(usize, usize)>,
@@ -251,6 +291,7 @@ impl LifetimeView {
             step: 0,
             item: None,
             mode: Mode::default(),
+            items_step: 0,
             motion: None,
             hover: None,
             order: Order::default(),
@@ -316,29 +357,35 @@ impl LifetimeView {
         if matches!(d.page.recorded, Recorded::Nothing { .. }) {
             return;
         }
-        let height = self.rows_height();
-        self.mode = match self.mode {
-            Mode::Items => Mode::Stacked,
-            Mode::Stacked => Mode::Items,
-        };
-        self.hover = None;
-        // The rows go where they will be, so nothing moves twice.
-        if self.mode == Mode::Items {
-            let row = self.item_index().map(|ix| (ix, ix as f32 * ROW_H));
-            let scroll = self.list_scroll();
-            let to = match row {
-                Some((ix, y)) if y < scroll || y + ROW_H > scroll + height => {
-                    centred(ix, self.rows.len(), height)
-                }
-                _ => scroll,
-            };
-            self.set_list_scroll(to);
-        }
         let now = Instant::now();
         let running = self
             .motion
             .take()
             .filter(|m| m.change == Change::Mode && m.progress(now).is_some());
+        let height = self.rows_height();
+        self.mode = match self.mode {
+            Mode::Items => {
+                self.items_step = self.step;
+                Mode::Stacked
+            }
+            Mode::Stacked => Mode::Items,
+        };
+        self.hover = None;
+        // The rows go where they will be, so nothing moves twice.
+        if self.mode == Mode::Items {
+            let to = Return {
+                order: self.order,
+                selected: self.item_index(),
+                new: d.page.steps.get(self.step).and_then(|s| s.new.as_deref()),
+                step_changed: self.step != self.items_step,
+                turning: running.is_some(),
+                scroll: self.list_scroll(),
+                rows: self.rows.len(),
+                height,
+            }
+            .scroll();
+            self.set_list_scroll(to);
+        }
         // The forms above LONG steps have no pieces in common.
         if let Some(m) = running {
             self.motion = Some(m.turned(now));
@@ -830,5 +877,49 @@ pub(crate) mod tests {
         // Else the largest items, or the ones new at the step.
         assert_eq!(row_after_sort(Order::Size, None, Some(new)), None);
         assert_eq!(row_after_sort(Order::Arrival, None, Some(new)), Some(7));
+    }
+
+    /// 100 rows in a list that shows 20 of them, scrolled to row 80.
+    fn back(selected: Option<usize>, new: &[usize]) -> Return<'_> {
+        Return {
+            order: Order::Arrival,
+            selected,
+            new: Some(new),
+            step_changed: false,
+            turning: false,
+            scroll: 80. * ROW_H,
+            rows: 100,
+            height: 20. * ROW_H,
+        }
+    }
+
+    #[test]
+    fn turning_back_leaves_the_rows_where_they_are() {
+        // Row 5 is off screen, but moving the rows now would move every piece.
+        let r = Return {
+            turning: true,
+            ..back(Some(5), &[])
+        };
+        assert_eq!(r.scroll(), 80. * ROW_H);
+        // At rest it comes into view.
+        assert_eq!(back(Some(5), &[]).scroll(), centred(5, 100, 20. * ROW_H));
+        assert_eq!(back(Some(85), &[]).scroll(), 80. * ROW_H);
+    }
+
+    #[test]
+    fn items_follows_a_step_chosen_in_stacked() {
+        let new = [40, 41];
+        let moved = |order, selected| Return {
+            order,
+            step_changed: true,
+            ..back(selected, &new)
+        };
+        let at = |ix| centred(ix, 100, 20. * ROW_H);
+        assert_eq!(moved(Order::Arrival, None).scroll(), at(40));
+        // The selected item comes first, and by size the place stays.
+        assert_eq!(moved(Order::Arrival, Some(5)).scroll(), at(5));
+        assert_eq!(moved(Order::Size, None).scroll(), 80. * ROW_H);
+        // S twice at the same step comes back to the same place.
+        assert_eq!(back(None, &new).scroll(), 80. * ROW_H);
     }
 }
