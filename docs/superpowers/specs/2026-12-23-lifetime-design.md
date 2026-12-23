@@ -1,0 +1,210 @@
+# MicroManage: the Lifetime page
+
+Date: 2026-12-23 · Status: approved
+
+Decisions: D-23 (judge tool output across runs and in one run), D-24 (Lifetime replaces the delegation inspector), D-25 (context is rebuilt when the page opens). Feedback F-42. The screens are in `docs/design/lifetime.md`, currently on the branch `design/lifetime`.
+
+## Intent
+
+MicroManage can say what a run cost, but not what an agent had in front of it at each step or what it did with it. Someone debugging an agent needs both: a tool output may be far larger than what the agent went on to use, and a subagent may have to find again what its parent already knew.
+
+Lifetime shows one agent's steps in order, the context at each step, how far the cache reached, and which parts of the context show up again later. Opening a subagent's input compares it with what the parent had at that moment.
+
+## Goals
+
+1. Show each step, what was new to it, and the full prompt it received.
+2. Show when each context item arrived, when it left, and its last visible reference.
+3. Show how far the cache reached at each step and where it was cut.
+4. Show which parts of a tool's output were referenced later: by field for JSON, by line for other text.
+5. Show each brief, follow-up and handback against the sender's context and the receiver's lifetime.
+6. Take over everything the delegation inspector does, then remove it.
+7. Show the same reference data per tool across runs, for the trend.
+
+## Non-goals
+
+- Retry loops, permission denials, truncated responses and run-to-run divergence. They could later become marks on this page.
+- Estimating a token count for a single context item.
+- Suggesting what to trim.
+
+## Anti-goals
+
+- Calling anything "unused", "wasted" or "ignored". An agent can use something without quoting it, and about 92% of thinking blocks in the sampled transcripts have no text.
+- Putting references in Findings. They are hints, and Findings ranks recoverable waste.
+- Guessing context for steps whose request was not recorded.
+- Making startup slower.
+
+## What the transcript records
+
+Checked on 2026-12-23 against 456 local transcripts, totals only. This corrects `CLAUDE.md` and the 2026-12-20 spec, which say the system prompt and messages are not recorded. In the sample they are recorded by 2.1.317 and later, and not by 2.1.286 and earlier. The versions in between were not seen.
+
+| Line | Fields that matter |
+|---|---|
+| `api-request` | `id`; `base` (an earlier request's `id`, or none); `keep`; `tail` (message hashes); `shapeHash`; `cacheControl` (paths of the cache markers) |
+| `api-request-shape` | `shapeHash`, `shape.system`, `shape.tools` |
+| `api-request-blob` | `hash`, `message` (`role`, `content`) |
+| `assistant` | `requestRef`, equal to the `id` of the request it answers |
+
+**Rebuilding a request.** Its messages are the first `keep` messages of its `base`, followed by `tail`. With no `base`, they are `tail`. Its system prompt and tools come from the shape.
+
+**Resolving a hash.** Use the blob with that hash. Otherwise the message is on ordinary lines: the hash is the SHA-256 of `{"role", "content"}` as compact JSON, UTF-8, with keys sorted at every level. Candidates are:
+
+- each `user` line, with its content as written, and with string content also tried as one `text` block
+- each growing run of consecutive `user` lines, merged into one message
+- the content blocks of consecutive `assistant` lines with the same `message.id`, merged
+
+This rebuilt all 17,607 requests in the sample.
+
+**Two traps**
+
+- Sort the keys explicitly. `serde_json` stops sorting them if any crate in the build enables `preserve_order`, so the core tests could pass while the app fails.
+- Never recompute a blob's hash to check it. 24 of 4,057 checked blobs did not reproduce, probably because of number formatting. Look blobs up by their `hash` field.
+
+**Coverage is per step, not per run.** 968 of 18,302 real responses have no recorded request, including some in newer files. A step is "not recorded" when its response has no `requestRef`, its request is missing, or any hash does not resolve. It is never partly rebuilt.
+
+**Leaving the context.** 14 requests in 10 transcripts dropped or replaced two or more earlier messages, but only 4 transcripts have a compaction. An item leaves at the first later request that does not contain it, whatever the reason.
+
+**Compaction.** The marker is a `system` line with `subtype: "compact_boundary"`. The app counts `summary` lines instead, and none exist in the sample, so its count is always zero there.
+
+## Definitions
+
+- **Step:** one model response, deduplicated by `message.id`. Responses whose model is `<synthetic>` are not steps.
+- **Context item:** the system prompt, the tool definitions, one tool result, one inbound message, one Claude Code note, or the agent's output from one step. A tool result is named after its call.
+- **Arrival:** the first step whose request contains the item.
+- **Size:** Unicode characters, as `ToolResult.chars` counts them. Images and other non-text parts are listed but not counted. Output size excludes thinking that has no text, and the item says so.
+- **New at a step:** items in this request that were not in the previous step's request.
+
+### Cache reach
+
+The prompt's cached part ends at a marker. For each step, `cache_read + cache_write` is the token position of its own last marker, and `cacheControl` gives the item that marker sits on. When a later step's `cache_read` equals an earlier step's position, the cache reached that earlier marker exactly.
+
+| Case | Share of steps | Shown as |
+|---|---|---|
+| Equals an earlier position | 97.8% | The reach, at that item |
+| Zero | 0.1% | Cut to nothing |
+| Anything else | 2.1% | Token counts only, with "position not known" |
+
+"Cut short" means the reach is an earlier item than the previous step's marker. When `shapeHash` also changed, say that the system prompt or tool definitions changed. Give no other reason.
+
+### Visible reference
+
+An exact text match between a value in an item and something the agent wrote later. The text searched is the agent's own text and the string and number values in its tool inputs. Thinking is not searched.
+
+**Taking values from text.** Split into runs of letters, digits, `_`, `.`, `/`, `\`, `:` and `-`, starting and ending with a letter, digit or `_`. Keep a run of at least 4 characters that has at least one of:
+
+- a digit
+- an underscore
+- a lower-case letter followed by an upper-case one
+- a slash or backslash
+- a dot between two letters or digits
+
+Hyphens alone do not qualify, because ordinary words such as "timing-safe" have them. This also leaves out names such as `x-forwarded-for`, which the mockups show as matched.
+
+**Taking values from JSON.** When the whole result parses as an object or array, each string or number is one value, and its field is its path with array positions removed, such as `files[].label`. Keep a value of at least 4 characters that passes the rule above or contains a space, so `Notice period` counts and `true` or `name` do not. A value must match as a whole, not inside a longer run.
+
+**Only new values count.** A value belongs to the first item in the agent's context that contained it. A file path that was already in the call that read the file proves nothing about the result.
+
+That gives three outcomes, and the page must keep them apart:
+
+| Outcome | Meaning |
+|---|---|
+| Last visible reference: step N, K of M values | A new value appears later |
+| No visible reference | It had new values and none appears later |
+| Nothing new to trace | Every value was already in the context |
+
+The third is not in the mockups, but 57% of results under 1,000 characters fall into it, such as edit confirmations. Drawing them as "no visible reference" would be misleading.
+
+With this rule, 82% of results over 10,000 characters have some visible reference, but only 9% of their values do. **The share is the useful number, so show it wherever the last reference is shown.**
+
+The minimum of 4 characters is a fixed part of the definition. It is not tuned per run, and the help text states it.
+
+### Handoff links
+
+Two agents, one message, and two kinds of link:
+
+- **In the message (a hint):** a value appears in both the message and an item in the sender's context when it sent. The "only new values" rule does not apply here, since the question is what the sender had. A value in many items links its two newest, and the count of all of them is shown.
+- **Found again (exact):** the receiver made a call with the same `call_key` as one the sender had finished before sending, after the message arrived and before the next one. Use `detect.rs`'s key and flags. Where no detector covers it, label it "Same call". The detectors do not change.
+
+For a handback, the child is the sender.
+
+## Approaches
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| **Rebuild when the page opens** | The index stays small and a rule change needs no re-index. The page reads and parses the run's files each time. | **Chosen (D-25)** |
+| Rebuild while indexing | Pages open from stored data, but the index grows, the first index slows down, and every rule change re-indexes everything. | Rejected |
+
+| Placement | Trade-off | Outcome |
+|---|---|---|
+| **Its own page, opened from the run timeline** | Room for long agents, and works for the main agent. | **Chosen** |
+| Inside the delegation inspector | The main agent has no brief, and the inspector already has three columns. | Rejected. Lifetime replaces it instead (D-24). |
+| A tab under the run timeline | Too short for an agent with hundreds of items. | Rejected |
+
+## Parts
+
+**`micromanage-core`**
+
+- `context`: parses the three request lines, rebuilds each step's request, and turns it into items with arrival, departure, size and source lines. It reads the files itself and is not part of `Transcript`, so the index does not grow.
+- `lifetime`: steps, new items, cache reach, and the per-step "not recorded" state.
+- `references`: values, first owner, later matches, and shares by field or line.
+- `handoff`: the two sides and their links.
+- `tool_output`: the stored summary for the across-runs view.
+
+Every number and match carries its `Source` lines. The app computes nothing.
+
+**`micromanage-app`**
+
+- The Lifetime page: Items and Stacked, sort by arrival or size, step card, line pane, handoff view, flag bar.
+- Entry points: an agent's name on the run timeline, and a flag in Findings, which opens the flagged call.
+- When Lifetime covers the brief, follow-ups, actions, handbacks, flags, stepping, "View both calls" and "Show in timeline", `inspector.rs`, `Page::Inspector` and its unused strings go.
+
+**Across runs**
+
+- After startup, a background pass at low priority writes one summary per tool output to its own table: tool, run, agent, step, time, source line, size, new values, referenced values, and the same two counts per JSON field.
+- Rows are redone when the file's size or modification time changes, or when the rule's version number does.
+- The table is read only by the Tool outputs view. `Index::sessions` and the startup snapshot never touch it.
+- The view shows how many outputs are summarised so far, so a partial result never looks complete.
+- MCP tools are separate tools by full name.
+- The view itself is not designed yet and needs a short design round first.
+
+## Differences from the design files
+
+`docs/design/lifetime.md` stands, except:
+
+1. **Older runs do have cache token counts.** Its "not recorded" board says they don't. Show the counts. Only the position is unknown.
+2. **"Nothing new to trace"** is a third outcome, as above.
+3. **Long names are shortened in the middle,** so rows such as `mcp__repo_index__callers src…` can be told apart.
+4. **"Not recorded" can apply to single steps,** not only to a whole run.
+5. **Cache position can be unknown** for a step, as above.
+6. **The nav bar** uses the current tabs, not Sign-off.
+7. The boards still in the older layout (opened handback, cache cut, compacted, not finished) are built in version B, as `lifetime.md` says.
+
+## Testing
+
+- Synthetic fixtures only, committed to the repo. Never read the real `~/.claude`.
+- Fixtures: a blob message, each kind of merged line, a changed shape, a cache cut, an unknown cache position, a compaction, a drop without a compaction, a step with no request, an unresolvable hash, and an old run with no requests.
+- One hashing test runs in the app crate, to catch `preserve_order`.
+- The value rule has a table of kept and rejected examples.
+- The same input gives the same output twice.
+- Opening a Lifetime page and startup time are measured before and after, on a large transcript folder.
+
+## Left to the builder
+
+- Module names and struct shapes.
+- How the run's files are read off the UI thread, and whether the last page opened stays in memory.
+- How the value search is made fast for agents with hundreds of items.
+- The background pass's batch size and pacing.
+- Animation details for switching modes and sorting.
+
+## Build order
+
+1. T-39, the startup delay, so later work is measured against a good baseline.
+2. The compaction fix.
+3. Rebuilding requests, then steps, items and cache.
+4. The page: Items for short agents, then Stacked and long agents.
+5. References in core, then on the page.
+6. The handoff view, then flags and removing the inspector.
+7. The across-runs view: design, stored summaries, screen.
+
+Search (T-38, T-43 to T-47) is committed and `design/lifetime` is merged before any of this starts, because they touch the same files.
+
+Implementation uses Codex with `gpt-6.3-astra` at medium effort, one task per session.
