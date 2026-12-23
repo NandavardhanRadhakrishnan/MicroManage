@@ -91,46 +91,6 @@ pub const RUN_DETAIL: Split = Split {
     gapped: true,
 };
 
-/// Inspector columns, individual details, paired calls and evidence bar.
-pub mod delegation {
-    use super::{Axis, RUN_DETAIL, Side, Split};
-    pub const BRIEF: Split = Split {
-        key: "delegation.brief",
-        sized: Side::First,
-        default: 310.,
-        min: 160.,
-        min_other: 370.,
-        ..RUN_DETAIL
-    };
-    pub const RETURN: Split = Split {
-        key: "delegation.handback",
-        default: 310.,
-        min: 160.,
-        min_other: 190.,
-        ..RUN_DETAIL
-    };
-    pub const DETAIL: Split = Split {
-        key: "delegation.detail",
-        min_other: 550.,
-        ..RUN_DETAIL
-    };
-    pub const BOTH: Split = Split {
-        key: "delegation.calls",
-        sized: Side::First,
-        default: 520.,
-        min_other: 320.,
-        ..RUN_DETAIL
-    };
-    pub const FLAGS: Split = Split {
-        key: "delegation.flags",
-        axis: Axis::Vertical,
-        default: 122.,
-        min: 82.,
-        min_other: 140.,
-        ..RUN_DETAIL
-    };
-}
-
 /// Source view: the line detail pane beside the lines (T-27).
 pub const SOURCE_DETAIL: Split = Split {
     key: "source.detail",

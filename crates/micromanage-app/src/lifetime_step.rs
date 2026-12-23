@@ -163,7 +163,7 @@ fn output_view(d: &Data, step: usize, subject: String) -> SpanView {
     }
 }
 
-fn call_view(c: &Call, agent: String, subject: String) -> SpanView {
+pub(crate) fn call_view(c: &Call, agent: String, subject: String) -> SpanView {
     let mut facts = vec![
         (t!("detail.tool").to_string(), c.name.clone()),
         (t!("detail.agent").to_string(), agent),
@@ -306,7 +306,7 @@ impl LifetimeView {
     pub(crate) fn follow_step(&mut self, cx: &mut Context<Self>) {
         match self.side {
             Side::Card => {}
-            Side::Detail | Side::Item | Side::ItemLine => self.show(Side::Card, cx),
+            Side::Detail | Side::Both | Side::Item | Side::ItemLine => self.show(Side::Card, cx),
             Side::Output => self.open_output(cx),
             Side::Prompt => {
                 self.show(Side::Card, cx);
@@ -321,6 +321,7 @@ impl LifetimeView {
             Side::Prompt => self.render_prompt(d, cx),
             Side::Output | Side::Detail | Side::ItemLine => self.detail.clone().into_any_element(),
             Side::Item => self.render_item(d, cx),
+            Side::Both => self.render_both(cx),
         }
     }
 
@@ -501,11 +502,18 @@ impl LifetimeView {
                     .child(t!("run.no_calls").to_string()),
             );
         }
-        title.children(calls.iter().enumerate().map(|(n, c)| {
-            let open = cx.listener(move |v, _, _, cx| v.open_call(n, cx));
-            let swatch = kind_swatch(Kind::Result, t);
-            entry("life-call", n, swatch, call_name(c), t, open)
-        }))
+        let rows: Vec<_> = calls
+            .iter()
+            .enumerate()
+            .map(|(n, c)| {
+                let flags = self.call_flags(d, self.step, &c.id, cx);
+                let t = tokens(cx);
+                let open = cx.listener(move |v, _, _, cx| v.open_call(n, cx));
+                let swatch = kind_swatch(Kind::Result, t);
+                entry("life-call", n, swatch, call_name(c), t, open).children(flags)
+            })
+            .collect();
+        title.children(rows)
     }
 
     fn render_tokens(&self, d: &Data, t: &Tokens) -> Div {

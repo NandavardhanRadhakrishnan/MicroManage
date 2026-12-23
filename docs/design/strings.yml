@@ -329,38 +329,20 @@ delegation:
     en: "[, ]"
   step:
     en: "Previous or next flag"
-  empty:
-    en: "Nothing recorded"
-  no_flags:
-    en: "No delegation flags"
   flags:
     en: "Flag %{n} of %{total}"
-  title:
-    en: "Delegation inspector"
-  brief:
-    en: "Brief"
-  actions:
-    en: "Actions"
-  handback:
-    en: "Handback"
-  follow_up:
-    en: "Follow-up at %{time}"
-  second_handback:
-    en: "Second handback at %{time}"
   flag_rediscovery:
     en: "Rediscovery"
   flag_sibling:
     en: "Sibling overlap"
   flag_repeated:
     en: "Repeated work"
-  event_handback:
-    en: "Handback to orchestrator"
-  event_message:
-    en: "Message from orchestrator"
   evidence_repeated:
     en: "%{child} made this call at %{child_time}. %{parent} made it again at %{parent_time}, %{gap} after the handback."
   view_both:
     en: "View both calls"
+  open:
+    en: "Open the flagged call"
   show_in_timeline:
     en: "Show in timeline"
 
@@ -1430,6 +1412,12 @@ life:
     en: "Each value is an exact text match. That %{msg} took it from this item is a hint. Each value links its two newest items."
   ho_nr:
     en: "The context of %{agent} at step %{step} was not recorded, so the values of %{msg} cannot be traced to its items. Found again comes from the calls and is exact."
+  flag_one:
+    en: "1 flag"
+  flag_count:
+    en: "%{count} flags"
+  flag_at:
+    en: "At step %{step}"
   ho_not_sent:
     en: "The step of %{agent} that sent %{msg} could not be paired with it, so its context is not shown. The pair is made by order and checked by text."
 # <<< life

@@ -18,6 +18,7 @@ pub mod lifetime;
 pub mod lifetime_page;
 pub mod line_detail;
 pub mod overview;
+pub mod page_flags;
 pub mod parse;
 pub mod prices;
 pub mod references;

@@ -1376,6 +1376,7 @@ impl RunView {
                                         title: v.title.clone(),
                                         agent,
                                         step: None,
+                                        flag: None,
                                     },
                                     cx,
                                 );

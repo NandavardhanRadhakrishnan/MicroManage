@@ -27,7 +27,7 @@ GPUI can fill a shape with diagonal stripes through `pattern_slash`. Check that 
 | 01 Awaiting sign-off | `DataTable`, `Checkbox`, `Switch`, a list for the last lines | None |
 | 02 Run breakdown | `DataTable` for tokens, `TabBar`, `Button` for the zoom controls | **Split bar**, **timeline**. A selected bar opens in the [detail pane](#line-detail-pane). |
 | 03 Agent history | `DataTable` for runs, `Select`, `ToggleGroup`, `TabBar` | **Heatmap** with drag selection, **trend chart**, count bars |
-| 04 Delegation inspector | Text for brief and handback, `DataTable` for the actions, `Tag` | None |
+| 04 Delegation inspector | Replaced by the Lifetime page (D-24) and removed | None |
 | 05 Before / after | `Diff` for the definition, `DataTable`, `TabBar`, `Select`, `ToggleGroup` | **Run strip plot** (one dot per run), paired bars |
 | 06 Search | `Input`, `BarChart`, virtual list for expandable results | Drag selection on the histogram, count bars in the field list |
 | 07 Source view | `DataTable` for the parts, virtual list for transcript lines, the [line detail pane](#line-detail-pane) | None |

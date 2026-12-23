@@ -11,7 +11,6 @@ use gpui::{
     StyledText, Task, UnderlineStyle, canvas, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::tooltip::Tooltip;
-use micromanage_core::detect::FlagKind;
 use micromanage_core::handoff::{
     Handoff, HandoffView, LINKED_HOLDERS, SenderRow, Shared, Where, Which, handoffs, load,
 };
@@ -20,6 +19,7 @@ use micromanage_core::run::Session;
 use rust_i18n::t;
 
 use crate::format;
+use crate::lifetime_flags::{flag_colour, flag_label};
 use crate::lifetime_items::{LONG, ROW_H, kind_colour, kind_swatch, row_name};
 use crate::lifetime_marks::diamond_icon;
 use crate::lifetime_step::step_no;
@@ -389,6 +389,7 @@ impl LifetimeView {
             title: self.title_of(),
             agent,
             step: Some(open_at),
+            flag: None,
         };
         let open = t!(
             "life.back_parent",
@@ -946,10 +947,8 @@ impl LifetimeView {
         let view = cx.entity();
         let rows = v.again.iter().enumerate().map(|(i, a)| {
             let (label, bg) = match a.flag {
-                Some(FlagKind::Rediscovery) => (t!("delegation.flag_rediscovery"), t.soft_hl),
-                Some(FlagKind::RepeatedWork) => (t!("delegation.flag_repeated"), t.soft_wait),
-                Some(FlagKind::SiblingOverlap) => (t!("delegation.flag_sibling"), t.soft_tool),
-                None => (t!("life.ho_same"), t.board),
+                Some(kind) => (flag_label(kind), flag_colour(kind, &t)),
+                None => (t!("life.ho_same").to_string(), t.board),
             };
             let steps = t!(
                 "life.ho_steps",

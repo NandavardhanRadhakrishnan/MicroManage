@@ -34,7 +34,7 @@ From top to bottom:
 1. **Header:** the breadcrumb (Runs, the run, the parent agent, this agent), the agent's facts, the flag stepper (◂ Flag 7 of 11 ▸), Back and Show in timeline. Each ancestor in the breadcrumb is one click away.
 2. **Context items panel,** with the Items | Stacked toggle. It fills the width except for the step card.
 3. **Step card** on the right, for the selected step: the items new at this step, its calls, its handoff links, its token counts, and the Prompt and Output buttons.
-4. **Flag bar** at the bottom, when a flag is selected. It is the same as the delegation inspector's.
+4. **Flag bar** at the bottom, when a flag is selected. It carries what the delegation inspector's did: the flag's kind, the call, what the flag means, both calls and View both calls.
 
 ## Items mode
 
@@ -157,7 +157,7 @@ The new colours are in [`tokens.md`](tokens.md), under Lifetime.
 2. **Should rediscovery cover follow-ups?** The detector only counts calls a child repeats from before it was spawned. After the follow-up, code-reviewer re-reads `keys.ts`, which the orchestrator had read, and the view shows it as "Same call". If the detector is extended, the flag would appear there instead.
 3. **The nav bar in these mockups still says Sign-off.** `main` has since renamed it Findings (`nav.findings`). The page should use the current nav.
 4. **Items leaving the context without a compaction.** Requests can drop or replace earlier messages: 14 requests across 10 transcripts do, while only 4 transcripts have a compaction. The bars should end where the recorded requests show an item leaving. The sample data has only compactions, so no board shows such an ending yet.
-5. **Screen 04 can be retired** once this page is in, because Lifetime shows everything it shows. Whether the existing delegation inspector stays as a shortcut is the developer's call.
+5. **Screen 04 is retired.** D-24 decided that Lifetime replaces the delegation inspector, and T-57 removed it.
 
 ## Sample data
 

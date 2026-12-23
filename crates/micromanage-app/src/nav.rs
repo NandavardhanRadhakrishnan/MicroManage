@@ -83,14 +83,16 @@ pub enum Page {
         title: String,
         agent: Option<usize>,
     },
-    Inspector(String, usize, Option<(String, String)>),
     /// One agent's context, step by step. `step` starts selected; `None`
-    /// returns to where the agent was last left.
+    /// returns to where the agent was last left. `flag` names a flag's two
+    /// calls, the flagged one first, and opens at its step. An empty title
+    /// is taken from the session.
     Lifetime {
         session_id: String,
         title: String,
         agent: usize,
         step: Option<usize>,
+        flag: Option<(String, String)>,
     },
     Source(Box<SourceRequest>),
 }

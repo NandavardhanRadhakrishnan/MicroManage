@@ -31,7 +31,7 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 | Awaiting sign-off | [01](screens/01-awaiting-sign-off.png) | The sessions to mark finished | Entry to goals 1 to 5 |
 | Run breakdown | [02](screens/02-run-breakdown.png), [dark](screens/02-run-breakdown.dark.png), [per turn](screens/02b-run-breakdown-per-turn.png), [fitted to a call](screens/02c-run-breakdown-zoomed.png) | The time split bar | 1. Run breakdown |
 | Agent history | [03](screens/03-agent-history.png), [dark](screens/03-agent-history.dark.png), [trend](screens/03b-agent-history-trend.png) | The selected runs | 2. History per agent type, and 3. "Why was this one different?" |
-| Delegation inspector | [04](screens/04-delegation-inspector.png) | The flagged calls | 4. Delegation inspector |
+| Delegation inspector, replaced by the Lifetime page (D-24) and removed | [04](screens/04-delegation-inspector.png) | The flagged calls | 4. Delegation inspector, now on the Lifetime page |
 | Before / after | [05](screens/05-before-after.png), [dark](screens/05-before-after.dark.png) | The two medians, then the diff | 5. Before/after by version |
 | Search | [06](screens/06-search.png) | The query and the histogram | 6. Search across everything |
 | Source view | [07](screens/07-source-view.png) | The number and its counted lines | 6, and the target of every number in goals 1 to 5 |
@@ -42,7 +42,7 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 
 ## Lifetime
 
-The Lifetime page, for one agent's steps and context, is described in [`lifetime.md`](lifetime.md), with its images in [`lifetime/`](lifetime/). It answers [`lifetime-brief.md`](lifetime-brief.md) and takes over what the delegation inspector shows.
+The Lifetime page, for one agent's steps and context, is described in [`lifetime.md`](lifetime.md), with its images in [`lifetime/`](lifetime/). It answers [`lifetime-brief.md`](lifetime-brief.md) and took over what the delegation inspector showed: the brief, follow-ups, actions, handbacks, the flags, stepping through them, View both calls and Show in timeline.
 
 ## States
 

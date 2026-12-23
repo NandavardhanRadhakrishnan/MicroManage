@@ -11,7 +11,7 @@ Open a chat in **Runs**. The panel below the timeline starts with findings. Sele
 
 ## Checking a finding
 
-Open a finding in either view. **Why this was flagged** gives the rule for the current match, the participating agents and calls, and the cost charged for that occurrence. Click an evidence timestamp to jump to the line. For totals covering several occurrences, use the match arrows to inspect each one.
+Open a finding in either view. **Why this was flagged** gives the rule for the current match, the participating agents and calls, and the cost charged for that occurrence. Click an evidence timestamp to jump to the line. For totals covering several occurrences, use the match arrows to inspect each one. On a delegation flag, **Open the flagged call** opens the agent's Lifetime page at the step of that call, with the flag selected. The flag bar under the items says what matched, and **View both calls** shows the earlier call above the flagged one.
 
 Sibling overlap means two children of the same parent matched on tool and target or touched the same file. A read and an edit can match on path alone. Calls need not overlap in time.
 
