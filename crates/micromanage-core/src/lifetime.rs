@@ -1,0 +1,572 @@
+//! Steps and context items for one agent, rebuilt on demand from its
+//! recorded requests. Nothing here is stored.
+
+use std::collections::{HashMap, VecDeque};
+use std::ops::Range;
+use std::sync::Arc;
+
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use crate::context::{Message, NotRecorded, Requests, Role, Shape};
+use crate::source::{LineRef, Source, SourceRole, Traced};
+use crate::transcript::{At, Origin, Response, ToolUse, Transcript, Usage};
+
+#[derive(Debug, PartialEq)]
+pub struct Lifetime {
+    pub steps: Vec<Step>,
+    pub items: Vec<Item>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Step {
+    pub message_id: String,
+    pub model: String,
+    /// First and last line of the response.
+    pub start: At,
+    pub end: At,
+    pub text: String,
+    pub tool_uses: Vec<ToolUse>,
+    pub usage: Traced<Usage>,
+    /// Compactions between the previous step and this one.
+    pub compactions: Vec<At>,
+    pub context: Result<StepContext, NotRecorded>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct StepContext {
+    /// Indices into `Lifetime::items`, in prompt order: system, tools, messages.
+    pub items: Vec<usize>,
+    /// Those not in the previous recorded step's context.
+    pub new: Vec<usize>,
+    pub chars: Traced<u64>,
+    /// The item holding the last cache marker.
+    pub marker: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ItemKind {
+    System,
+    Tools,
+    /// A system block that adds or removes tools partway.
+    ToolChange,
+    ToolResult {
+        tool_use_id: String,
+        name: String,
+    },
+    Message(Origin),
+    /// Text Claude Code added that matches no inbound message.
+    Note,
+    /// What the agent wrote at a step. `None` when the step is not known.
+    Output {
+        step: Option<usize>,
+    },
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Item {
+    pub kind: ItemKind,
+    pub chars: u64,
+    /// Images and other parts that have no characters to count.
+    pub other_parts: u32,
+    /// Thinking blocks with no text, which `chars` cannot include.
+    pub empty_thinking: u32,
+    pub first: usize,
+    /// The last recorded step that contains it.
+    pub last: usize,
+    /// The first recorded step after `last` without it.
+    pub left: Option<usize>,
+    pub sources: Vec<Source>,
+}
+
+/// What decides that two blocks in consecutive requests are the same item.
+type Key = [u8; 32];
+
+fn key(tag: &str, parts: &[&str]) -> Key {
+    let mut h = Sha256::new();
+    h.update(tag.as_bytes());
+    for p in parts {
+        h.update([0]);
+        h.update(p.as_bytes());
+    }
+    let mut k = [0; 32];
+    k.copy_from_slice(&h.finalize());
+    k
+}
+
+/// A would-be item, worked out once per message or shape and shared by
+/// every request that holds it.
+struct Unit {
+    key: Key,
+    kind: ItemKind,
+    chars: u64,
+    other_parts: u32,
+    empty_thinking: u32,
+    sources: Vec<Source>,
+    /// The message's blocks it covers.
+    blocks: Range<usize>,
+}
+
+impl Unit {
+    fn new(key: Key, kind: ItemKind, blocks: Range<usize>) -> Unit {
+        Unit {
+            key,
+            kind,
+            chars: 0,
+            other_parts: 0,
+            empty_thinking: 0,
+            sources: Vec::new(),
+            blocks,
+        }
+    }
+
+    fn add_source(&mut self, at: &LineRef) {
+        if !self.sources.iter().any(|s| s.at == *at) {
+            self.sources.push(counted(at));
+        }
+    }
+}
+
+fn counted(at: &LineRef) -> Source {
+    Source {
+        at: at.clone(),
+        role: SourceRole::Counted,
+    }
+}
+
+fn count(s: &str) -> u64 {
+    s.chars().count() as u64
+}
+
+/// Characters of a result's content, as `ToolResult.chars` counts them, and
+/// the parts that have none.
+fn content_size(content: &Value) -> (u64, u32) {
+    match content {
+        Value::String(s) => (count(s), 0),
+        Value::Array(parts) => parts.iter().fold((0, 0), |(c, o), b| {
+            match b["text"].as_str().filter(|_| b["type"] == "text") {
+                Some(t) => (c + count(t), o),
+                None => (c, o + 1),
+            }
+        }),
+        _ => (0, 0),
+    }
+}
+
+fn shape_units(shape: &Shape) -> [Unit; 2] {
+    let system = serde_json::to_string(&shape.system).unwrap_or_default();
+    let mut s = Unit::new(key("system", &[&system]), ItemKind::System, 0..0);
+    for b in &shape.system {
+        match b["text"].as_str() {
+            Some(t) => s.chars += count(t),
+            None => s.other_parts += 1,
+        }
+    }
+    s.add_source(&shape.at);
+    let tools = serde_json::to_string(&shape.tools).unwrap_or_default();
+    let mut t = Unit::new(key("tools", &[&tools]), ItemKind::Tools, 0..0);
+    t.chars = count(&tools);
+    t.add_source(&shape.at);
+    [s, t]
+}
+
+struct Lookup<'a> {
+    /// message.id -> step
+    steps: HashMap<&'a str, usize>,
+    /// Inbound text -> its origin, from the first message with that text.
+    origins: HashMap<&'a str, &'a Origin>,
+    /// tool_use id -> tool name
+    names: HashMap<String, String>,
+}
+
+impl Lookup<'_> {
+    fn units(&mut self, m: &Message) -> Vec<Unit> {
+        if m.role == Role::Assistant {
+            return vec![self.output(m)];
+        }
+        let role = match m.role {
+            Role::System => "system",
+            _ => "user",
+        };
+        m.blocks
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                let v = &b.value;
+                let mut u = match v["type"].as_str() {
+                    Some("tool_result") => {
+                        let id = v["tool_use_id"].as_str().unwrap_or_default();
+                        let content = v["content"].to_string();
+                        let name = self.names.get(id).cloned().unwrap_or_default();
+                        let kind = ItemKind::ToolResult {
+                            tool_use_id: id.into(),
+                            name,
+                        };
+                        let mut u = Unit::new(key("result", &[id, &content]), kind, i..i + 1);
+                        (u.chars, u.other_parts) = content_size(&v["content"]);
+                        u
+                    }
+                    t => {
+                        let kind = match (t, v["text"].as_str()) {
+                            (Some("text"), Some(text)) => self
+                                .origins
+                                .get(text)
+                                .map_or(ItemKind::Note, |o| ItemKind::Message((*o).clone())),
+                            (Some("tool_addition" | "tool_removal"), _) => ItemKind::ToolChange,
+                            _ => ItemKind::Note,
+                        };
+                        let mut u =
+                            Unit::new(key("block", &[role, &v.to_string()]), kind, i..i + 1);
+                        match (t, v["text"].as_str()) {
+                            (Some("text"), Some(text)) => u.chars = count(text),
+                            (Some("tool_addition" | "tool_removal"), _) => {
+                                u.chars = count(&v["tool"].to_string())
+                            }
+                            _ => u.other_parts = 1,
+                        }
+                        u
+                    }
+                };
+                u.add_source(&b.at);
+                u
+            })
+            .collect()
+    }
+
+    /// All of an assistant message is one item.
+    fn output(&mut self, m: &Message) -> Unit {
+        let step = m
+            .message_id
+            .as_deref()
+            .and_then(|id| self.steps.get(id))
+            .copied();
+        let k = match &m.message_id {
+            Some(id) => key("output", &[id]),
+            None => {
+                let blocks: Vec<&Value> = m.blocks.iter().map(|b| &b.value).collect();
+                key(
+                    "assistant",
+                    &[&serde_json::to_string(&blocks).unwrap_or_default()],
+                )
+            }
+        };
+        let mut u = Unit::new(k, ItemKind::Output { step }, 0..m.blocks.len());
+        for b in &m.blocks {
+            let v = &b.value;
+            match v["type"].as_str() {
+                Some("text") => u.chars += count(v["text"].as_str().unwrap_or_default()),
+                Some("thinking") => match v["thinking"].as_str().filter(|t| !t.is_empty()) {
+                    Some(t) => u.chars += count(t),
+                    None => u.empty_thinking += 1,
+                },
+                Some("redacted_thinking") => u.empty_thinking += 1,
+                Some("tool_use") => {
+                    u.chars += count(&v["input"].to_string());
+                    if let (Some(id), Some(name)) = (v["id"].as_str(), v["name"].as_str()) {
+                        self.names.entry(id.into()).or_insert_with(|| name.into());
+                    }
+                }
+                _ => u.other_parts += 1,
+            }
+            u.add_source(&b.at);
+        }
+        u
+    }
+}
+
+/// The response's lines: the last one is counted, as in token totals.
+fn usage(r: &Response) -> Traced<Usage> {
+    let last = r.lines.len() - 1;
+    let sources = r
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(i, at)| Source {
+            at: at.line.clone(),
+            role: if i == last {
+                SourceRole::Counted
+            } else {
+                SourceRole::SameMessage
+            },
+        })
+        .collect();
+    Traced::new(r.usage, sources)
+}
+
+pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
+    let responses: Vec<&Response> = transcript
+        .responses()
+        .filter(|r| r.model != "<synthetic>")
+        .collect();
+    let mut origins = HashMap::new();
+    for u in transcript.user_messages() {
+        origins.entry(u.text.as_str()).or_insert(&u.origin);
+    }
+    let mut lookup = Lookup {
+        steps: responses
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.message_id.as_str(), i))
+            .collect(),
+        origins,
+        names: transcript
+            .tool_uses()
+            .map(|u| (u.id.clone(), u.name.clone()))
+            .collect(),
+    };
+    // Requests share their messages, so each message is read once.
+    let mut by_message: HashMap<*const Message, Vec<Unit>> = HashMap::new();
+    let mut by_shape: HashMap<String, [Unit; 2]> = HashMap::new();
+    let mut items: Vec<Item> = Vec::new();
+    let mut previous: Vec<(Key, usize)> = Vec::new();
+    let mut steps = Vec::with_capacity(responses.len());
+    let mut after = 0;
+    for (step, r) in responses.into_iter().enumerate() {
+        let start = r.lines[0].clone();
+        let end = r.counted_line().clone();
+        let compactions = transcript
+            .compactions
+            .iter()
+            .filter(|c| c.line.line > after && c.line.line < start.line.line)
+            .cloned()
+            .collect();
+        after = end.line.line;
+        let context = requests.for_response(&r.message_id).map(|req| {
+            let shape = by_shape
+                .entry(req.shape.hash.clone())
+                .or_insert_with(|| shape_units(&req.shape));
+            for m in &req.messages {
+                by_message
+                    .entry(Arc::as_ptr(m))
+                    .or_insert_with(|| lookup.units(m));
+            }
+            let mut units: Vec<&Unit> = shape.iter().collect();
+            let mut marker = None;
+            for (i, m) in req.messages.iter().enumerate() {
+                for u in &by_message[&Arc::as_ptr(m)] {
+                    if req
+                        .marker
+                        .as_ref()
+                        .is_some_and(|k| k.message == i && u.blocks.contains(&k.block))
+                    {
+                        marker = Some(units.len());
+                    }
+                    units.push(u);
+                }
+            }
+            // Equal blocks pair up in order, so the same text twice stays two items.
+            let mut open: HashMap<Key, VecDeque<usize>> = HashMap::new();
+            for &(k, id) in &previous {
+                open.entry(k).or_default().push_back(id);
+            }
+            let mut ids = Vec::with_capacity(units.len());
+            let mut new = Vec::new();
+            for u in &units {
+                let id = match open.get_mut(&u.key).and_then(VecDeque::pop_front) {
+                    Some(id) => id,
+                    None => {
+                        items.push(Item {
+                            kind: u.kind.clone(),
+                            chars: u.chars,
+                            other_parts: u.other_parts,
+                            empty_thinking: u.empty_thinking,
+                            first: step,
+                            last: step,
+                            left: None,
+                            sources: u.sources.clone(),
+                        });
+                        new.push(items.len() - 1);
+                        items.len() - 1
+                    }
+                };
+                items[id].last = step;
+                ids.push(id);
+            }
+            for id in open.into_values().flatten() {
+                items[id].left = Some(step);
+            }
+            previous = units
+                .iter()
+                .map(|u| u.key)
+                .zip(ids.iter().copied())
+                .collect();
+            let chars = ids.iter().map(|&i| items[i].chars).sum();
+            StepContext {
+                marker: marker.map(|i| ids[i]),
+                items: ids,
+                new,
+                chars: Traced::new(chars, vec![counted(&req.at)]),
+            }
+        });
+        steps.push(Step {
+            message_id: r.message_id.clone(),
+            model: r.model.clone(),
+            start,
+            end,
+            text: r.text.clone(),
+            tool_uses: r.tool_uses.clone(),
+            usage: usage(r),
+            compactions,
+            context,
+        });
+    }
+    Lifetime { steps, items }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse::{ParseOutcome, parse_file};
+    use std::path::PathBuf;
+    fn path(name: &str) -> PathBuf {
+        let folder = if name == "s-solo" {
+            "projects/-work-alpha"
+        } else {
+            "lifetime/projects/-work-beta"
+        };
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/claude")
+            .join(folder)
+            .join(format!("{name}.jsonl"))
+    }
+    fn lifetime(name: &str) -> Lifetime {
+        let p = path(name);
+        let ParseOutcome::Parsed(t) = parse_file(&p).unwrap() else {
+            panic!()
+        };
+        build(
+            &t,
+            &Requests::read(t.file.clone(), &crate::source::read_lines(&p).unwrap()),
+        )
+    }
+    #[test]
+    fn items_arrive_one_step_after_the_call() {
+        let l = lifetime("l-short");
+        let lines = crate::source::read_lines(&path("l-short")).unwrap();
+        for tool in ["Read", "Grep"] {
+            let result = l
+                .items
+                .iter()
+                .find(|i| matches!(&i.kind,ItemKind::ToolResult{name,..} if name==tool))
+                .unwrap();
+            assert_eq!(result.first, 1);
+            let line = &lines[result.sources[0].at.line as usize - 1];
+            let v: Value = serde_json::from_str(line).unwrap();
+            let call = l.steps[0]
+                .tool_uses
+                .iter()
+                .find(|u| u.name == tool)
+                .unwrap();
+            assert_eq!(v["message"]["content"][0]["tool_use_id"], call.id);
+        }
+        assert!(
+            l.items
+                .iter()
+                .any(|i| i.kind == ItemKind::Output { step: Some(0) } && i.first == 1)
+        );
+    }
+    #[test]
+    fn same_text_twice_is_two_items() {
+        let l = lifetime("l-short");
+        assert_eq!(
+            l.items
+                .iter()
+                .filter(|i| i.kind == ItemKind::Message(Origin::Human) && i.chars == 8)
+                .map(|i| i.first)
+                .collect::<Vec<_>>(),
+            [1, 2]
+        );
+    }
+    #[test]
+    fn reminder_is_a_note_and_prompt_is_a_message() {
+        let l = lifetime("l-short");
+        let ids = &l.steps[0].context.as_ref().unwrap().items;
+        assert_eq!(l.items[ids[2]].kind, ItemKind::Note);
+        assert_eq!(l.items[ids[3]].kind, ItemKind::Message(Origin::Human));
+    }
+    #[test]
+    fn changed_tools_replace_only_the_tools() {
+        let l = lifetime("l-cache");
+        let tools: Vec<_> = l
+            .items
+            .iter()
+            .filter(|i| i.kind == ItemKind::Tools)
+            .collect();
+        assert_eq!(tools.len(), 2);
+        assert_eq!(tools[0].left, Some(3));
+        assert_eq!(
+            l.items
+                .iter()
+                .filter(|i| i.kind == ItemKind::System)
+                .count(),
+            1
+        );
+    }
+    #[test]
+    fn items_leave_without_a_compaction() {
+        let l = lifetime("l-leave");
+        let r=l.items.iter().find(|i|matches!(&i.kind,ItemKind::ToolResult{tool_use_id,..} if *tool_use_id==l.steps[0].tool_uses[0].id)).unwrap();
+        assert_eq!((r.last, r.left), (2, Some(3)));
+        assert!(l.steps[3].compactions.is_empty());
+    }
+    #[test]
+    fn compaction_is_on_the_step_after_it() {
+        let l = lifetime("l-leave");
+        assert_eq!(
+            l.steps
+                .iter()
+                .map(|s| s.compactions.len())
+                .collect::<Vec<_>>(),
+            [0, 0, 0, 0, 0, 1]
+        );
+        let before = &l.steps[4].context.as_ref().unwrap().items;
+        assert!(before.len() > 2);
+        for &i in &before[2..] {
+            assert_eq!(l.items[i].left, Some(5));
+        }
+    }
+    #[test]
+    fn gaps_do_not_end_items() {
+        let l = lifetime("l-gaps");
+        let p = l
+            .items
+            .iter()
+            .find(|i| i.kind == ItemKind::Message(Origin::Human))
+            .unwrap();
+        assert_eq!((p.first, p.last, p.left), (0, 4, None));
+        assert!(l.steps[1..4].iter().all(|s| s.context.is_err()));
+    }
+    #[test]
+    fn sizes_add_up() {
+        for name in [
+            "l-short",
+            "l-cache",
+            "l-leave",
+            "l-parent",
+            "l-parent/subagents/agent-ab71261d6201a23c7",
+            "l-gaps",
+        ] {
+            let l = lifetime(name);
+            for c in l.steps.iter().filter_map(|s| s.context.as_ref().ok()) {
+                assert_eq!(
+                    c.chars.value,
+                    c.items.iter().map(|&i| l.items[i].chars).sum::<u64>()
+                );
+            }
+        }
+    }
+    #[test]
+    fn older_run_has_steps_without_context() {
+        let l = lifetime("s-solo");
+        assert_eq!(l.steps.len(), 3);
+        assert!(l.items.is_empty());
+        for s in l.steps {
+            assert_eq!(s.context, Err(NotRecorded::NoReference));
+            assert_ne!(s.usage.value, Usage::default());
+        }
+    }
+    #[test]
+    fn same_input_same_output() {
+        assert_eq!(lifetime("l-short"), lifetime("l-short"));
+    }
+}
