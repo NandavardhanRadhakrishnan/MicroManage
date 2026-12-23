@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::context::{Message, NotRecorded, Requests, Role, Shape};
 use crate::run::Session;
 use crate::source::{LineRef, Source, SourceRole, Traced};
-use crate::transcript::{At, Origin, Response, ToolUse, Transcript, Usage};
+use crate::transcript::{At, Origin, Response, ToolUse, Transcript, Usage, UserMsg};
 
 #[derive(Debug, PartialEq)]
 pub struct Lifetime {
@@ -106,6 +106,37 @@ pub struct Item {
     /// The first recorded step after `last` without it.
     pub left: Option<usize>,
     pub sources: Vec<Source>,
+    /// The first 240 characters of its first part that has text.
+    pub preview: String,
+    /// For `Message`: the line of the inbound message with this text.
+    pub message: Option<LineRef>,
+}
+
+/// Steps in a row in which an item is known, or not known, to be in the context.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Span {
+    pub steps: Range<usize>,
+    pub recorded: bool,
+}
+
+impl Lifetime {
+    /// From the item's first step to the step it left at, or the last step.
+    pub fn spans(&self, item: usize) -> Vec<Span> {
+        let i = &self.items[item];
+        let mut out: Vec<Span> = Vec::new();
+        let end = i.left.unwrap_or(self.steps.len());
+        for (step, s) in self.steps.iter().enumerate().take(end).skip(i.first) {
+            let recorded = s.context.is_ok();
+            match out.last_mut().filter(|s| s.recorded == recorded) {
+                Some(s) => s.steps.end = step + 1,
+                None => out.push(Span {
+                    steps: step..step + 1,
+                    recorded,
+                }),
+            }
+        }
+        out
+    }
 }
 
 /// What decides that two blocks in consecutive requests are the same item.
@@ -132,6 +163,8 @@ struct Unit {
     other_parts: u32,
     empty_thinking: u32,
     sources: Vec<Source>,
+    preview: String,
+    message: Option<LineRef>,
     /// The message's blocks it covers.
     blocks: Range<usize>,
 }
@@ -145,7 +178,17 @@ impl Unit {
             other_parts: 0,
             empty_thinking: 0,
             sources: Vec::new(),
+            preview: String::new(),
+            message: None,
             blocks,
+        }
+    }
+
+    /// Counts text, and keeps the start of the first one as the preview.
+    fn add_text(&mut self, text: &str) {
+        self.chars += count(text);
+        if self.preview.is_empty() {
+            self.preview = preview(text);
         }
     }
 
@@ -167,18 +210,27 @@ fn count(s: &str) -> u64 {
     s.chars().count() as u64
 }
 
-/// Characters of a result's content, as `ToolResult.chars` counts them, and
-/// the parts that have none.
-fn content_size(content: &Value) -> (u64, u32) {
+/// How much of an item's text is kept to show without opening its line.
+const PREVIEW_CHARS: usize = 240;
+
+pub(crate) fn preview(text: &str) -> String {
+    text.chars().take(PREVIEW_CHARS).collect()
+}
+
+/// Adds a result's content, counted as `ToolResult.chars` counts it, and the
+/// parts that have no characters.
+fn add_content(u: &mut Unit, content: &Value) {
     match content {
-        Value::String(s) => (count(s), 0),
-        Value::Array(parts) => parts.iter().fold((0, 0), |(c, o), b| {
-            match b["text"].as_str().filter(|_| b["type"] == "text") {
-                Some(t) => (c + count(t), o),
-                None => (c, o + 1),
+        Value::String(s) => u.add_text(s),
+        Value::Array(parts) => {
+            for b in parts {
+                match b["text"].as_str().filter(|_| b["type"] == "text") {
+                    Some(t) => u.add_text(t),
+                    None => u.other_parts += 1,
+                }
             }
-        }),
-        _ => (0, 0),
+        }
+        _ => {}
     }
 }
 
@@ -187,14 +239,14 @@ fn shape_units(shape: &Shape) -> [Unit; 2] {
     let mut s = Unit::new(key("system", &[&system]), ItemKind::System, 0..0);
     for b in &shape.system {
         match b["text"].as_str() {
-            Some(t) => s.chars += count(t),
+            Some(t) => s.add_text(t),
             None => s.other_parts += 1,
         }
     }
     s.add_source(&shape.at);
     let tools = serde_json::to_string(&shape.tools).unwrap_or_default();
     let mut t = Unit::new(key("tools", &[&tools]), ItemKind::Tools, 0..0);
-    t.chars = count(&tools);
+    t.add_text(&tools);
     t.add_source(&shape.at);
     [s, t]
 }
@@ -202,8 +254,8 @@ fn shape_units(shape: &Shape) -> [Unit; 2] {
 struct Lookup<'a> {
     /// message.id -> step
     steps: HashMap<&'a str, usize>,
-    /// Inbound text -> its origin, from the first message with that text.
-    origins: HashMap<&'a str, &'a Origin>,
+    /// Inbound text -> the first message with that text.
+    origins: HashMap<&'a str, &'a UserMsg>,
     /// tool_use id -> tool name
     names: HashMap<String, String>,
 }
@@ -232,24 +284,26 @@ impl Lookup<'_> {
                             name,
                         };
                         let mut u = Unit::new(key("result", &[id, &content]), kind, i..i + 1);
-                        (u.chars, u.other_parts) = content_size(&v["content"]);
+                        add_content(&mut u, &v["content"]);
                         u
                     }
                     t => {
-                        let kind = match (t, v["text"].as_str()) {
-                            (Some("text"), Some(text)) => self
-                                .origins
-                                .get(text)
-                                .map_or(ItemKind::Note, |o| ItemKind::Message((*o).clone())),
+                        let inbound = v["text"]
+                            .as_str()
+                            .filter(|_| t == Some("text"))
+                            .and_then(|text| self.origins.get(text));
+                        let kind = match (t, inbound) {
+                            (_, Some(m)) => ItemKind::Message(m.origin.clone()),
                             (Some("tool_addition" | "tool_removal"), _) => ItemKind::ToolChange,
                             _ => ItemKind::Note,
                         };
                         let mut u =
                             Unit::new(key("block", &[role, &v.to_string()]), kind, i..i + 1);
+                        u.message = inbound.map(|m| m.at.line.clone());
                         match (t, v["text"].as_str()) {
-                            (Some("text"), Some(text)) => u.chars = count(text),
+                            (Some("text"), Some(text)) => u.add_text(text),
                             (Some("tool_addition" | "tool_removal"), _) => {
-                                u.chars = count(&v["tool"].to_string())
+                                u.add_text(&v["tool"].to_string())
                             }
                             _ => u.other_parts = 1,
                         }
@@ -283,14 +337,14 @@ impl Lookup<'_> {
         for b in &m.blocks {
             let v = &b.value;
             match v["type"].as_str() {
-                Some("text") => u.chars += count(v["text"].as_str().unwrap_or_default()),
+                Some("text") => u.add_text(v["text"].as_str().unwrap_or_default()),
                 Some("thinking") => match v["thinking"].as_str().filter(|t| !t.is_empty()) {
-                    Some(t) => u.chars += count(t),
+                    Some(t) => u.add_text(t),
                     None => u.empty_thinking += 1,
                 },
                 Some("redacted_thinking") => u.empty_thinking += 1,
                 Some("tool_use") => {
-                    u.chars += count(&v["input"].to_string());
+                    u.add_text(&v["input"].to_string());
                     if let (Some(id), Some(name)) = (v["id"].as_str(), v["name"].as_str()) {
                         self.names.entry(id.into()).or_insert_with(|| name.into());
                     }
@@ -342,7 +396,7 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
         .collect();
     let mut origins = HashMap::new();
     for u in transcript.user_messages() {
-        origins.entry(u.text.as_str()).or_insert(&u.origin);
+        origins.entry(u.text.as_str()).or_insert(u);
     }
     let mut lookup = Lookup {
         steps: responses
@@ -426,6 +480,8 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
                             last: step,
                             left: None,
                             sources: u.sources.clone(),
+                            preview: u.preview.clone(),
+                            message: u.message.clone(),
                         });
                         new.push(items.len() - 1);
                         items.len() - 1
@@ -754,5 +810,71 @@ mod tests {
     #[test]
     fn same_input_same_output() {
         assert_eq!(lifetime("l-short"), lifetime("l-short"));
+    }
+    fn of_kind(l: &Lifetime, f: impl Fn(&ItemKind) -> bool) -> usize {
+        l.items.iter().position(|i| f(&i.kind)).unwrap()
+    }
+    fn first_prompt(l: &Lifetime) -> usize {
+        of_kind(l, |k| *k == ItemKind::Message(Origin::Human))
+    }
+    fn span(steps: Range<usize>, recorded: bool) -> Span {
+        Span { steps, recorded }
+    }
+    #[test]
+    fn previews_are_the_first_counted_text() {
+        let l = lifetime("l-short");
+        let of = |f: &dyn Fn(&ItemKind) -> bool| l.items[of_kind(&l, f)].preview.as_str();
+        assert_eq!(of(&|k| *k == ItemKind::System), "Review files");
+        assert_eq!(of(&|k| *k == ItemKind::Note), "Reminder");
+        assert_eq!(
+            of(&|k| matches!(k, ItemKind::ToolResult { name, .. } if name == "Read")),
+            "result a1"
+        );
+        assert!(of(&|k| *k == ItemKind::Tools).starts_with("[{"));
+    }
+    #[test]
+    fn a_preview_is_at_most_240_characters() {
+        assert_eq!(preview(&"é".repeat(300)), "é".repeat(240));
+        assert_eq!(preview("short é"), "short é");
+    }
+    #[test]
+    fn a_message_keeps_its_own_line() {
+        let l = lifetime("l-short");
+        let ParseOutcome::Parsed(t) = parse_file(&path("l-short")).unwrap() else {
+            panic!()
+        };
+        let first = t.user_messages().next().unwrap();
+        assert_eq!(
+            l.items[first_prompt(&l)].message.as_ref(),
+            Some(&first.at.line)
+        );
+        let note = of_kind(&l, |k| *k == ItemKind::Note);
+        assert_eq!(l.items[note].message, None);
+    }
+    #[test]
+    fn spans_show_gaps() {
+        let l = lifetime("l-gaps");
+        assert_eq!(
+            l.spans(first_prompt(&l)),
+            [span(0..1, true), span(1..4, false), span(4..5, true)]
+        );
+    }
+    #[test]
+    fn a_span_stops_where_the_item_left() {
+        let l = lifetime("l-leave");
+        let id = &l.steps[0].tool_uses[0].id;
+        let item = of_kind(
+            &l,
+            |k| matches!(k, ItemKind::ToolResult { tool_use_id, .. } if tool_use_id == id),
+        );
+        assert_eq!(l.spans(item), [span(1..3, true)]);
+    }
+    #[test]
+    fn an_open_end_is_not_recorded() {
+        let mut l = lifetime("l-gaps");
+        let p = first_prompt(&l);
+        l.steps[4].context = Err(NotRecorded::NoReference);
+        l.items[p].last = 0;
+        assert_eq!(l.spans(p), [span(0..1, true), span(1..5, false)]);
     }
 }
