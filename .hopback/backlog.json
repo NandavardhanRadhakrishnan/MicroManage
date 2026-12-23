@@ -2,13 +2,298 @@
   "schema_version": 1,
   "items": [
     {
+      "id": "T-38",
+      "title": "Autocomplete Search field names and values",
+      "description": "Suggest matching field names while typing a key and relevant values for the selected field after its colon.",
+      "type": "improvement",
+      "priority": "medium",
+      "status": "completed",
+      "rank": 1,
+      "created_at": "2026-12-22T14:49:56.3781663Z",
+      "updated_at": "2026-12-23T13:09:42.7744999Z",
+      "completed_at": "2026-12-23T13:09:42.7744999Z",
+      "source_session": "20261222T142217Z-5c23c4",
+      "recorded_by": "codex",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-39",
+      "title": "Reduce startup delay when runs are already indexed",
+      "description": "The developer reports a 3–5 second delay on every launch even with all runs indexed. Profile startup with an existing index and reduce the delay before the app is usable.",
+      "type": "bug",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 2,
+      "created_at": "2026-12-22T14:49:56.4447509Z",
+      "updated_at": "2026-12-22T14:49:56.4447509Z",
+      "source_session": "20261222T142217Z-5c23c4",
+      "recorded_by": "codex",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-49",
+      "title": "Count compactions from compact_boundary lines",
+      "description": "The app counts `summary` lines, which never appear in the sampled transcripts, so the compaction count is always zero. Count `system` lines with subtype `compact_boundary` instead and keep their source lines. Decide whether `summary` still counts for older versions, and never count one compaction twice. Bump SCHEMA_VERSION. Spec: docs/superpowers/specs/2026-12-23-lifetime-design.md. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "bug",
+      "priority": "high",
+      "status": "planned",
+      "rank": 3,
+      "depends_on": [
+        "T-38"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "agent_suggested"
+    },
+    {
+      "id": "T-50",
+      "title": "Lifetime core: rebuild the request behind each step",
+      "description": "New core module that reads api-request, api-request-shape and api-request-blob lines and rebuilds each step's exact system prompt, tools and messages through base/keep/tail and message hashes, joined by requestRef. Sort JSON keys explicitly, look blobs up by their hash field, and mark a step 'not recorded' instead of partly rebuilding it. Not part of Transcript, so the index does not grow. Includes the fixtures, a hashing test in the app crate, and correcting the outdated transcript facts in CLAUDE.md and the 2026-12-20 spec. Spec: 'What the transcript records' in 2026-12-23-lifetime-design.md. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "high",
+      "status": "planned",
+      "rank": 4,
+      "depends_on": [
+        "T-38"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-51",
+      "title": "Lifetime core: steps, context items and cache reach",
+      "description": "Turn rebuilt requests into steps and context items with arrival, departure, size in characters and source lines. An item leaves at the first request without it, compaction or not. Cache reach is the earlier marker whose token position equals cache_read, else 'position not known'. Report cuts, and say when the system prompt or tools changed. Spec: 'Definitions' in 2026-12-23-lifetime-design.md. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "high",
+      "status": "planned",
+      "rank": 5,
+      "depends_on": [
+        "T-50"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-52",
+      "title": "Lifetime page: Items view and step card",
+      "description": "New page opened from an agent's name on the run timeline, for the main agent and subagents. Items mode up to 40 steps, sort by arrival or size, step card with new items, calls, tokens, Prompt and Output, keyboard keys, and the not recorded, not finished, cache cut and compacted states. Older runs still show cache token counts. Shorten long names in the middle. The inspector stays reachable until T-57. Design: docs/design/lifetime.md with the differences listed in the spec. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "high",
+      "status": "planned",
+      "rank": 6,
+      "depends_on": [
+        "T-51"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-53",
+      "title": "Lifetime page: Stacked mode and long agents",
+      "description": "Stacked mode with the switch animation, and the forms used above 40 steps: a continuous step axis with the cache strip in Items, and segments grouped by kind in Stacked. Half of main agents run past 40 steps, so check it with 400 steps and about 800 items. Design: docs/design/lifetime.md. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "high",
+      "status": "planned",
+      "rank": 7,
+      "depends_on": [
+        "T-52"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-54",
+      "title": "Lifetime core: visible references",
+      "description": "Take values from text and JSON by the fixed rule, credit each to the first item that contained it, and find later exact matches in the agent's own text and tool inputs. Three outcomes: last visible reference with K of M values, no visible reference, nothing new to trace. Shares by JSON field or by line, with source lines for every match. Give the rule a version number. Spec: 'Visible reference' in 2026-12-23-lifetime-design.md. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "high",
+      "status": "planned",
+      "rank": 8,
+      "depends_on": [
+        "T-51"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-55",
+      "title": "Lifetime page: references and the opened item",
+      "description": "Solid and pale bars, reference marks (diamonds, or ticks above 40 steps), the share of values referenced, and the line pane that marks referenced fields or lines and lists the later steps. Never say unused, and never add references to Findings. Design: docs/design/lifetime.md. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "high",
+      "status": "planned",
+      "rank": 9,
+      "depends_on": [
+        "T-53",
+        "T-54"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-56",
+      "title": "Lifetime page: handoff view between parent and subagent",
+      "description": "Clicking a subagent's brief, follow-up or handback shows the sender's context next to the receiver's lifetime. Dashed links mark values that appear in the message (a hint); solid links mark calls the receiver made again (exact, using detect.rs keys). For long senders, show linked items only, with fold rows and All. Core and app. Spec: 'Handoff links' in 2026-12-23-lifetime-design.md; design: docs/design/lifetime.md. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "high",
+      "status": "planned",
+      "rank": 10,
+      "depends_on": [
+        "T-55"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-57",
+      "title": "Move delegation flags to Lifetime and remove the inspector",
+      "description": "Flag bar, stepping through flags, View both calls and Show in timeline on Lifetime. Findings flags open the flagged call there. Then remove inspector.rs, Page::Inspector and unused strings, and update interactions.md, widgets.md, the design README and docs/findings.md. Check every inspector feature against the list in the spec before removing it (D-24). Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "high",
+      "status": "planned",
+      "rank": 11,
+      "depends_on": [
+        "T-56"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-58",
+      "title": "Design the Tool outputs view in Agents (across runs)",
+      "description": "Short design round for the trend side of D-23: per tool, the share of new values referenced over time, and which JSON fields were never visibly referenced. Clicking a run opens its Lifetime. Must show how many outputs are summarised so far. Write a brief like docs/design/lifetime-brief.md for Claude Design and get the developer's approval.",
+      "type": "research",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 12,
+      "depends_on": [
+        "T-55"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-59",
+      "title": "Store tool output summaries in the background",
+      "description": "After startup, a low-priority pass writes one summary per tool output to its own table, including counts per JSON field. Redo rows when the file or the rule version changes. Startup and Index::sessions must never read it; measure startup before and after. Spec: 'Across runs' in 2026-12-23-lifetime-design.md. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 13,
+      "depends_on": [
+        "T-39",
+        "T-54"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-60",
+      "title": "Agents: Tool outputs view across runs",
+      "description": "Build the approved T-58 design on the T-59 summaries. Implement with Codex, gpt-6.3-astra, medium effort.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 14,
+      "depends_on": [
+        "T-58",
+        "T-59"
+      ],
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-40",
+      "title": "Introduce projection in Search",
+      "description": "Support selecting which fields Search returns or displays.",
+      "type": "feature",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 15,
+      "created_at": "2026-12-22T15:45:11.2960527Z",
+      "updated_at": "2026-12-22T15:45:11.2960527Z",
+      "source_session": "20261222T151957Z-3b7479",
+      "recorded_by": "codex",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-24",
+      "title": "Sign-off list: long last lines push 'Open anyway' off-screen",
+      "description": "Pre-existing bug in the awaiting sign-off list (T-15): when a session's last line is long, the row grows and the 'Open anyway' action is pushed off-screen. Truncate or wrap the last-line text so the action stays visible.",
+      "type": "bug",
+      "priority": "medium",
+      "status": "planned",
+      "rank": 16,
+      "depends_on": [
+        "T-15"
+      ],
+      "needs_review": {
+        "reason": "D-17 removes the sign-off gate and with it the awaiting sign-off screen. T-24 fixes a layout bug in that screen (long last lines push 'Open anyway' off-screen), so the bug may disappear with the screen rather than need fixing. Flagged for the developer to review; T-24 has not been changed or cancelled here.",
+        "event_id": "20261221T181005Z-d5afe3"
+      },
+      "created_at": "2026-12-20T15:03:11.75543Z",
+      "updated_at": "2026-12-20T15:03:11.75543Z",
+      "source_session": "20261220T150105Z-c063c5",
+      "recorded_by": "claude-code",
+      "origin": "agent_suggested"
+    },
+    {
+      "id": "T-42",
+      "title": "KQL query language for Search (parse KQL subset, compile to SQLite)",
+      "description": "Deferred from T-41 at developer request: treat as its own project later. Direction per D-21: KQL replaces field:value. Findings: no existing engine runs KQL on SQLite. Kusto.Language (C#, Apache-2.0) parses, type-checks and completes but never emits SQL and needs a NativeAOT shim plus .NET SDK in every build. kqlparser (Rust, 0.0.x) parses only. PRQL compiles to SQLite but has no JSON dot paths (issue #14) and emits INTERVAL literals SQLite rejects. Leaning: own parser for a subset (where, project, extend, summarize by, sort, take, count, distinct; comparisons, contains/startswith/matches regex, timespans; count/sum/avg/min/max/dcount; dot paths to json_extract), modelled on runreveal/pql. Research notes: docs/superpowers/specs/2026-12-22-search-query-research.md.",
+      "type": "feature",
+      "priority": "low",
+      "status": "idea",
+      "rank": 17,
+      "created_at": "2026-12-22T16:39:14.8308275Z",
+      "updated_at": "2026-12-22T16:39:14.8308275Z",
+      "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
       "id": "T-41",
       "title": "Brainstorm querying and projecting raw transcript fields with dot notation",
       "description": "Explore how Search can access the actual contents of transcript JSON lines, navigate nested fields with dot notation, and use those fields in filters or projections. Coordinate with T-40 on projection syntax and consider the duration comparison use case from F-33.",
       "type": "research",
       "priority": "medium",
       "status": "completed",
-      "rank": 1,
+      "rank": 18,
       "created_at": "2026-12-22T15:47:53.1352673Z",
       "updated_at": "2026-12-22T16:43:42.0443444Z",
       "completed_at": "2026-12-22T16:43:42.0443444Z",
@@ -23,7 +308,7 @@
       "type": "bug",
       "priority": "high",
       "status": "completed",
-      "rank": 2,
+      "rank": 19,
       "created_at": "2026-12-20T15:10:13.3374425Z",
       "updated_at": "2026-12-20T15:18:26.4131838Z",
       "completed_at": "2026-12-20T15:18:26.4131838Z",
@@ -38,7 +323,7 @@
       "type": "improvement",
       "priority": "high",
       "status": "completed",
-      "rank": 3,
+      "rank": 20,
       "depends_on": [
         "T-15",
         "T-16"
@@ -57,7 +342,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 4,
+      "rank": 21,
       "depends_on": [
         "T-15"
       ],
@@ -75,7 +360,7 @@
       "type": "improvement",
       "priority": "high",
       "status": "completed",
-      "rank": 5,
+      "rank": 22,
       "depends_on": [
         "T-16",
         "T-27"
@@ -94,7 +379,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 6,
+      "rank": 23,
       "depends_on": [
         "T-15",
         "T-11",
@@ -114,7 +399,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 7,
+      "rank": 24,
       "depends_on": [
         "T-15"
       ],
@@ -132,7 +417,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 8,
+      "rank": 25,
       "depends_on": [
         "T-15",
         "T-8"
@@ -151,7 +436,7 @@
       "type": "research",
       "priority": "high",
       "status": "completed",
-      "rank": 9,
+      "rank": 26,
       "created_at": "2026-12-20T08:13:11.8305179Z",
       "updated_at": "2026-12-20T09:37:31.3913877Z",
       "completed_at": "2026-12-20T09:37:31.3913877Z",
@@ -166,7 +451,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 10,
+      "rank": 27,
       "created_at": "2026-12-20T08:13:11.8305179Z",
       "updated_at": "2026-12-20T10:08:31.72346Z",
       "completed_at": "2026-12-20T10:08:31.72346Z",
@@ -181,7 +466,7 @@
       "type": "experiment",
       "priority": "high",
       "status": "completed",
-      "rank": 11,
+      "rank": 28,
       "depends_on": [
         "T-2"
       ],
@@ -199,7 +484,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 12,
+      "rank": 29,
       "depends_on": [
         "T-2"
       ],
@@ -217,7 +502,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 13,
+      "rank": 30,
       "depends_on": [
         "T-2",
         "T-3"
@@ -236,7 +521,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 14,
+      "rank": 31,
       "depends_on": [
         "T-3"
       ],
@@ -254,7 +539,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 15,
+      "rank": 32,
       "depends_on": [
         "T-4",
         "T-5"
@@ -273,7 +558,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 16,
+      "rank": 33,
       "depends_on": [
         "T-6"
       ],
@@ -291,7 +576,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 17,
+      "rank": 34,
       "depends_on": [
         "T-6"
       ],
@@ -309,7 +594,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 18,
+      "rank": 35,
       "depends_on": [
         "T-6"
       ],
@@ -327,7 +612,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 19,
+      "rank": 36,
       "depends_on": [
         "T-6"
       ],
@@ -345,7 +630,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 20,
+      "rank": 37,
       "depends_on": [
         "T-7",
         "T-8",
@@ -365,7 +650,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 21,
+      "rank": 38,
       "depends_on": [
         "T-7",
         "T-8"
@@ -384,7 +669,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 22,
+      "rank": 39,
       "depends_on": [
         "T-7"
       ],
@@ -402,7 +687,7 @@
       "type": "feature",
       "priority": "low",
       "status": "completed",
-      "rank": 23,
+      "rank": 40,
       "depends_on": [
         "T-8"
       ],
@@ -420,7 +705,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 24,
+      "rank": 41,
       "depends_on": [
         "T-1",
         "T-7",
@@ -440,7 +725,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 25,
+      "rank": 42,
       "depends_on": [
         "T-15",
         "T-9"
@@ -463,7 +748,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 26,
+      "rank": 43,
       "depends_on": [
         "T-15",
         "T-11"
@@ -486,7 +771,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 27,
+      "rank": 44,
       "depends_on": [
         "T-15",
         "T-13"
@@ -505,7 +790,7 @@
       "type": "feature",
       "priority": "low",
       "status": "completed",
-      "rank": 28,
+      "rank": 45,
       "depends_on": [
         "T-16",
         "T-17",
@@ -521,34 +806,13 @@
       "origin": "user_requested"
     },
     {
-      "id": "T-24",
-      "title": "Sign-off list: long last lines push 'Open anyway' off-screen",
-      "description": "Pre-existing bug in the awaiting sign-off list (T-15): when a session's last line is long, the row grows and the 'Open anyway' action is pushed off-screen. Truncate or wrap the last-line text so the action stays visible.",
-      "type": "bug",
-      "priority": "medium",
-      "status": "planned",
-      "rank": 29,
-      "depends_on": [
-        "T-15"
-      ],
-      "needs_review": {
-        "reason": "D-17 removes the sign-off gate and with it the awaiting sign-off screen. T-24 fixes a layout bug in that screen (long last lines push 'Open anyway' off-screen), so the bug may disappear with the screen rather than need fixing. Flagged for the developer to review; T-24 has not been changed or cancelled here.",
-        "event_id": "20261221T181005Z-d5afe3"
-      },
-      "created_at": "2026-12-20T15:03:11.75543Z",
-      "updated_at": "2026-12-20T15:03:11.75543Z",
-      "source_session": "20261220T150105Z-c063c5",
-      "recorded_by": "claude-code",
-      "origin": "agent_suggested"
-    },
-    {
       "id": "T-25",
       "title": "J/K to step through calls on the run timeline",
       "description": "On the run breakdown (T-16), J and K move the selection to the next and previous call, keeping it in view, and the shortcuts panel lists them. Keys and text come from strings.yml.",
       "type": "improvement",
       "priority": "low",
       "status": "completed",
-      "rank": 30,
+      "rank": 46,
       "depends_on": [
         "T-16"
       ],
@@ -566,7 +830,7 @@
       "type": "research",
       "priority": "high",
       "status": "completed",
-      "rank": 31,
+      "rank": 47,
       "created_at": "2026-12-21T12:06:40.1049526Z",
       "updated_at": "2026-12-21T18:09:18.2165674Z",
       "completed_at": "2026-12-21T18:09:18.2165674Z",
@@ -581,7 +845,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 32,
+      "rank": 48,
       "created_at": "2026-12-21T18:09:55.0197015Z",
       "updated_at": "2026-12-21T18:40:13.4937219Z",
       "completed_at": "2026-12-21T18:40:13.4937219Z",
@@ -596,7 +860,7 @@
       "type": "tech-debt",
       "priority": "medium",
       "status": "completed",
-      "rank": 33,
+      "rank": 49,
       "created_at": "2026-12-21T18:09:55.0197015Z",
       "updated_at": "2026-12-22T13:28:28.2784092Z",
       "completed_at": "2026-12-22T13:28:28.2784092Z",
@@ -611,7 +875,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 34,
+      "rank": 50,
       "created_at": "2026-12-21T18:44:17.7029448Z",
       "updated_at": "2026-12-21T18:47:37.3510194Z",
       "completed_at": "2026-12-21T18:47:37.3510194Z",
@@ -626,7 +890,7 @@
       "type": "feature",
       "priority": "high",
       "status": "completed",
-      "rank": 35,
+      "rank": 51,
       "created_at": "2026-12-21T18:58:36.3434355Z",
       "updated_at": "2026-12-21T19:03:34.7960108Z",
       "completed_at": "2026-12-21T19:03:34.7960108Z",
@@ -641,7 +905,7 @@
       "type": "feature",
       "priority": "medium",
       "status": "completed",
-      "rank": 36,
+      "rank": 52,
       "created_at": "2026-12-21T19:04:59.139137Z",
       "updated_at": "2026-12-21T19:08:25.9110393Z",
       "completed_at": "2026-12-21T19:08:25.9110393Z",
@@ -656,7 +920,7 @@
       "type": "improvement",
       "priority": "medium",
       "status": "completed",
-      "rank": 37,
+      "rank": 53,
       "created_at": "2026-12-21T19:12:59.8156332Z",
       "updated_at": "2026-12-22T13:40:56.9070731Z",
       "completed_at": "2026-12-22T13:40:56.9070731Z",
@@ -671,7 +935,7 @@
       "type": "improvement",
       "priority": "medium",
       "status": "completed",
-      "rank": 38,
+      "rank": 54,
       "created_at": "2026-12-22T14:49:56.289184Z",
       "updated_at": "2026-12-22T15:12:26.7589874Z",
       "completed_at": "2026-12-22T15:12:26.7589874Z",
@@ -680,71 +944,16 @@
       "origin": "user_requested"
     },
     {
-      "id": "T-38",
-      "title": "Autocomplete Search field names and values",
-      "description": "Suggest matching field names while typing a key and relevant values for the selected field after its colon.",
-      "type": "improvement",
-      "priority": "medium",
-      "status": "in_progress",
-      "rank": 39,
-      "created_at": "2026-12-22T14:49:56.3781663Z",
-      "updated_at": "2026-12-22T15:16:19.8352812Z",
-      "source_session": "20261222T142217Z-5c23c4",
-      "recorded_by": "codex",
-      "origin": "user_requested"
-    },
-    {
-      "id": "T-39",
-      "title": "Reduce startup delay when runs are already indexed",
-      "description": "The developer reports a 3–5 second delay on every launch even with all runs indexed. Profile startup with an existing index and reduce the delay before the app is usable.",
-      "type": "bug",
-      "priority": "medium",
-      "status": "planned",
-      "rank": 40,
-      "created_at": "2026-12-22T14:49:56.4447509Z",
-      "updated_at": "2026-12-22T14:49:56.4447509Z",
-      "source_session": "20261222T142217Z-5c23c4",
-      "recorded_by": "codex",
-      "origin": "user_requested"
-    },
-    {
-      "id": "T-40",
-      "title": "Introduce projection in Search",
-      "description": "Support selecting which fields Search returns or displays.",
-      "type": "feature",
-      "priority": "medium",
-      "status": "planned",
-      "rank": 41,
-      "created_at": "2026-12-22T15:45:11.2960527Z",
-      "updated_at": "2026-12-22T15:45:11.2960527Z",
-      "source_session": "20261222T151957Z-3b7479",
-      "recorded_by": "codex",
-      "origin": "user_requested"
-    },
-    {
-      "id": "T-42",
-      "title": "KQL query language for Search (parse KQL subset, compile to SQLite)",
-      "description": "Deferred from T-41 at developer request: treat as its own project later. Direction per D-21: KQL replaces field:value. Findings: no existing engine runs KQL on SQLite. Kusto.Language (C#, Apache-2.0) parses, type-checks and completes but never emits SQL and needs a NativeAOT shim plus .NET SDK in every build. kqlparser (Rust, 0.0.x) parses only. PRQL compiles to SQLite but has no JSON dot paths (issue #14) and emits INTERVAL literals SQLite rejects. Leaning: own parser for a subset (where, project, extend, summarize by, sort, take, count, distinct; comparisons, contains/startswith/matches regex, timespans; count/sum/avg/min/max/dcount; dot paths to json_extract), modelled on runreveal/pql. Research notes: docs/superpowers/specs/2026-12-22-search-query-research.md.",
-      "type": "feature",
-      "priority": "low",
-      "status": "idea",
-      "rank": 42,
-      "created_at": "2026-12-22T16:39:14.8308275Z",
-      "updated_at": "2026-12-22T16:39:14.8308275Z",
-      "source_session": "20261222T155402Z-475db3",
-      "recorded_by": "claude-code",
-      "origin": "user_requested"
-    },
-    {
       "id": "T-43",
       "title": "Search: add is_error, permission, stop_reason, branch and version fields",
       "description": "From T-41. Copy facts the parser already has into events columns and add query fields: is_error (tool_result), permission user|config (tool_result), stop_reason (response), branch and version (every row, from the file's git_branch and versions). Bump SCHEMA_VERSION. Add them to autocomplete. Notes: docs/superpowers/specs/2026-12-22-search-query-research.md.",
       "type": "improvement",
       "priority": "medium",
-      "status": "planned",
-      "rank": 43,
+      "status": "completed",
+      "rank": 55,
       "created_at": "2026-12-22T16:43:42.0443444Z",
-      "updated_at": "2026-12-22T16:43:42.0443444Z",
+      "updated_at": "2026-12-22T17:05:19.905567Z",
+      "completed_at": "2026-12-22T17:05:19.905567Z",
       "source_session": "20261222T155402Z-475db3",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -755,10 +964,11 @@
       "description": "From T-41. Add target to the sidebar facets (today seven fields, top 6 values, no target). Add 'show all' for a facet listing every value with its count (field_counts_in already takes a limit). Optionally show summed tokens beside each count, e.g. output tokens per model. Keep the list sorted by count, never by tokens (hard rule: never rank by consumption).",
       "type": "improvement",
       "priority": "medium",
-      "status": "planned",
-      "rank": 44,
+      "status": "completed",
+      "rank": 56,
       "created_at": "2026-12-22T16:43:42.0443444Z",
-      "updated_at": "2026-12-22T16:43:42.0443444Z",
+      "updated_at": "2026-12-22T17:05:19.905567Z",
+      "completed_at": "2026-12-22T17:05:19.905567Z",
       "source_session": "20261222T155402Z-475db3",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -769,10 +979,11 @@
       "description": "From T-41 and F-33. Add numeric columns result_chars (tool_result) and usage.input, usage.output, usage.cache_read, usage.cache_write, usage.thinking (response, deduped usage). Support \u003e \u003c \u003e= \u003c= after the colon with units (ms, s, m for duration; k for counts), e.g. duration:\u003e30s, result_chars:\u003e50000, usage.output:\u003e4000. Values bound, never pasted. Autocomplete operators. No sorting in this task.",
       "type": "feature",
       "priority": "medium",
-      "status": "planned",
-      "rank": 45,
+      "status": "completed",
+      "rank": 57,
       "created_at": "2026-12-22T16:43:42.0443444Z",
-      "updated_at": "2026-12-22T16:43:42.0443444Z",
+      "updated_at": "2026-12-22T17:05:19.905567Z",
+      "completed_at": "2026-12-22T17:05:19.905567Z",
       "source_session": "20261222T155402Z-475db3",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -783,10 +994,11 @@
       "description": "From T-41. Today only a trailing * works. Allow leading and middle wildcards, e.g. target:*parse*.rs, mapped to LIKE with escaping. Keep % and _ literal.",
       "type": "improvement",
       "priority": "medium",
-      "status": "planned",
-      "rank": 46,
+      "status": "completed",
+      "rank": 58,
       "created_at": "2026-12-22T16:43:42.0443444Z",
-      "updated_at": "2026-12-22T16:43:42.0443444Z",
+      "updated_at": "2026-12-22T17:05:19.905567Z",
+      "completed_at": "2026-12-22T17:05:19.905567Z",
       "source_session": "20261222T155402Z-475db3",
       "recorded_by": "claude-code",
       "origin": "user_requested"
@@ -797,11 +1009,27 @@
       "description": "From T-41. Store each tool call's input JSON in an events column and compile input.a.b[0] to json_extract(input, '$.a.b[0]'), e.g. input.command:*cargo*, input.pattern:TODO*, input.prompt:*review*. Measure index growth first: Write/Edit inputs hold whole file contents, so content, old_string and new_string may need to be left out. Autocomplete keys under input. per tool via json_each. Dot paths carry over to the KQL work in T-42.",
       "type": "feature",
       "priority": "medium",
-      "status": "planned",
-      "rank": 47,
+      "status": "completed",
+      "rank": 59,
       "created_at": "2026-12-22T16:43:42.0443444Z",
-      "updated_at": "2026-12-22T16:43:42.0443444Z",
+      "updated_at": "2026-12-22T17:05:19.905567Z",
+      "completed_at": "2026-12-22T17:05:19.905567Z",
       "source_session": "20261222T155402Z-475db3",
+      "recorded_by": "claude-code",
+      "origin": "user_requested"
+    },
+    {
+      "id": "T-48",
+      "title": "Brainstorm: features for debugging agent flows",
+      "description": "Brainstorm session (superpowers:brainstorming) to choose features that help users find and fix problems in their agent flows, then turn the chosen ones into backlog tasks. Must stay within the hard rules: deterministic parsing and exact matching only, no model calls, rank recoverable waste only, every number traceable to transcript lines. Starting points only, not decided: failed-call chains and retry loops (same tool and input repeated after an error), permission denials, truncated responses (stop_reason max_tokens), handbacks the parent ignored or redid, unfinished agents, context growth up to compaction, and comparing two runs of the same agent to find where they first diverge. Check overlap with the existing detectors (rediscovery, sibling overlap, repeated work) and with the Search fields from T-43 to T-47. Planning only; any building should wait until T-38 and T-43 to T-47 are committed.",
+      "type": "research",
+      "priority": "high",
+      "status": "completed",
+      "rank": 60,
+      "created_at": "2026-12-23T09:38:49.0505641Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "completed_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093629Z-5ccd4e",
       "recorded_by": "claude-code",
       "origin": "user_requested"
     }

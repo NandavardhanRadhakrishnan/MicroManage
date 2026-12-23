@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "20261223T093956Z-fc3309",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "native_session_id": "5956a369-8e41-490b-a74d-e57e1f894a5c",
+  "name": "hopback build: T-48 Brainstorm: features for debugging agent",
+  "objective_task_id": "T-48",
+  "status": "active",
+  "launched": true,
+  "started_at": "2026-12-23T09:39:56.8029999Z",
+  "checkpoints": [
+    {
+      "at": "2026-12-23T10:29:53.3238241Z",
+      "file": "sessions/20261223T093956Z-fc3309.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-23T12:46:02.2017952Z",
+      "file": "sessions/20261223T093956Z-fc3309.checkpoint-2.md"
+    },
+    {
+      "at": "2026-12-23T13:06:38.3261722Z",
+      "file": "sessions/20261223T093956Z-fc3309.checkpoint-3.md"
+    },
+    {
+      "at": "2026-12-23T13:14:05.0069118Z",
+      "file": "sessions/20261223T093956Z-fc3309.checkpoint-4.md"
+    }
+  ]
+}

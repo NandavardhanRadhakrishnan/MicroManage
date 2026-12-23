@@ -182,7 +182,7 @@ Every number and match carries its `Source` lines. The app computes nothing.
 
 - Synthetic fixtures only, committed to the repo. Never read the real `~/.claude`.
 - Fixtures: a blob message, each kind of merged line, a changed shape, a cache cut, an unknown cache position, a compaction, a drop without a compaction, a step with no request, an unresolvable hash, and an old run with no requests.
-- One hashing test runs in the app crate, to catch `preserve_order`.
+- The hashing test runs both for core alone and for the whole workspace. The app turns `preserve_order` on, so only the workspace run catches a missing sort.
 - The value rule has a table of kept and rejected examples.
 - The same input gives the same output twice.
 - Opening a Lifetime page and startup time are measured before and after, on a large transcript folder.

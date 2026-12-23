@@ -406,6 +406,93 @@
       "decided_at": "2026-12-22T16:23:59.172342Z",
       "source_session": "20261222T155402Z-475db3",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-22",
+      "title": "Keep the Search choices made while building T-43 to T-47?",
+      "status": "open",
+      "context": "Made while the developer was away; implemented and tested, not committed. (1) New '=' prefix for a literal whole-value match; sidebar clicks on target, or on values holding '*', use it so counts match results. (2) is_error, permission and result_chars sit on both the call's row and its result's row, like tool and duration, so is_error:true counts a failed call twice unless kind: is given; input.* is only on tool_use rows. (3) A bare 'foo*' now means 'starts with foo'; it used to compile to 'ends with foo'. (4) Tool input strings are clipped to 2,000 characters instead of leaving out content/old_string/new_string (index +18%). (5) Sidebar shows output tokens only, labelled 'N output'.",
+      "options": [
+        {
+          "name": "Keep all five",
+          "tradeoffs": "no further work; commit as is"
+        },
+        {
+          "name": "Change some",
+          "tradeoffs": "name which; each is a small, local change in search/ or discover.rs"
+        }
+      ],
+      "created_at": "2026-12-22T17:46:11.1726172Z",
+      "source_session": "20261222T164901Z-7972fa",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-23",
+      "title": "Judge tool output use per run or across runs?",
+      "status": "decided",
+      "context": "T-48. Showing which parts of a tool's output the agent later referenced.",
+      "decision": "Both: across runs for the trend, single run for exceptional cases",
+      "rationale": "Developer's call",
+      "created_at": "2026-12-23T10:17:42.2656185Z",
+      "decided_at": "2026-12-23T10:17:42.2656185Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-24",
+      "title": "Should the Lifetime page replace the delegation inspector?",
+      "status": "decided",
+      "context": "T-48. Lifetime links parent and subagent at the brief and handback, which covers what the inspector shows. The developer wants to see the UI from Claude Design before settling it.",
+      "options": [
+        {
+          "name": "Replace",
+          "tradeoffs": "Lifetime takes over the brief, handback, follow-ups, flags and View both calls; the inspector stays until Lifetime does all of it. The developer leans this way"
+        },
+        {
+          "name": "Keep both",
+          "tradeoffs": "less work now, but two screens show the same brief, calls and handback"
+        }
+      ],
+      "decision": "Lifetime replaces the delegation inspector",
+      "rationale": "Developer's call after seeing two rounds of the design. The inspector stays until Lifetime does everything it does.",
+      "created_at": "2026-12-23T10:29:14.1405957Z",
+      "decided_at": "2026-12-23T13:04:32.6076022Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-25",
+      "title": "When is an agent's context rebuilt?",
+      "status": "decided",
+      "context": "T-48, Lifetime page",
+      "options": [
+        {
+          "name": "On open",
+          "tradeoffs": "read that run's transcript when the page opens; a background pass stores a small summary per tool output for the across-runs view"
+        },
+        {
+          "name": "While indexing",
+          "tradeoffs": "pages open from stored data, but a bigger index and a full re-index on every rule change"
+        }
+      ],
+      "decision": "On open",
+      "rationale": "Developer's call. Keeps the index small and does not add to the startup delay (T-39).",
+      "created_at": "2026-12-23T13:04:32.7889205Z",
+      "decided_at": "2026-12-23T13:04:32.7889205Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "D-26",
+      "title": "Which agent implements the Lifetime tasks?",
+      "status": "decided",
+      "context": "T-48. Applies to T-49 to T-57, T-59 and T-60.",
+      "decision": "Codex with gpt-6.3-astra at medium effort",
+      "rationale": "Developer's call. It is already the default in the local Codex config.",
+      "created_at": "2026-12-23T13:06:23.9568486Z",
+      "decided_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
     }
   ]
 }

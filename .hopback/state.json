@@ -1,39 +1,26 @@
 {
   "schema_version": 1,
-  "revision": 78,
-  "updated_at": "2026-12-22T16:44:10.8282777Z",
+  "revision": 84,
+  "updated_at": "2026-12-23T13:14:04.8607827Z",
   "updated_by": {
-    "session": "20261222T155402Z-475db3",
+    "session": "20261223T093956Z-fc3309",
     "agent": "claude-code"
   },
   "project_status": "active",
-  "mode": "mid_feature",
-  "bottom_line": "T-41 research is done: KQL is deferred to its own project (T-42) and the easy Search wins are split into T-43 to T-47, which work in today's syntax. T-38 still needs its desktop retest, and T-18 to T-38 are still uncommitted on main.",
-  "current_feature": {
-    "task_id": "T-38",
-    "why": "Autocomplete Search fields, values and operators.",
-    "stopped_at": "Enter and focus fixes implemented. Desktop retest pending.",
-    "next_step": "Verify suggestion acceptance, submission and focus in the desktop build, then commit the outstanding work."
-  },
-  "blockers": [
-    "T-18 to T-38 are uncommitted on main (last commit is T-17). Commit them, ideally one commit per task, before starting T-43."
-  ],
+  "mode": "between_features",
+  "bottom_line": "Search is committed and the Lifetime design is merged. The first Lifetime plan (T-49 to T-51, core only) is written and waits for your review before Codex starts.",
   "recommended_next": {
-    "task_id": "T-43",
-    "reason": "Cheapest of the new Search tasks: copies already-parsed fields into events and sets up the schema bump the later tasks reuse. Commit the outstanding work first."
+    "task_id": "T-39",
+    "reason": "First in the agreed build order: fix the startup delay so Lifetime is measured against a good baseline. It needs profiling, not a plan."
   },
   "alternatives": [
     {
-      "task_id": "T-38",
-      "reason": "only the desktop retest remains; closes the in-progress item"
+      "task_id": "T-49",
+      "reason": "Task 1 of the Lifetime core plan, once the plan is approved; small and independent of T-39"
     },
     {
-      "task_id": "T-45",
-      "reason": "numeric comparisons answer the slowest-calls question and F-33 directly"
-    },
-    {
-      "task_id": "T-39",
-      "reason": "daily 3-5 s startup delay, independent of Search"
+      "decision_id": "D-22",
+      "reason": "the five Search choices are committed as built; confirm or change them when you have time"
     }
   ]
 }

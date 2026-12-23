@@ -593,6 +593,51 @@
       "updated_at": "2026-12-22T16:37:26.1076799Z",
       "source_session": "20261222T155402Z-475db3",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-42",
+      "type": "request",
+      "text": "i want to add a few things like 1. a lifetime for agent which shows steps done in order and what the prompt was for each step 2. within that lifetime what part of the context was last used when, so users can see if a huge tool output that was never used by the agent etc 3. within the lifetime till where was a cache persisted 4. and also figure out what parts of the context the agent actually used (this would allow the user to identify which tool outputs are bloated and only a few fields out of that is required)",
+      "about": [
+        "T-48"
+      ],
+      "status": "converted",
+      "converted_to": [
+        "T-49",
+        "T-50",
+        "T-51",
+        "T-52",
+        "T-53",
+        "T-54",
+        "T-55",
+        "T-56",
+        "T-57",
+        "T-58",
+        "T-59",
+        "T-60"
+      ],
+      "created_at": "2026-12-23T09:53:00.0181838Z",
+      "updated_at": "2026-12-23T13:06:23.9568486Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-43",
+      "type": "question",
+      "text": "how would it affect our current screens and backlog screens ?",
+      "about": [
+        "T-48",
+        "T-24",
+        "T-39",
+        "T-40",
+        "T-42"
+      ],
+      "status": "answered",
+      "answer": "No new tab. A new Lifetime page per agent opens from the run timeline; Agents gains a tool output view for the cross-run trend; the other screens gain links or small fixes. No backlog screen is replaced: T-39 should come before storing the cross-run data, T-40 and T-42 are unaffected, T-24 is unrelated. Placement is proposed, awaiting the developer's pick.",
+      "created_at": "2026-12-23T10:17:42.4040031Z",
+      "updated_at": "2026-12-23T10:17:42.4040031Z",
+      "source_session": "20261223T093956Z-fc3309",
+      "recorded_by": "claude-code"
     }
   ]
 }
