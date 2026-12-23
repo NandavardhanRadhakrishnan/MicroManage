@@ -84,7 +84,7 @@ struct Builder {
     version_at: Vec<(u32, String)>,
     branch_at: Vec<(u32, String)>,
     events: Vec<Event>,
-    summaries: Vec<LineRef>,
+    compactions: Vec<At>,
     ignored: BTreeMap<String, u32>,
     /// message.id -> index into `events`
     responses: HashMap<String, usize>,
@@ -121,7 +121,7 @@ pub(super) fn parse(file: Arc<str>, text: &str) -> ParseOutcome {
         version_at: b.version_at,
         branch_at: b.branch_at,
         events: b.events,
-        summaries: b.summaries,
+        compactions: b.compactions,
         ignored_line_types: b.ignored,
     })
 }
@@ -139,10 +139,6 @@ impl Builder {
                     f.version = f.version.or(version);
                     f
                 })
-            }
-            "summary" => {
-                self.summaries.push(at);
-                Ok(())
             }
             t if KNOWN_METADATA.contains(&t) => Ok(()),
             t => {
@@ -200,6 +196,10 @@ impl Builder {
         }
         let at = At { line, ts };
         match typ {
+            "system" if v["subtype"] == "compact_boundary" => {
+                self.compactions.push(at);
+                Ok(())
+            }
             "assistant" => self.assistant(v, at),
             "user" => self.user(v, at),
             _ => Ok(()),

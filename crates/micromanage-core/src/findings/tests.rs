@@ -339,7 +339,12 @@ fn failed_tools_share_one_responses_usage() {
 fn serial_siblings_and_all_handbacks_are_measures() {
     let index = indexed_fixtures();
     let mut serial = index.session("s-respawn").unwrap().unwrap();
-    serial.agents[0].transcript.summaries = vec![line(2), line(4)];
+    serial.agents[0].transcript.compactions = [2, 4]
+        .map(|n| At {
+            line: line(n),
+            ts: n.into(),
+        })
+        .to_vec();
     let background = index.session("s-background").unwrap().unwrap();
     let report = analyze(&[serial, background], &Groups::default());
     let parent = &report.members[0];

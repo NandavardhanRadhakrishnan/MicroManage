@@ -882,7 +882,7 @@ inspect:
   result:
     en: "%{tool} result · %{chars} characters · 25,000-token cap uses a different unit"
   compactions:
-    en: "Compaction summaries · %{count}"
+    en: "Context compactions · %{count}"
   empty:
     en: "No findings in this chat"
   subject:

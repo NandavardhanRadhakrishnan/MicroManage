@@ -27,8 +27,8 @@ pub struct Transcript {
     pub branch_at: Vec<(u32, String)>,
     /// In file order of each event's first line.
     pub events: Vec<Event>,
-    /// Compaction metadata in file order, including lines without timestamps.
-    pub summaries: Vec<LineRef>,
+    /// Context compaction boundaries in file order.
+    pub compactions: Vec<At>,
     /// Line types the parser did not recognise and skipped, with counts.
     pub ignored_line_types: BTreeMap<String, u32>,
 }

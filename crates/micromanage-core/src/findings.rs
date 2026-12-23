@@ -768,10 +768,10 @@ fn inspect(
             ));
         }
     }
-    if !t.summaries.is_empty() {
+    if !t.compactions.is_empty() {
         m.measures.push(Traced::new(
-            Fact::Compactions(t.summaries.len()),
-            t.summaries.iter().map(src).collect(),
+            Fact::Compactions(t.compactions.len()),
+            t.compactions.iter().map(|at| src(&at.line)).collect(),
         ));
     }
     let mut children = Vec::new();

@@ -108,7 +108,7 @@ mod tests {
     }
 
     #[test]
-    fn result_text_and_untimed_summaries() {
+    fn result_text_counts_characters() {
         let lines = r#"{"type":"summary","summary":"earlier work"}
 {"type":"user","uuid":"u","timestamp":"2026-11-02T09:00:00Z","version":"2","message":{"content":[{"type":"tool_result","tool_use_id":"x","content":[{"type":"text","text":"🙂"},{"type":"image","source":{}},{"type":"text","text":"a"}]},{"type":"tool_result","tool_use_id":"y","content":"🙂a"}]}}
 {"type":"summary"}"#;
@@ -120,14 +120,26 @@ mod tests {
             t.tool_results().map(|r| r.chars).collect::<Vec<_>>(),
             [2, 2]
         );
-        assert_eq!(
-            t.summaries.iter().map(|s| s.line).collect::<Vec<_>>(),
-            [1, 3]
-        );
-        assert!(t.summaries.iter().all(|s| s.file == t.file));
         assert_eq!(t.events.len(), 2);
     }
 
+    #[test]
+    fn compactions_come_from_boundary_lines_only() {
+        let lines = r#"{"type":"summary","summary":"earlier work"}
+{"type":"system","subtype":"compact_boundary","uuid":"a","timestamp":"2026-11-02T09:00:00Z","version":"2"}
+{"type":"system","subtype":"turn_duration","uuid":"b","timestamp":"2026-11-02T09:00:01Z","version":"2"}"#;
+        let ParseOutcome::Parsed(t) = parse_str("x".into(), lines) else {
+            panic!()
+        };
+        assert_eq!(
+            t.compactions
+                .iter()
+                .map(|c| c.line.line)
+                .collect::<Vec<_>>(),
+            [2]
+        );
+        assert!(t.events.is_empty());
+    }
     #[test]
     fn handback_counts_only_message_text() {
         let t = parsed(&subagent_file("s-background", "doc-writer"));
