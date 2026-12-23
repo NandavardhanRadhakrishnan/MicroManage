@@ -31,6 +31,34 @@ pub struct Step {
     /// Compactions between the previous step and this one.
     pub compactions: Vec<At>,
     pub context: Result<StepContext, NotRecorded>,
+    pub cache: CacheReach,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct CacheReach {
+    /// Tokens read from the cache. Known for older runs too.
+    pub read: u64,
+    /// input + cache_read + cache_write.
+    pub prompt: u64,
+    pub reach: Reach,
+    /// It read less than the previous step's cache ended at.
+    pub cut: bool,
+    /// The system prompt or tools differ from the previous recorded step's.
+    pub shape_changed: bool,
+    /// This step's usage line, and the matched step's.
+    pub sources: Vec<Source>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Reach {
+    Nothing,
+    /// Ended exactly where `step`'s cache ended. `item` is that step's marker item.
+    Through {
+        step: usize,
+        item: Option<usize>,
+    },
+    /// The token count matches no earlier step.
+    Unknown,
 }
 
 #[derive(Debug, PartialEq)]
@@ -321,6 +349,9 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
     let mut previous: Vec<(Key, usize)> = Vec::new();
     let mut steps = Vec::with_capacity(responses.len());
     let mut after = 0;
+    // Where each step's cache ended: cache_read + cache_write.
+    let mut ends: Vec<u64> = Vec::new();
+    let mut last_shape: Option<String> = None;
     for (step, r) in responses.into_iter().enumerate() {
         let start = r.lines[0].clone();
         let end = r.counted_line().clone();
@@ -331,7 +362,14 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
             .cloned()
             .collect();
         after = end.line.line;
-        let context = requests.for_response(&r.message_id).map(|req| {
+        let request = requests.for_response(&r.message_id);
+        let shape_changed = match &request {
+            Ok(req) => last_shape
+                .replace(req.shape.hash.clone())
+                .is_some_and(|h| h != req.shape.hash),
+            Err(_) => false,
+        };
+        let context = request.map(|req| {
             let shape = by_shape
                 .entry(req.shape.hash.clone())
                 .or_insert_with(|| shape_units(&req.shape));
@@ -398,6 +436,33 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
                 chars: Traced::new(chars, vec![counted(&req.at)]),
             }
         });
+        let u = r.usage;
+        let mut sources = vec![counted(&end.line)];
+        // No tolerance: a near match is not a match.
+        let reach = if u.cache_read == 0 {
+            Reach::Nothing
+        } else {
+            match ends.iter().rposition(|&e| e == u.cache_read) {
+                Some(j) => {
+                    let s: &Step = &steps[j];
+                    sources.push(counted(&s.end.line));
+                    Reach::Through {
+                        step: j,
+                        item: s.context.as_ref().ok().and_then(|c| c.marker),
+                    }
+                }
+                None => Reach::Unknown,
+            }
+        };
+        let cache = CacheReach {
+            read: u.cache_read,
+            prompt: u.input + u.cache_read + u.cache_write,
+            reach,
+            cut: ends.last().is_some_and(|&e| u.cache_read < e),
+            shape_changed,
+            sources,
+        };
+        ends.push(u.cache_read + u.cache_write);
         steps.push(Step {
             message_id: r.message_id.clone(),
             model: r.model.clone(),
@@ -408,6 +473,7 @@ pub fn build(transcript: &Transcript, requests: &Requests) -> Lifetime {
             usage: usage(r),
             compactions,
             context,
+            cache,
         });
     }
     Lifetime { steps, items }
@@ -564,6 +630,55 @@ mod tests {
             assert_eq!(s.context, Err(NotRecorded::NoReference));
             assert_ne!(s.usage.value, Usage::default());
         }
+    }
+    #[test]
+    fn cache_reaches_the_previous_step() {
+        let l = lifetime("l-cache");
+        for (s, through) in [(1, 0), (2, 1)] {
+            let c = &l.steps[s].cache;
+            let marker = l.steps[through].context.as_ref().unwrap().marker;
+            assert!(marker.is_some());
+            assert_eq!(
+                c.reach,
+                Reach::Through {
+                    step: through,
+                    item: marker
+                }
+            );
+            assert!(!c.cut);
+        }
+    }
+    #[test]
+    fn cache_cut_to_nothing() {
+        let c = &lifetime("l-cache").steps[3].cache;
+        assert_eq!(c.reach, Reach::Nothing);
+        assert!(c.cut && c.shape_changed);
+    }
+    #[test]
+    fn no_match_is_unknown() {
+        let l = lifetime("l-cache");
+        let c = &l.steps[4].cache;
+        assert_eq!((&c.reach, c.read), (&Reach::Unknown, 99));
+        assert!(!l.steps[..3].iter().any(|s| s.cache.shape_changed));
+    }
+    #[test]
+    fn older_runs_keep_cache_counts() {
+        let l = lifetime("s-solo");
+        for s in &l.steps {
+            let u = s.usage.value;
+            assert_eq!(s.cache.read, u.cache_read);
+            assert_eq!(s.cache.prompt, u.input + u.cache_read + u.cache_write);
+        }
+        assert_eq!(l.steps[0].cache.reach, Reach::Nothing);
+        assert_eq!(
+            l.steps[1].cache.reach,
+            Reach::Through {
+                step: 0,
+                item: None
+            }
+        );
+        assert_eq!(l.steps[1].cache.sources.len(), 2);
+        assert_eq!(l.steps[2].cache.reach, Reach::Unknown);
     }
     #[test]
     fn same_input_same_output() {
