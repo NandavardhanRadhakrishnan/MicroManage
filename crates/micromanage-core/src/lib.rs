@@ -26,6 +26,7 @@ pub mod run;
 pub mod search;
 pub mod source;
 pub mod time;
+pub mod tool_output;
 pub mod transcript;
 pub mod version;
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 use gpui::{Context, EventEmitter};
 use micromanage_core::discovery::config_dir;
 use micromanage_core::history;
-use micromanage_core::index::{Index, default_index_path};
+use micromanage_core::index::{Index, PassReport, default_index_path, summarise_outputs};
 use micromanage_core::overview::{RunSummary, StatusCounts, runs_list, status_counts};
 use micromanage_core::prices::default_table;
 use micromanage_core::version::VersionResolver;
@@ -56,7 +56,15 @@ pub struct Store {
     index: Option<Arc<Mutex<Index>>>,
     stop: Arc<AtomicBool>,
     pub(crate) busy: bool,
+    /// Ends the running tool output pass. Each pass has its own.
+    outputs_stop: Arc<AtomicBool>,
+    /// How the last tool output pass ended, once it has.
+    pub outputs: Arc<Mutex<Option<Result<PassReport, String>>>>,
 }
+
+/// The tool output pass rests as long as each file took, so it uses at most
+/// half of one core.
+const OUTPUTS_REST: f32 = 1.0;
 
 /// Sent when a new snapshot is in, so screens can rebuild their rows.
 pub struct Changed;
@@ -154,6 +162,8 @@ impl Store {
             index,
             stop: Arc::new(AtomicBool::new(false)),
             busy: false,
+            outputs_stop: Arc::new(AtomicBool::new(false)),
+            outputs: Arc::new(Mutex::new(None)),
         };
         store.refresh(true, cx);
         store
@@ -173,6 +183,7 @@ impl Store {
             return;
         }
         self.busy = true;
+        self.outputs_stop.store(true, Ordering::Relaxed);
         self.stop.store(false, Ordering::Relaxed);
         let stop = self.stop.clone();
         let done = Arc::new(AtomicUsize::new(0));
@@ -209,6 +220,7 @@ impl Store {
                             Some(Ok(Some(snap))) => {
                                 s.snapshot = Arc::new(snap);
                                 s.phase = Phase::Ready;
+                                s.summarise_outputs();
                             }
                             Some(Ok(None)) => s.phase = Phase::Empty,
                             Some(Err(e)) => s.phase = Phase::Failed(e),
@@ -255,6 +267,25 @@ impl Store {
             }
         })
         .detach();
+    }
+
+    /// Starts the tool output pass on its own thread, after the snapshot is in
+    /// (T-59). It reads one transcript at a time and holds the index only to
+    /// read a session and to write one file's summaries. Nothing on screen
+    /// waits for it.
+    fn summarise_outputs(&mut self) {
+        let Some(index) = self.index.clone() else {
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.outputs_stop = stop.clone();
+        let outputs = self.outputs.clone();
+        std::thread::spawn(move || {
+            let report = summarise_outputs(&index, &stop, OUTPUTS_REST).map_err(|e| e.to_string());
+            if let Ok(mut o) = outputs.lock() {
+                *o = Some(report);
+            }
+        });
     }
 
     /// The index, for screens that read one session on their own.
