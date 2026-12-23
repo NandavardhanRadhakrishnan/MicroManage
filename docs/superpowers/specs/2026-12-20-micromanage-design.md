@@ -85,7 +85,7 @@ Goals 3–5 set MicroManage apart. Goals 1, 2 and 6 are the basics people expect
 - **Subagents:** `<sessionId>/subagents/agent-<agentId>.jsonl` plus `agent-<agentId>.meta.json` (`agentType`, `description`, `toolUseId` linking to the parent's spawning tool_use, `spawnDepth`, `pickedEffortModel`, `finished`).
 - **Parent spawn:** an assistant `tool_use` named `Agent` (older name `Task`) with input `{description, subagent_type, prompt}`. The child's first `user` line is the brief.
 - **Handback:** the child calls the `SubagentHandback` tool. Later instructions from the coordinator arrive as `user` text beginning "The coordinator sent a message while you were working:".
-- **Line types seen:** `user`, `assistant`, `attachment`, `api-request`. `api-request` holds `params` (model, max_tokens, thinking and so on) but **not** the system prompt or messages. The system prompt is therefore only recoverable from the agent definition file in git.
+- **Line types seen:** `user`, `assistant`, `attachment`, `api-request`. Newer versions (seen in 2.1.317 and later) record the system prompt and messages through `api-request`, `api-request-shape` and `api-request-blob`. Core rebuilds them in `context.rs`. Older versions do not record them. See the [Lifetime format](2026-12-23-lifetime-design.md).
 - **Every line** has an ISO `timestamp`, and lines carry `version` (the Claude Code version).
 - **Token trap:** a single API response is split across several `assistant` lines, one per content block (`apiBlockIndex`), and **each line repeats the full `usage`**. Always dedupe by `message.id`. Counting per line roughly doubles the totals.
 - **Model:** take it from each `assistant` message's `model`. It can differ from `pickedEffortModel` in the meta file.
