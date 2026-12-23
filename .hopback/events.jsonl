@@ -534,3 +534,4 @@
 {"id":"20261223T171724Z-52fa1b","ts":"2026-12-23T17:17:24.2608626Z","type":"session_checkpointed","session":"20261223T161812Z-168827","agent":"claude-code","data":{"checkpoint":"sessions/20261223T161812Z-168827.checkpoint-2.md"}}
 {"id":"20261223T172240Z-4e5b6c","ts":"2026-12-23T17:22:40.5231994Z","type":"task_updated","session":"20261223T161812Z-168827","agent":"claude-code","data":{"changes":["status"],"task_id":"T-54"}}
 {"id":"20261223T172701Z-d59fee","ts":"2026-12-23T17:27:01.1303071Z","type":"session_checkpointed","session":"20261223T161812Z-168827","agent":"claude-code","data":{"checkpoint":"sessions/20261223T161812Z-168827.checkpoint-3.md"}}
+{"id":"20261223T172740Z-861b57","ts":"2026-12-23T17:27:40.6000626Z","type":"decision_recorded","session":"20261223T161812Z-168827","agent":"claude-code","data":{"decision_id":"D-30","status":"decided","title":"Who implements T-54?"}}
