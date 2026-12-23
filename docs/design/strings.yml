@@ -436,7 +436,7 @@ search:
   loading:
     en: "Searching..."
   invalid:
-    en: "Check for misplaced operators, missing values, unknown fields or unfinished quotes."
+    en: "Check for misplaced operators, missing values, unknown fields, numbers without a valid unit, input paths or unfinished quotes."
   title:
     en: "Search"
   query:
@@ -459,6 +459,14 @@ search:
     en: "Agent"
   duration:
     en: "Duration"
+  show_all:
+    en: "Show all"
+  show_top:
+    en: "Show top %{count}"
+  capped:
+    en: "First %{shown} of %{total} values"
+  output_tokens:
+    en: "%{tokens} output"
 
 source:
   title:

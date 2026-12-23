@@ -15,7 +15,8 @@ use gpui::{
 use gpui_base::{Scrollbar, ScrollbarMode};
 use gpui_component::input::{Input, InputEvent, InputState};
 use micromanage_core::{
-    search::{Field, SearchResult, parse_query},
+    index::Index,
+    search::{FacetValue, Field, SearchResult, Term, parse_key, parse_query},
     source::LineRef,
 };
 use rust_i18n::t;
@@ -45,7 +46,7 @@ const BATCH: usize = 50;
 // Collapsed event height, including its bottom rule. GPUI measures expanded rows.
 const ROW_HEIGHT: f32 = 33.;
 const SCROLLBAR_SPACE: f32 = 14.;
-const FACETS: [Field; 7] = [
+const FACETS: [Field; 13] = [
     Field::AgentType,
     Field::Tool,
     Field::Model,
@@ -53,32 +54,71 @@ const FACETS: [Field; 7] = [
     Field::Project,
     Field::Origin,
     Field::Session,
+    Field::Target,
+    Field::IsError,
+    Field::Permission,
+    Field::StopReason,
+    Field::Branch,
+    Field::Version,
 ];
+/// Values shown per field before "Show all".
+const TOP: usize = 6;
+/// Most values "Show all" lists.
+const ALL_CAP: usize = 1000;
+/// Comparison operators suggested after a number field's colon.
+const COMPARISONS: [&str; 4] = [">", ">=", "<", "<="];
 type Span = (i64, i64);
 struct Results {
     page: SearchResult,
     bars: Vec<(i64, u64)>,
-    counts: Vec<Vec<(String, u64)>>,
+    /// Up to TOP + 1 values per facet; one more than TOP means there are more.
+    counts: Vec<Vec<FacetValue>>,
+    all: Option<AllValues>,
+}
+/// Every value of one facet, up to ALL_CAP, and how many there are.
+struct AllValues {
+    facet: usize,
+    values: Vec<FacetValue>,
+    distinct: u64,
 }
 fn slice(bars: &[(i64, u64)], a: usize, b: usize) -> Span {
     let width = bars[1].0 - bars[0].0;
     (bars[a.min(b)].0, bars[a.max(b)].0 + width - 1)
 }
-fn field_name(field: Field) -> &'static str {
-    if field == Field::Session {
-        "session"
+/// A clause for `key`. `literal` adds `=`, matching the whole value with no
+/// wildcards. Values that would read as operators or split are quoted.
+fn clause(key: &str, value: &str, literal: bool, exclude: bool) -> String {
+    let not = if exclude { "NOT " } else { "" };
+    let eq = if literal { "=" } else { "" };
+    if value.is_empty() || value.contains(char::is_whitespace) || value.starts_with(['>', '<', '='])
+    {
+        format!("{not}{key}:{eq}\"{value}\"")
     } else {
-        field.column()
+        format!("{not}{key}:{eq}{value}")
     }
 }
+/// A clause matching exactly the rows a facet value counts.
 fn filter(field: Field, value: &str, exclude: bool) -> String {
-    let name = field_name(field);
-    let op = if exclude { "NOT " } else { "" };
-    if value.contains(char::is_whitespace) || value.is_empty() {
-        format!("{op}{name}:\"{value}\"")
-    } else {
-        format!("{op}{name}:{value}")
-    }
+    clause(
+        field.name(),
+        value,
+        field.is_substring() || value.contains('*'),
+        exclude,
+    )
+}
+
+fn all_values(
+    idx: &Index,
+    q: &micromanage_core::search::Query,
+    range: Option<Span>,
+    facet: usize,
+) -> micromanage_core::index::Result<AllValues> {
+    let field = FACETS[facet];
+    Ok(AllValues {
+        facet,
+        values: idx.facet(q, range, field, Some(ALL_CAP))?,
+        distinct: idx.distinct_values(q, range, field)?,
+    })
 }
 
 // Spliced items start with no size. Give the thumb the full loaded
@@ -103,14 +143,21 @@ impl Suggestions {
     }
 }
 
+/// Accepting the item leaves a clause to finish: a key, an input path or an operator.
+fn continues(item: &str) -> bool {
+    item.ends_with([':', '.', '>', '<', '='])
+}
+
 fn completion_edit(text: &str, cursor: usize, item: &str) -> (std::ops::Range<usize>, String) {
     let mut span = token_at(text, cursor);
     if !matches!(item, "AND" | "OR") && !text[span.start..cursor].contains(':') {
-        // Completing a key in an existing clause must leave its value intact.
-        if let Some(colon) = text[span.clone()].find(':') {
+        if item.ends_with('.') {
+            span.end = cursor;
+        } else if let Some(colon) = text[span.clone()].find(':') {
+            // Completing a key in an existing clause must leave its value intact.
             span.end = span.start + colon + 1;
         }
-    } else if span.end == text.len() {
+    } else if span.end == text.len() && !continues(item) {
         return (span, format!("{item} "));
     }
     (span, item.to_owned())
@@ -135,13 +182,37 @@ fn token_at(text: &str, cursor: usize) -> std::ops::Range<usize> {
 }
 
 fn field_names(prefix: &str) -> Vec<String> {
-    FACETS
+    let prefix = prefix.to_ascii_lowercase();
+    Field::ALL
         .into_iter()
-        .chain([Field::Target, Field::Text])
-        .map(field_name)
-        .filter(|name| name.starts_with(&prefix.to_ascii_lowercase()))
-        .map(|name| format!("{name}:"))
+        .filter(|f| f.name().starts_with(&prefix))
+        .map(|f| match f {
+            Field::Input => "input.".to_owned(),
+            f => format!("{}:", f.name()),
+        })
         .collect()
+}
+
+/// The tool a query names with a plain `tool:` clause, if any.
+fn named_tool(text: &str) -> Option<String> {
+    parse_query(text)
+        .ok()?
+        .clauses
+        .into_iter()
+        .find_map(|c| match c.term {
+            Term::Text(v) | Term::Exact(v) if c.field == Some(Field::Tool) && !c.negate => Some(v),
+            _ => None,
+        })
+}
+
+/// `input.a.b` typed as a key: the parent path (`.a`) and the part being typed (`b`).
+fn input_key_parts(typed: &str) -> Option<(&str, &str)> {
+    let rest = typed.strip_prefix("input")?;
+    if !rest.starts_with(['.', '[']) {
+        return None;
+    }
+    let dot = rest.rfind('.')?;
+    Some((&rest[..dot], &rest[dot + 1..]))
 }
 
 fn clause_suggestions(before: &str, typed: &str) -> Vec<String> {
@@ -174,7 +245,10 @@ pub struct Discover {
     more_error: Option<String>,
     selected: usize,
     expanded: bool,
-    fields: [bool; 7],
+    fields: Vec<bool>,
+    /// The facet listing every value.
+    show_all: Option<usize>,
+    all_request: Option<Task<()>>,
     hover: Option<usize>,
     drag: Option<(usize, usize)>,
     scroll: ListState,
@@ -232,7 +306,9 @@ impl Discover {
             more_error: None,
             selected: 0,
             expanded: false,
-            fields: [true, true, true, false, false, false, false],
+            fields: (0..FACETS.len()).map(|i| i < 3).collect(),
+            show_all: None,
+            all_request: None,
             hover: None,
             drag: None,
             field_scroll: gpui::ScrollHandle::new(),
@@ -262,48 +338,89 @@ impl Discover {
         let text = input.value();
         let cursor = input.cursor();
         let span = token_at(&text, cursor);
-        let typed = &text[span.start..cursor];
+        let typed = text[span.start..cursor].to_owned();
         if typed.starts_with('"') || !input.selected_range().is_empty() {
             return;
         }
         self.suggestions.cursor = cursor;
         let Some((key, raw)) = typed.split_once(':') else {
+            if let Some((parent, prefix)) = input_key_parts(&typed) {
+                let Ok((_, Some(path))) = parse_key(&format!("input{parent}")) else {
+                    return;
+                };
+                let tool = named_tool(&format!("{}{}", &text[..span.start], &text[span.end..]));
+                let (parent, prefix) = (parent.to_owned(), prefix.to_owned());
+                let range = self.range;
+                self.fetch(cx, move |idx| {
+                    let keys = idx
+                        .suggest_input_keys(tool.as_deref(), &path, &prefix, range)
+                        .ok()?;
+                    Some(
+                        keys.into_iter()
+                            .map(|k| format!("input{parent}.{k}:"))
+                            .collect(),
+                    )
+                });
+                return;
+            }
             self.suggestions.items = if text[span.clone()].contains(':') {
-                field_names(typed)
+                field_names(&typed)
             } else {
-                clause_suggestions(&text[..span.start], typed)
+                clause_suggestions(&text[..span.start], &typed)
             };
             return;
         };
-        let Some(field) = Field::parse(key) else {
+        let Ok((field, path)) = parse_key(key) else {
             return;
         };
+        if field.is_numeric() {
+            if raw.is_empty() {
+                self.suggestions.items =
+                    COMPARISONS.iter().map(|op| format!("{key}:{op}")).collect();
+            }
+            return;
+        }
+        let prefix = raw
+            .trim_start_matches('=')
+            .trim_start_matches('"')
+            .to_owned();
+        let key = key.to_owned();
+        let range = self.range;
+        self.fetch(cx, move |idx| {
+            let values = idx
+                .suggest_values(field, path.as_deref(), &prefix, range)
+                .ok()?;
+            Some(
+                values
+                    .iter()
+                    // A substring field's excerpt cannot be matched literally.
+                    .filter(|v| !(field.is_substring() && v.contains('*')))
+                    .map(|v| clause(&key, v, !field.is_substring() && v.contains('*'), false))
+                    .collect(),
+            )
+        });
+    }
+
+    /// Fills the suggestions from the index after a short pause.
+    fn fetch(
+        &mut self,
+        cx: &mut Context<Self>,
+        query: impl FnOnce(&Index) -> Option<Vec<String>> + Send + 'static,
+    ) {
         let Some(index) = self.store.read(cx).index() else {
             return;
         };
-        let prefix = raw.strip_prefix('"').unwrap_or(raw).to_owned();
-        let range = self.range;
         self.suggestions.pending = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(120))
                 .await;
-            let values = cx
+            let items = cx
                 .background_executor()
-                .spawn(async move {
-                    index
-                        .lock()
-                        .ok()?
-                        .suggest_values(field, &prefix, range)
-                        .ok()
-                })
+                .spawn(async move { query(&*index.lock().ok()?) })
                 .await;
             this.update(cx, |s, cx| {
                 s.suggestions.pending = None;
-                s.suggestions.items = values
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|v| filter(field, v, false))
-                    .collect();
+                s.suggestions.items = items.unwrap_or_default();
                 cx.notify()
             })
             .ok();
@@ -320,7 +437,7 @@ impl Discover {
             return;
         }
         let (span, replacement) = completion_edit(&input.value(), menu.cursor, item);
-        let continue_typing = item.ends_with(':') || replacement.ends_with(' ');
+        let continue_typing = continues(item) || replacement.ends_with(' ');
         self.input.update(cx, |input, cx| {
             input.set_selected_range(span, cx);
             input.replace(replacement, w, cx);
@@ -406,6 +523,7 @@ impl Discover {
         self.dismiss(cx);
         // Dropping the previous task prevents a late response replacing newer results.
         self.request = None;
+        self.all_request = None;
         self.results = None;
         self.hover = None;
         self.drag = None;
@@ -423,6 +541,7 @@ impl Discover {
             return;
         };
         let range = self.range;
+        let show_all = self.show_all;
         self.message = t!("search.loading").to_string();
         self.request = Some(cx.spawn(async move |this, cx| {
             let result = cx
@@ -433,10 +552,19 @@ impl Discover {
                     let bars = idx.histogram(&q, range, 48).map_err(|e| e.to_string())?;
                     let counts = FACETS
                         .into_iter()
-                        .map(|field| idx.field_counts_in(&q, range, field, 6))
+                        .map(|field| idx.facet(&q, range, field, Some(TOP + 1)))
                         .collect::<Result<Vec<_>, _>>()
                         .map_err(|e| e.to_string())?;
-                    Ok::<_, String>(Results { page, bars, counts })
+                    let all = match show_all {
+                        Some(i) => Some(all_values(&idx, &q, range, i).map_err(|e| e.to_string())?),
+                        None => None,
+                    };
+                    Ok::<_, String>(Results {
+                        page,
+                        bars,
+                        counts,
+                        all,
+                    })
                 })
                 .await;
             this.update(cx, |s, cx| {
@@ -448,6 +576,44 @@ impl Discover {
                         s.results = Some(r)
                     }
                     Err(e) => s.message = t!("error.index", detail = e).to_string(),
+                }
+                cx.notify()
+            })
+            .ok();
+        }));
+    }
+    /// Lists every value of facet `i`, or goes back to the top values.
+    fn toggle_all(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.all_request = None;
+        if let Some(r) = &mut self.results {
+            r.all = None;
+        }
+        if self.show_all == Some(i) {
+            self.show_all = None;
+            cx.notify();
+            return;
+        }
+        self.show_all = Some(i);
+        self.fields[i] = true;
+        cx.notify();
+        let (Ok(q), Some(index)) = (parse_query(&self.query), self.store.read(cx).index()) else {
+            return;
+        };
+        let range = self.range;
+        self.all_request = Some(cx.spawn(async move |this, cx| {
+            let all = cx
+                .background_executor()
+                .spawn(async move {
+                    let idx = index.lock().map_err(|e| e.to_string())?;
+                    all_values(&idx, &q, range, i).map_err(|e| e.to_string())
+                })
+                .await;
+            this.update(cx, |s, cx| {
+                s.all_request = None;
+                match (all, &mut s.results) {
+                    (Ok(all), Some(r)) => r.all = Some(all),
+                    (Err(e), _) => s.message = t!("error.index", detail = e).to_string(),
+                    _ => {}
                 }
                 cx.notify()
             })
@@ -581,12 +747,13 @@ impl Discover {
             .overflow_y_scroll()
             .flex_1()
             .min_h_0();
-        for (i, values) in r.counts.iter().enumerate() {
+        for (i, top) in r.counts.iter().enumerate() {
             let field = FACETS[i];
-            let name = if field == Field::Session {
-                "session"
-            } else {
-                field.column()
+            let name = field.name();
+            let all = r.all.as_ref().filter(|a| a.facet == i);
+            let values = match all {
+                Some(a) => &a.values[..],
+                None => &top[..top.len().min(TOP)],
             };
             col = col.child(
                 div()
@@ -601,11 +768,21 @@ impl Discover {
                     })),
             );
             if self.fields[i] {
-                for (j, (value, n)) in values.iter().enumerate() {
-                    let val = value.clone();
+                for (j, v) in values.iter().enumerate() {
+                    let (val, n) = (v.value.clone(), v.count);
+                    // Shown beside the count; the list stays sorted by count.
+                    let tokens = (v.output_tokens > 0).then(|| {
+                        div().text(Text::Caption).text_color(t.ink_muted).child(
+                            t!(
+                                "search.output_tokens",
+                                tokens = format::compact(v.output_tokens as f64)
+                            )
+                            .to_string(),
+                        )
+                    });
                     col = col.child(
                         div()
-                            .id(("value", i * 10 + j))
+                            .id(("value", i * (ALL_CAP + 1) + j))
                             .relative()
                             .flex()
                             .items_center()
@@ -620,10 +797,11 @@ impl Discover {
                                     .bottom_0()
                                     .h(px(2.))
                                     .bg(t.trace)
-                                    .w(relative(*n as f32 / values[0].1 as f32)),
+                                    .w(relative(n as f32 / values[0].count as f32)),
                             )
-                            .child(div().flex_1().min_w_0().truncate().child(value.clone()))
-                            .child(format::count(*n))
+                            .child(div().flex_1().min_w_0().truncate().child(v.value.clone()))
+                            .children(tokens)
+                            .child(format::count(n))
                             .on_click(cx.listener(move |s, e: &gpui::ClickEvent, w, cx| {
                                 let clause = filter(field, &val, e.modifiers().alt);
                                 let text = format!("{} {clause}", s.input.read(cx).value().trim())
@@ -632,6 +810,40 @@ impl Discover {
                                 s.input.update(cx, |input, cx| input.set_value(text, w, cx));
                                 s.submit(w, cx)
                             })),
+                    );
+                }
+                if let Some(a) = all
+                    && a.distinct > a.values.len() as u64
+                {
+                    col = col.child(
+                        div().text(Text::Caption).text_color(t.ink_muted).child(
+                            t!(
+                                "search.capped",
+                                shown = format::count(a.values.len() as u64),
+                                total = format::count(a.distinct)
+                            )
+                            .to_string(),
+                        ),
+                    );
+                }
+                let showing_all = self.show_all == Some(i);
+                // Only when the field has more values than the top list shows.
+                if top.len() > TOP {
+                    let label = if showing_all {
+                        t!("search.show_top", count = TOP).to_string()
+                    } else {
+                        t!("search.show_all").to_string()
+                    };
+                    col = col.child(
+                        div()
+                            .id(("show-all", i))
+                            .py(px(4.))
+                            .text(Text::Caption)
+                            .text_color(t.ink_muted)
+                            .cursor_pointer()
+                            .hover(move |s| s.text_color(t.ink))
+                            .child(label)
+                            .on_click(cx.listener(move |s, _, _, cx| s.toggle_all(i, cx))),
                     );
                 }
             }
@@ -1108,8 +1320,60 @@ mod tests {
     fn sidebar_builds_parseable_clauses() {
         let query = parse_query(&filter(Field::Session, "two words", true)).unwrap();
         assert_eq!(query.clauses[0].field, Some(Field::Session));
-        assert_eq!(query.clauses[0].value, "two words");
+        assert_eq!(query.clauses[0].term, Term::Text("two words".into()));
         assert!(query.clauses[0].negate);
+        // Substring fields and values holding `*` match the whole value literally.
+        for (field, value, expected) in [
+            (Field::Target, "**/*.rs", "target:=**/*.rs"),
+            (Field::Target, "a b", "target:=\"a b\""),
+            (Field::Tool, "Read", "tool:Read"),
+            (Field::Tool, "mcp*x", "tool:=mcp*x"),
+            (Field::Kind, ">x", "kind:\">x\""),
+        ] {
+            let text = filter(field, value, false);
+            assert_eq!(text, expected);
+            let c = &parse_query(&text).unwrap().clauses[0];
+            let term = if expected.contains(":=") {
+                Term::Exact(value.into())
+            } else {
+                Term::Text(value.into())
+            };
+            assert_eq!(c.term, term, "{text}");
+        }
+    }
+    #[test]
+    fn number_fields_and_input_paths_complete() {
+        assert_eq!(field_names("du"), ["duration:"]);
+        assert_eq!(field_names("in"), ["input."]);
+        assert_eq!(
+            field_names("usage.c"),
+            ["usage.cache_read:", "usage.cache_write:"]
+        );
+        assert_eq!(
+            completion_edit("dur", 3, "duration:"),
+            (0..3, "duration:".into())
+        );
+        assert_eq!(
+            completion_edit("duration:", 9, "duration:>"),
+            (0..9, "duration:>".into())
+        );
+        assert_eq!(completion_edit("in", 2, "input."), (0..2, "input.".into()));
+        assert_eq!(
+            completion_edit("tool:Bash input.co", 18, "input.command:"),
+            (10..18, "input.command:".into())
+        );
+        assert_eq!(input_key_parts("input.co"), Some(("", "co")));
+        assert_eq!(
+            input_key_parts("input.edits[0].o"),
+            Some((".edits[0]", "o"))
+        );
+        assert_eq!(input_key_parts("inputs.x"), None);
+        assert_eq!(
+            named_tool("kind:tool_use tool:Bash ").as_deref(),
+            Some("Bash")
+        );
+        assert_eq!(named_tool("NOT tool:Bash"), None);
+        assert!(continues("usage.output:<=") && !continues("tool:Read"));
     }
     #[test]
     fn dragging_either_way_includes_both_bins() {

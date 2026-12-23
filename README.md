@@ -18,6 +18,58 @@ For example, `tool:Read OR tool:Write AND target:main.rs` finds all reads
 plus writes whose target contains `main.rs`. Quote an operator like `"OR"`
 to search for it as text.
 
+### Fields
+
+Each row is a user message, a tool call (`kind:tool_use`), its result
+(`kind:tool_result`) or an API response (`kind:response`).
+
+| Field | Rows | Matches |
+|---|---|---|
+| `agent_type`, `project`, `session`, `branch`, `version` | all | whole value |
+| `kind`, `origin`, `model`, `tool` | where present | whole value |
+| `target`, `text` | calls, results; messages, responses | substring, any case |
+| `is_error` (`true`, `false`), `permission` (`user`, `config`) | calls and their results | whole value |
+| `stop_reason` | responses | whole value |
+| `input.<path>` | calls | whole value of a tool input field |
+| `duration` | calls and their results | number, call to result |
+| `result_chars` | calls and their results | number |
+| `usage.input`, `usage.output`, `usage.cache_read`, `usage.cache_write`, `usage.thinking` | responses | number, counted once per message |
+
+A bare word matches `text` or `target` as a substring.
+
+### Wildcards and exact values
+
+`*` matches any run of characters and makes the value cover the whole field:
+`target:*parse*.rs` finds targets containing `parse` that end in `.rs`, and
+`tool:mcp__*` finds every MCP tool. `%` and `_` are ordinary characters.
+`=` matches the whole value literally, with case and without wildcards:
+`target:=**/*.rs`. Values on `target` and `text` ignore case otherwise.
+
+### Numbers
+
+Number fields take `>`, `>=`, `<`, `<=` or an exact number:
+`duration:>30s`, `result_chars:>50k`, `usage.output:>=4000`. Durations take
+`ms`, `s`, `m` or `h` (milliseconds without a unit). Counts take `k` or `M`.
+Type a number field's colon to see the operators.
+
+### Tool input
+
+`input.` followed by a path reads the call's input: `input.command:*cargo*`,
+`input.pattern:TODO*`, `input.prompt:*review*`. Use `.name` for keys and
+`[0]` for list items, as in `input.edits[0].old_string:*fn*`. Numbers in the
+input also compare: `input.timeout:>60000`. `input:*text*` matches the whole
+input as JSON. Typing `input.` suggests the keys of the tool named by a
+`tool:` clause, or of every tool. Strings longer than 2,000 characters are
+indexed only up to that length, so file contents in Write and Edit calls
+match only near their start.
+
+### Filter by field
+
+The sidebar counts values in the matches. Click a value to add it to the
+query, or Alt-click to exclude it. Each field lists its six most frequent
+values; "Show all" lists up to 1,000. Values that responses carry also show
+the output tokens of those responses. The list stays sorted by count.
+
 ## Install
 
 Choose an archive matching your system and CPU from

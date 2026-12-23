@@ -58,3 +58,15 @@ Leaning for T-42: our own parser for a KQL subset that compiles to SQLite SQL wi
 ## Other agents' logs
 
 Codex 0.179 session logs share the concept but no field paths. Lines are `{timestamp, type, ordinal, payload}`. Each item is its own line. Usage sits on separate cumulative lines (`token_count`, `token_usage_record`). Tool arguments are JSON strings, and most calls go through one `exec` tool. Items carry explicit `started_at_ms` and `completed_at_ms`. Turns carry `duration_ms` and `time_to_first_token_ms`. Base instructions are logged. Subagents link through `parent_thread_id`. Raw dot paths would therefore be source-specific. Normalised event fields (`kind`, `tool`, `duration`, tokens, `input.*`) would carry across sources.
+
+## Index growth for tool input (T-47)
+
+Measured with `examples/index_bench` on a local projects folder of 503 transcript files (83,000 events), before and after T-43 to T-47:
+
+| | Before | After |
+|---|---|---|
+| Index file | 132.9 MB | 156.8 MB (+18%) |
+| `events` table | 49.3 MB | 71.0 MB |
+| Tool input stored | none | 13.7 MB (every string clipped to 2,000 characters) |
+
+Bash inputs are the largest share (6.3 MB), then Write (2.3 MB) and Edit (1.1 MB). Clipping strings keeps every key searchable while capping file contents in Write and Edit calls, so no key is left out.

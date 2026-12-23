@@ -18,6 +18,13 @@ pub struct Transcript {
     pub versions: BTreeSet<String>,
     pub cwd: Option<String>,
     pub git_branch: Option<String>,
+    /// (line, version) wherever the version differs from the line before, in
+    /// file order. Every message line from the first entry on has a version.
+    #[serde(default)]
+    pub version_at: Vec<(u32, String)>,
+    /// (line, branch) wherever `gitBranch` differs from the last one seen.
+    #[serde(default)]
+    pub branch_at: Vec<(u32, String)>,
     /// In file order of each event's first line.
     pub events: Vec<Event>,
     /// Compaction metadata in file order, including lines without timestamps.
@@ -52,12 +59,27 @@ impl Transcript {
         self.responses().flat_map(|r| r.tool_uses.iter())
     }
 
+    /// The version of a line: the last change at or before it.
+    pub fn version_of(&self, line: u32) -> Option<&str> {
+        last_at(&self.version_at, line)
+    }
+
+    /// The git branch of a line: the last change at or before it.
+    pub fn branch_of(&self, line: u32) -> Option<&str> {
+        last_at(&self.branch_at, line)
+    }
+
     /// The first and last timestamps of any event line.
     pub fn span(&self) -> Option<(Ts, Ts)> {
         let mut ts = self.events.iter().flat_map(Event::timestamps);
         let first = ts.next()?;
         Some(ts.fold((first, first), |(lo, hi), t| (lo.min(t), hi.max(t))))
     }
+}
+
+fn last_at(changes: &[(u32, String)], line: u32) -> Option<&str> {
+    let i = changes.partition_point(|(l, _)| *l <= line);
+    i.checked_sub(1).map(|i| changes[i].1.as_str())
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -81,6 +81,8 @@ struct Builder {
     last_version: Option<String>,
     cwd: Option<String>,
     git_branch: Option<String>,
+    version_at: Vec<(u32, String)>,
+    branch_at: Vec<(u32, String)>,
     events: Vec<Event>,
     summaries: Vec<LineRef>,
     ignored: BTreeMap<String, u32>,
@@ -116,6 +118,8 @@ pub(super) fn parse(file: Arc<str>, text: &str) -> ParseOutcome {
         versions: b.versions,
         cwd: b.cwd,
         git_branch: b.git_branch,
+        version_at: b.version_at,
+        branch_at: b.branch_at,
         events: b.events,
         summaries: b.summaries,
         ignored_line_types: b.ignored,
@@ -173,7 +177,15 @@ impl Builder {
             .and_then(Value::as_str)
             .ok_or_else(|| fail("missing version"))?;
         self.versions.insert(version.to_string());
+        if self.last_version.as_deref() != Some(version) {
+            self.version_at.push((line.line, version.to_string()));
+        }
         self.last_version = Some(version.to_string());
+        if let Some(branch) = str_at(v, "gitBranch")
+            && self.branch_at.last().map(|b| b.1.as_str()) != Some(branch.as_str())
+        {
+            self.branch_at.push((line.line, branch));
+        }
         if self.session_id.is_none() {
             self.session_id = str_at(v, "sessionId");
         }
