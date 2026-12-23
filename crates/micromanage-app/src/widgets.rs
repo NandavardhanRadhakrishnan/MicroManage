@@ -73,6 +73,18 @@ pub fn segmented(
     t: &Tokens,
     on_pick: impl Fn(usize, &mut Window, &mut App) + Clone + 'static,
 ) -> impl IntoElement {
+    segmented_some(id, labels, on, |_| true, t, on_pick)
+}
+
+/// [`segmented`], where some choices may not be available.
+pub fn segmented_some(
+    id: &'static str,
+    labels: Vec<String>,
+    on: usize,
+    enabled: impl Fn(usize) -> bool,
+    t: &Tokens,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + Clone + 'static,
+) -> impl IntoElement {
     let mut row = div().flex().border_1().border_color(t.ink);
     for (i, label) in labels.into_iter().enumerate() {
         let pick = on_pick.clone();
@@ -83,9 +95,13 @@ pub fn segmented(
             .flex()
             .items_center()
             .text(Text::Data)
-            .cursor_pointer()
-            .child(label.to_uppercase())
-            .on_click(move |_, w, cx| pick(i, w, cx));
+            .child(label.to_uppercase());
+        let cell = if enabled(i) {
+            cell.cursor_pointer()
+                .on_click(move |_, w, cx| pick(i, w, cx))
+        } else {
+            cell.opacity(0.45)
+        };
         row = row.child(if i == on {
             cell.bg(t.ink).text_color(t.board)
         } else {

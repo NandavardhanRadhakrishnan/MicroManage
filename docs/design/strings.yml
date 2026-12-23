@@ -13,6 +13,8 @@ format:
     en: "%{count}M"
 
 keys:
+  mode:
+    en: "S"
   page_back:
     en: "Backspace"
   find:
@@ -769,6 +771,8 @@ error:
     en: "Could not read groups. %{detail}"
 
 shortcuts:
+  mode:
+    en: "Switch between Items and Stacked"
   steps:
     en: "Next, previous step"
   open_item:
@@ -1276,6 +1280,10 @@ life:
     en: "%{chars} chars"
   sel_span:
     en: "In the context at steps %{a} to %{b}"
+  sel_span_one:
+    en: "In the context at step %{a}"
+  sel_span_gaps:
+    en: "Some of these steps were not recorded"
   sel_none:
     en: "Select an item to follow it through the steps."
   n_item:

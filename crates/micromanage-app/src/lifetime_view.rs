@@ -89,6 +89,16 @@ impl Order {
     }
 }
 
+/// How the context is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// A row per item.
+    #[default]
+    Items,
+    /// A stack per step.
+    Stacked,
+}
+
 /// What is beside the items.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
@@ -141,6 +151,9 @@ pub struct LifetimeView {
     pub(crate) step: usize,
     /// The selected row, as an index into `LifetimePage::rows`.
     pub(crate) item: Option<usize>,
+    pub(crate) mode: Mode,
+    /// The step and row of the part under the pointer, in Stacked.
+    pub(crate) hover: Option<(usize, usize)>,
     pub(crate) order: Order,
     /// Indices into `LifetimePage::rows`, in the order shown.
     pub(crate) rows: Arc<Vec<usize>>,
@@ -152,6 +165,8 @@ pub struct LifetimeView {
     reveal: bool,
     /// The columns' plot in window coordinates, from the last paint.
     pub(crate) plot: Rc<Cell<Bounds<Pixels>>>,
+    /// The same for the stacks.
+    pub(crate) stack_plot: Rc<Cell<Bounds<Pixels>>>,
     pub(crate) side: Side,
     /// A line, a call or the step's output.
     pub(crate) detail: Entity<DetailPane>,
@@ -222,6 +237,8 @@ impl LifetimeView {
             load: Load::Reading,
             step: 0,
             item: None,
+            mode: Mode::default(),
+            hover: None,
             order: Order::default(),
             rows: Arc::default(),
             list: UniformListScrollHandle::new(),
@@ -229,6 +246,7 @@ impl LifetimeView {
             scroll_x: 0.,
             reveal: true,
             plot: Rc::default(),
+            stack_plot: Rc::default(),
             side: Side::Card,
             detail,
             prompt: UniformListScrollHandle::new(),
@@ -269,9 +287,25 @@ impl LifetimeView {
             self.card.set_offset(gpui::point(px(0.), px(0.)));
         }
         self.step = step;
+        self.hover = None;
         self.reveal = true;
         self.keep(cx);
         self.follow_step(cx);
+        cx.notify();
+    }
+
+    /// S and the toggle. Does nothing when no step is recorded, because there
+    /// is nothing to stack.
+    pub fn toggle_mode(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = self.data() else { return };
+        if matches!(d.page.recorded, Recorded::Nothing { .. }) {
+            return;
+        }
+        self.mode = match self.mode {
+            Mode::Items => Mode::Stacked,
+            Mode::Stacked => Mode::Items,
+        };
+        self.hover = None;
         cx.notify();
     }
 

@@ -37,6 +37,7 @@ actions!(
         Back,
         FitSelection,
         OpenRun,
+        ToggleMode,
         NextMatch,
         CopyPath,
         Find,
@@ -92,6 +93,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(FIND_KEY, Find, c),
         KeyBinding::new("f", FitSelection, Some(NOT_TYPING)),
         KeyBinding::new("o", OpenRun, Some(NOT_TYPING)),
+        KeyBinding::new("s", ToggleMode, Some(NOT_TYPING)),
         KeyBinding::new("n", NextMatch, Some(NOT_TYPING)),
         KeyBinding::new("c", CopyPath, Some(NOT_TYPING)),
         KeyBinding::new("?", Help, Some(NOT_TYPING)),
@@ -387,6 +389,7 @@ impl Shell {
             (Some(Shown::Lifetime(_)), _) => vec![
                 (k("keys.rows"), k("shortcuts.steps")),
                 (k("keys.open"), k("shortcuts.open_item")),
+                (k("keys.mode"), k("shortcuts.mode")),
                 (k("keys.esc"), k("shortcuts.back")),
                 (k("keys.page_back"), k("shortcuts.page_back")),
             ],
@@ -824,6 +827,11 @@ impl Render for Shell {
                 }
                 if let Some(l) = v.lifetime() {
                     l.update(cx, |l, cx| l.open_item(cx));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &ToggleMode, _, cx| {
+                if let Some(l) = v.lifetime() {
+                    l.update(cx, |l, cx| l.toggle_mode(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &FitRun, _, cx| {

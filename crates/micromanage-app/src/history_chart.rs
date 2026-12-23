@@ -126,6 +126,12 @@ pub fn value_step(metric: Metric, max: f64) -> f64 {
             .find(|s| max / s <= 4.0)
             .unwrap_or(960.0 * MINUTE);
     }
+    count_step(max)
+}
+
+/// A round step that gives at most four steps up to `max`.
+pub fn count_step(max: f64) -> f64 {
+    let max = max.max(1.0);
     let mut p = 1.0;
     loop {
         for m in [1.0, 2.0, 5.0] {
@@ -565,6 +571,7 @@ mod tests {
         assert_eq!(value_step(Metric::WallMs, 3.0 * MINUTE), MINUTE);
         assert_eq!(value_step(Metric::TotalTokens, 517_980.0), 200_000.0);
         assert_eq!(value_step(Metric::TotalTokens, 0.0), 1.0);
+        assert_eq!(count_step(617_365.0), 200_000.0);
         let g = TrendGeom::new(0, 40 * HOUR, 517_980.0, Metric::TotalTokens, 800.0, 300.0);
         assert_eq!(g.vmax, 600_000.0);
         assert_eq!(g.y(0.0), TOP + 300.0);

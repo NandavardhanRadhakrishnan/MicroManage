@@ -16,9 +16,10 @@ use rust_i18n::t;
 
 use crate::format;
 use crate::lifetime_axis;
-use crate::lifetime_view::{Data, LifetimeView, Order};
+use crate::lifetime_stack::measure;
+use crate::lifetime_view::{Data, LifetimeView, Mode, Order};
 use crate::theme::{Text, TextStyle, Tokens, UI_FONT, panel, space, tokens};
-use crate::widgets::{ROW_GROUP, heading, number, segmented};
+use crate::widgets::{ROW_GROUP, heading, number, segmented_some};
 
 pub const MIN_COL: f32 = 64.;
 /// Above this many steps, both modes use one continuous axis.
@@ -179,13 +180,21 @@ fn row_tip(r: &Row, name: &str) -> String {
         t!("life.sel_size", chars = count(r.chars)).to_string(),
         t!("life.tt_arrived", step = count(r.first as u64 + 1)).to_string(),
     ];
+    lines.extend(not_counted(r));
+    lines.join("\n")
+}
+
+/// What an item's size leaves out.
+pub(crate) fn not_counted(r: &Row) -> Vec<String> {
+    let count = |n: u64| format::count(n);
+    let mut lines = Vec::new();
     if r.other_parts > 0 {
         lines.push(t!("life.tt_parts", count = count(r.other_parts.into())).to_string());
     }
     if r.empty_thinking > 0 {
         lines.push(t!("life.tt_thinking", count = count(r.empty_thinking.into())).to_string());
     }
-    lines.join("\n")
+    lines
 }
 
 /// How many characters of the UI font fit in a row's name.
@@ -271,6 +280,7 @@ impl LifetimeView {
         }
         let by = if dx.abs() > dy.abs() { dx } else { dy };
         self.scroll_x = (self.cols.scroll - by).max(0.);
+        self.hover = None;
         cx.stop_propagation();
         cx.notify();
     }
@@ -352,7 +362,10 @@ impl LifetimeView {
 
         // The frame runs from the header to the last row, or to the bottom
         // edge when the rows go on past it.
-        let frame = self.step_frame(t).h(px(HEAD_H + count as f32 * ROW_H));
+        let frame = match self.mode {
+            Mode::Items => self.step_frame(t).h(px(HEAD_H + count as f32 * ROW_H)),
+            Mode::Stacked => self.step_frame(t).h_full(),
+        };
         let frame = div()
             .absolute()
             .top_0()
@@ -379,16 +392,35 @@ impl LifetimeView {
             .flex()
             .flex_col()
             .child(self.render_steps(d, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.render_rows(d, count, cx)),
-            )
+            .child(div().flex_1().min_h_0().child(match self.mode {
+                Mode::Items => self.render_rows(d, count, cx),
+                Mode::Stacked => self.render_stacked(d, cx),
+            }))
             .child(frame)
             .child(sideways);
 
         let this = cx.entity();
+        let modes = segmented_some(
+            "life-mode",
+            vec![
+                t!("life.mode_items").to_string(),
+                t!("life.mode_stacked").to_string(),
+            ],
+            self.mode as usize,
+            |i| i == Mode::Items as usize || !nothing,
+            t,
+            {
+                let this = this.clone();
+                move |i, _, cx| {
+                    this.update(cx, |v, cx| {
+                        if v.mode as usize != i {
+                            v.toggle_mode(cx);
+                        }
+                    })
+                }
+            },
+        );
+        let sorts = self.mode == Mode::Items;
         panel(t)
             .size_full()
             .flex()
@@ -404,29 +436,31 @@ impl LifetimeView {
                     .border_b_1()
                     .border_color(t.frame)
                     .child(heading(t!("life.lanes"), t))
+                    .child(modes)
                     .child(
                         div()
                             .text(Text::Data)
                             .text_color(t.ink_muted)
                             .child(t!("life.sort_by").to_string()),
                     )
-                    .child(segmented(
+                    .child(segmented_some(
                         "life-sort",
                         vec![
                             t!("life.sort_arrival").to_string(),
                             t!("life.sort_size").to_string(),
                         ],
-                        self.order as usize,
+                        if sorts { self.order as usize } else { 0 },
+                        |_| sorts,
                         t,
                         move |i, _, cx| {
                             let order = if i == 0 { Order::Arrival } else { Order::Size };
                             this.update(cx, |v, cx| v.set_order(order, cx));
                         },
                     ))
-                    .when(cols.is_long(), |el| el.child(self.counts(d, t))),
+                    .when(cols.is_long() && sorts, |el| el.child(self.counts(d, t))),
             )
             .child(body)
-            .child(legend(d, cols, t))
+            .child(legend(d, cols, self.mode, t))
             .into_any_element()
     }
 
@@ -498,20 +532,6 @@ impl LifetimeView {
         } else {
             self.step_heads(d, t)
         };
-        let plot = self.plot.clone();
-        let measure = canvas(
-            move |b, window, _| {
-                // A refresh asked for while drawing is dropped, so the columns
-                // are placed again in the next frame.
-                if plot.get().size.width != b.size.width {
-                    window.on_next_frame(|window, _| window.refresh());
-                }
-                plot.set(b);
-            },
-            |_, _, _, _| (),
-        )
-        .absolute()
-        .size_full();
         let label = |key: &str| {
             div()
                 .text(Text::Data)
@@ -533,8 +553,10 @@ impl LifetimeView {
                     .flex()
                     .items_end()
                     .justify_between()
-                    .child(label("life.col_item"))
-                    .child(label("life.col_size")),
+                    .when(self.mode == Mode::Items, |el| {
+                        el.child(label("life.col_item"))
+                            .child(label("life.col_size"))
+                    }),
             )
             .child(
                 div()
@@ -553,7 +575,7 @@ impl LifetimeView {
                             }
                         }),
                     )
-                    .child(measure)
+                    .child(measure(self.plot.clone()))
                     .children(steps),
             )
     }
@@ -711,7 +733,7 @@ fn item_row(
 }
 
 /// The kinds and marks on the page. The system prompt and tools share one.
-fn legend(d: &Data, cols: Cols, t: &Tokens) -> Div {
+fn legend(d: &Data, cols: Cols, mode: Mode, t: &Tokens) -> Div {
     let mut kinds: Vec<Kind> = d.page.rows.iter().map(|r| r.kind).collect();
     kinds.sort();
     kinds.dedup();
@@ -744,7 +766,11 @@ fn legend(d: &Data, cols: Cols, t: &Tokens) -> Div {
             t!("life.leg_nr").to_string(),
         )
     });
-    let strip = cols.is_long().then(|| {
+    let reach = (mode == Mode::Stacked).then(|| {
+        let line = div().w(px(14.)).h(px(2.)).flex_none().bg(t.ink);
+        entry(line, t!("life.legend_cache").to_string())
+    });
+    let strip = (cols.is_long() && mode == Mode::Items).then(|| {
         let swatch = div().w(px(22.)).h(px(BAR_H)).flex_none().bg(t.k_sys);
         entry(swatch, t!("life.cache_strip").to_string())
     });
@@ -771,6 +797,7 @@ fn legend(d: &Data, cols: Cols, t: &Tokens) -> Div {
                 .map(|k| entry(kind_swatch(k, t), kind_label(k))),
         )
         .children(unknown)
+        .children(reach)
         .children(strip)
         .children(cut)
         .children(compacted)

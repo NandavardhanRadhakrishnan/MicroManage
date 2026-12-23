@@ -111,6 +111,17 @@ pub fn tokens(cx: &App) -> &'static Tokens {
     }
 }
 
+/// `c` over `board`, keeping `share` of it.
+pub fn blend(c: Rgba, share: f32, t: &Tokens) -> Rgba {
+    let mix = |c: f32, b: f32| b + (c - b) * share;
+    Rgba {
+        r: mix(c.r, t.board.r),
+        g: mix(c.g, t.board.g),
+        b: mix(c.b, t.board.b),
+        a: 1.0,
+    }
+}
+
 /// Picks light or dark from the user's choice (or the system's) and points
 /// gpui-component's colours at the tokens, so its widgets match the design.
 pub fn apply(window: Option<&mut Window>, cx: &mut App) {
