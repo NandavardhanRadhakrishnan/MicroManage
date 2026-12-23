@@ -81,6 +81,29 @@ The + and − signs stay, so the diff also reads without colour.
 
 The count is printed in every cell that has runs. Before anything is selected, cells use the same steps in `fill-hl` instead of `ink`. That state is not drawn.
 
+## Lifetime (added)
+
+The kind of each context item on the Lifetime page. The pale form, used after an item's last visible reference, mixes the colour with `board`: 40% for `k-sys` and `k-tools`, 28 to 34% for the rest.
+
+| Kind | Token | Light | Dark |
+|---|---|---|---|
+| System prompt | `k-sys` | `#a9a59a` | `#6b706d` |
+| Tool definitions | `k-tools` | `#cbc7bb` | `#464b49` |
+| Messages, brief, follow-up | `ink` | `#1b1d1c` | `#ece7dd` |
+| Own output | `fill-model` | `#dc4a2a` | `#ff5533` |
+| Tool results | `fill-tool` | `#0b6b7d` | `#8fe0ec` |
+| Handbacks | `k-hbf` | `#79aeb7` | `#3d7c86` |
+| Notes (CLAUDE.md, a changed file, a summary) | `ink-muted` outline | `#57534c` | `#a69f94` |
+
+A hint, meaning a value seen again rather than an exact fact, has its own colour. It is used for nothing else.
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `hint` | `#2a5bd7` | `#8fb4ff` | Hint text, ◇ marks, dashed handoff lines |
+| `soft-hint` | `#e3eafb` | `#16223d` | Background of a highlighted shared value |
+
+Handbacks and the system prompt are too close in colour: see open question 5 in [`lifetime.md`](lifetime.md).
+
 ## Text styles
 
 Every text uses one of these styles. No size is set anywhere else. The face is Big Board Mono in one weight (SIL Open Font License), in `export/ds/big-board/fonts/`.
