@@ -338,7 +338,7 @@ fn lane(session: &Session, agent: usize, ordinal: Option<u32>, prices: &PriceTab
 }
 
 /// The agent's last line, with ties going to the later line of the file.
-fn last_line(session: &Session, agent: usize) -> Option<Traced<Ts>> {
+pub(crate) fn last_line(session: &Session, agent: usize) -> Option<Traced<Ts>> {
     let t = &session.agents[agent].transcript;
     t.events
         .iter()
