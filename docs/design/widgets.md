@@ -32,7 +32,7 @@ GPUI can fill a shape with diagonal stripes through `pattern_slash`. Check that 
 | 06 Search | `Input`, `BarChart`, virtual list for expandable results | Drag selection on the histogram, count bars in the field list |
 | 07 Source view | `DataTable` for the parts, virtual list for transcript lines, the [line detail pane](#line-detail-pane) | None |
 | 08 Settings | `Input`, `NumberInput`, `DataTable`, `RadioGroup`, `Switch` | None |
-| 10 Lifetime | `ToggleGroup` for the mode and the order, `Button`, virtual lists for the items and the prompt, the [line detail pane](#line-detail-pane) | **Item bars**, one canvas per visible row. **Stacks**, one canvas for all steps. Only the visible columns are painted. Above 40 steps, the **step axis** with its cache strip, and the **chart by kind**. The moves between modes and orders. |
+| 10 Lifetime | `ToggleGroup` for the mode and the order, `Button`, virtual lists for the items, the prompt and an opened item's text, the [line detail pane](#line-detail-pane) | **Item bars**, one canvas per visible row. **Stacks**, one canvas for all steps. Only the visible columns are painted. Above 40 steps, the **step axis** with its cache strip, and the **chart by kind**. The moves between modes and orders. All ◇ of a row or a plot are one path. |
 | 09 Runs | `DataTable`, `Select` | Split bar in a cell, scaled to the longest run |
 | Empty | A plain column of text, `Button` | None |
 | Indexing | `Progress` | None, unless the segmented bar is kept |

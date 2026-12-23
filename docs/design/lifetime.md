@@ -49,11 +49,13 @@ The rows can be sorted by **arrival** or by **size**, with the largest item firs
 - **A bar starts** at the step where the item entered the context. This is exact. An agent's output from step 4 enters the context at step 5.
 - **A bar ends** where the recorded requests show the item leaving the context, or else at the last step. Usually that is a compaction, but a request can also drop or replace earlier messages without one. This is exact, because each recorded request lists what it sent.
 - **The bar is solid** up to the item's last visible reference and **pale** after it. ◇ marks every step with a visible reference, not only the last. Both are hints (see below).
+- **An item with nothing new to trace is solid without ◇.** Every value in it was already in the context, so nothing can be said about later references. The same goes for an item that may have been referenced at an earlier step that was not recorded. The tooltip says which it is.
 
 ## Stacked mode
 
 The same segments drop into their step's column and stack. Each segment's height is proportional to its size in characters, so a column's height is that step's context size, and the columns together show the context growing. The items are in the order of the prompt, with its start at the bottom. This is the order of arrival, except where something early was replaced, such as the tool definitions. In this order the cached part is always one piece at the bottom, so the cache reach can be drawn as one tick. Colours and the solid or pale split are the same as in Items.
 
+- A segment under 6 px high has no ◇, unless it is the selected item, because diamonds would cover the stack. Its tooltip still gives the last visible reference.
 - Each step's total in characters is shown above its bar. The cache reach is a black tick.
 - The y-axis takes the place of the row labels.
 - Switching modes moves every segment from its row to its stack in about half a second, so the person can see where each item went. Without the animation, the switch still works.
@@ -68,6 +70,10 @@ The same segments drop into their step's column and stack. Each segment's height
   - In Stacked, its segment is outlined in every step, a ribbon joins its segments across steps, and the other items fade. A box where the row labels were gives its size, the steps it was in the context and its last visible reference.
 - **Hovering a segment** shows the item, its size, when it arrived and its last visible reference.
 - **Two items open a line pane** in place of the step card: a tool result and a handback. The pane marks the referenced lines or fields, and lists the later steps that referenced them.
+  - Clicking the item only selects it. O opens it, and so does the Open button under "Selected item" in the step card.
+  - The text opens just above the first marked line. JSON is shown indented, with one field per line.
+  - "2 of 3 lines with new values referenced" counts only the lines, or fields, with a value that was new to the context.
+  - A step under "Referenced later" opens the line the agent wrote. Close goes back to the item.
 
 ## A long agent
 
@@ -77,11 +83,11 @@ Long agents are the normal case: half of main agents run past 40 steps. Above 40
   - The step columns become one continuous step axis. ▼ marks a cache cut and □ a compaction. When both are at the same step, they are side by side.
   - Ticks are every 10, 50, 100, 500 or 1,000 steps: the first of these that leaves 48 px between labels. A 400-step agent gets a tick every 50 steps.
   - A strip under the axis shows how much of each step's prompt was read from cache. The legend names it, because a label on the strip would hide the first steps.
-  - Each item is one bar, solid up to its last visible reference and pale after it. Each visible reference is a thin blue tick instead of a ◇, because diamonds would overlap.
+  - Each item is one bar, solid up to its last visible reference and pale after it. Each visible reference is a thin blue tick instead of a ◇, because diamonds would overlap. Ticks closer than 4 px to the one before show only above and below the bar, so that the bar stays in view.
   - The selected step is an amber line through every row. Rows that are not in the context at that step are greyed.
   - The header gives the item count and how many are in the context at the selected step.
   - Sorting by size is the quick way to find the few large items. The image shows the first rows of 806.
-- **Stacked:** the segments are grouped by kind, the same way the run breakdown's long charts do. The left column lists each kind's size at the selected step, including the part with no visible reference. The chart has the same plot area as Items, so the steps stay in place when the mode changes. Under it, a line names the step of a single cache cut or compaction, or counts them when there are more.
+- **Stacked:** the segments are grouped by kind, the same way the run breakdown's long charts do. The left column lists each kind's size at the selected step, and under it the part with no visible reference. The chart has the same plot area as Items, so the steps stay in place when the mode changes. Under it, a line names the step of a single cache cut or compaction, or counts them when there are more.
 - **Switching modes** is instant above 40 steps. The two forms have no pieces in common, because Stacked groups by kind. Sorting still moves the rows.
 
 ## Handoff view

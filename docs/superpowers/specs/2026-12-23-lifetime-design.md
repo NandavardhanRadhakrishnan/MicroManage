@@ -185,18 +185,19 @@ Every number and match carries its `Source` lines. The app computes nothing.
 `docs/design/lifetime.md` stands, except:
 
 1. **Older runs do have cache token counts.** Its "not recorded" board says they don't. Show the counts. Only the position is unknown.
-2. **"Nothing new to trace"** is a third outcome, as above.
+2. **"Nothing new to trace" and "not known"** are outcomes of their own, as above. Both are solid bars without marks, because a pale bar says that no reference was found.
 3. **Long names are shortened in the middle,** so rows such as `mcp__repo_index__callers src…` can be told apart.
 4. **"Not recorded" can apply to single steps,** not only to a whole run.
 5. **Cache position can be unknown** for a step, as above.
 6. **The nav bar** uses the current tabs, not Sign-off.
 7. The boards still in the older layout (opened handback, cache cut, compacted, not finished) are built in version B, as `lifetime.md` says.
 8. **Notes are named by their own first line,** without a leading `<system-reminder>`. The boards' names would need guessing.
-9. **Prompt lists every item in prompt order** with its first 240 characters. A click opens the item's transcript line, which holds the full text.
+9. **Prompt lists every item in prompt order** with its first 240 characters. A click opens a tool result or a handback with its references, and the transcript line of any other item, which holds the full text.
 10. **The compaction notice does not give a summary's size.** Nothing in the parsed data says which item is the summary.
 11. **Notices about one step sit at the top of the step card.** Notices about the whole agent sit under the header.
 12. **Stacks follow the order of the prompt,** not strict arrival. The two differ only when something early is replaced, such as the tool definitions. Prompt order keeps the cached part in one piece.
 13. **Items never groups its rows by kind.** A text in the boards said it does at 400 steps, but `lifetime.md` keeps one bar per item.
+14. **Values in an opened item have a solid blue underline,** not a dashed one, which GPUI cannot draw under text.
 
 ## Testing
 

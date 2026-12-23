@@ -770,15 +770,15 @@ impl RowList {
             sources: r.sources.clone(),
             marks: &[],
         };
-        let tip = row_tip(d, row, &name);
         // The size opens its lines, so only the name and the bar select.
         let part = |id: &'static str| {
-            let (view, tip) = (self.view.clone(), tip.clone());
+            let (view, d, name) = (self.view.clone(), d.clone(), name.clone());
             div()
                 .id((id, row))
                 .h_full()
                 .cursor_pointer()
-                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                // An item can have many values to count, so only on hover.
+                .tooltip(move |window, cx| Tooltip::new(row_tip(&d, row, &name)).build(window, cx))
                 .on_click(move |_, _, cx| view.update(cx, |v, cx| v.select_item(row, cx)))
         };
         line(t)
