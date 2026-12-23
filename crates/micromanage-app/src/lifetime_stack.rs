@@ -402,6 +402,12 @@ impl LifetimeView {
         }
     }
 
+    /// The tooltip of the part under the pointer, in the plot's coordinates.
+    pub(crate) fn hover_tip(&self, d: &Data, t: &Tokens) -> Option<Div> {
+        let at = self.hover?;
+        Some(part_tip(d, &self.cols, &self.scale(d), at, t))
+    }
+
     /// What is under the step header in Stacked mode.
     pub(crate) fn render_stacked(&self, d: &Arc<Data>, cx: &mut Context<Self>) -> AnyElement {
         let t = tokens(cx);
@@ -442,7 +448,6 @@ impl LifetimeView {
                 *t,
             ))
             .children(totals)
-            .children(self.hover.map(|at| part_tip(d, &cols, &scale, at, t)))
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
                 let at = v.part_at(e.position);
                 v.set_hover(at, cx);

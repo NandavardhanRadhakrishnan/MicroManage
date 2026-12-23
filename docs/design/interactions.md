@@ -89,13 +89,17 @@ A selection is shared by the heatmap, the trend and the runs table, and it stays
 
 | Action | Result |
 |---|---|
-| Click a step's header, or J, K | Selects the step. The step card shows it, and the columns scroll to it. |
+| Click a step's header, or J, K | Selects the step. The step card shows it, and the columns scroll to it. When the rows are in order of arrival and no item is selected, J and K also scroll them to the first item new at that step. |
+| Click the step axis, above 40 steps | Selects the step at that point. In Stacked, a click in the chart does the same. |
+| Items, Stacked, or S | Switches between rows and stacks. It does nothing for a run with no recorded context. |
+| Hover a part of a stack | Shows the item, its size and the step where it arrived. Up to 40 steps only. |
+| Click a part of a stack | Selects the item, like a click on its row. Up to 40 steps only. |
 | Click an item, in its row or under New | Selects the item and moves to the step where it arrived. Clicking it again clears it. |
 | O | Opens the selected item's first line in place of the step card |
 | Click a call in the step card | Opens the call in place of the step card |
 | Prompt | Lists every item of the step's request, in order. A click opens the item's line. |
 | Output | Shows the step's text, its lines and its calls |
-| Arrival, Size | Sorts the rows. The selected item stays in view. |
+| Arrival, Size | Sorts the rows. The selected item stays in view. With no item selected, Size starts at the largest item and Arrival at the first item new at the step. |
 | Scroll | Moves through the items |
 | Shift+scroll, or scroll sideways | Moves through the steps when they do not all fit |
 | Esc, or Close | Closes what is in the step card's place. A second Esc clears the item, a third goes back. |
@@ -186,6 +190,7 @@ Use Cmd in place of Ctrl on macOS. The shortcuts panel behind "?" is not drawn.
 | J, K | Next, previous call by start time across agents | Timeline |
 | J, K | Next, previous step | Lifetime |
 | O | Open the selected item | Lifetime |
+| S | Switch between Items and Stacked | Lifetime |
 | Backspace | Back one page, without closing a pane first | Any page opened from another |
 | Space | Select, or expand | Sign-off, search |
 | F, O | Mark finished, open anyway | Sign-off |

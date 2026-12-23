@@ -414,6 +414,16 @@ impl LifetimeView {
                 (None, Mode::Stacked) => self.render_stacked(d, cx),
             }))
             .child(frame)
+            // Over the frame of the selected step.
+            .children(self.hover_tip(d, t).map(|tip| {
+                div()
+                    .absolute()
+                    .top(px(HEAD_H))
+                    .bottom_0()
+                    .left(px(NAMES_W))
+                    .right_0()
+                    .child(tip)
+            }))
             .child(sideways)
             .into_any_element()
     }

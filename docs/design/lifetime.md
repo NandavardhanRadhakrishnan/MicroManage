@@ -40,11 +40,11 @@ From top to bottom:
 
 Each context item is a row, and each step is a column. A step's column header shows its number, its calls, and a bar of how much of the prompt was read from the cache.
 
-A column is never narrower than 64 px. When the steps do not all fit, the columns scroll sideways and the names stay in place. Until the continuous axis is built, this also applies [above 40 steps](#a-long-agent).
+A column is never narrower than 64 px. When the steps do not all fit, the columns scroll sideways and the names stay in place. [Above 40 steps](#a-long-agent) the columns become one axis instead.
 
 A note, such as a reminder that Claude Code adds, is named by its own first line, without a leading `<system-reminder>`. The names in the images ("CLAUDE.md", "Git status") are sample data: nothing in a transcript gives them.
 
-The rows can be sorted by **arrival** or by **size**, with the largest item first. Arrival is the default. Sorting by size brings a large item with a long pale bar to the top at any length. The rows move to their new places, as in the switch between modes. Stacked mode always stacks by arrival.
+The rows can be sorted by **arrival** or by **size**, with the largest item first. Arrival is the default. Sorting by size brings a large item with a long pale bar to the top at any length. The rows move to their new places, as in the switch between modes. Stacked mode does not use the sort: it follows the order of the prompt.
 
 - **A bar starts** at the step where the item entered the context. This is exact. An agent's output from step 4 enters the context at step 5.
 - **A bar ends** where the recorded requests show the item leaving the context, or else at the last step. Usually that is a compaction, but a request can also drop or replace earlier messages without one. This is exact, because each recorded request lists what it sent.
@@ -52,11 +52,12 @@ The rows can be sorted by **arrival** or by **size**, with the largest item firs
 
 ## Stacked mode
 
-The same segments drop into their step's column and stack. Each segment's height is proportional to its size in characters, so a column's height is that step's context size, and the columns together show the context growing. The oldest item is at the bottom. Colours and the solid or pale split are the same as in Items.
+The same segments drop into their step's column and stack. Each segment's height is proportional to its size in characters, so a column's height is that step's context size, and the columns together show the context growing. The items are in the order of the prompt, with its start at the bottom. This is the order of arrival, except where something early was replaced, such as the tool definitions. In this order the cached part is always one piece at the bottom, so the cache reach can be drawn as one tick. Colours and the solid or pale split are the same as in Items.
 
 - Each step's total in characters is shown above its bar. The cache reach is a black tick.
 - The y-axis takes the place of the row labels.
 - Switching modes moves every segment from its row to its stack in about half a second, so the person can see where each item went. Without the animation, the switch still works.
+- A step whose context was not recorded has a short dashed box and no total. When no step was recorded, Stacked is not available.
 - Sizes are characters, never tokens per item. The prompt token counts in the step card are separate.
 
 ## Selecting
@@ -73,13 +74,15 @@ The same segments drop into their step's column and stack. Each segment's height
 Long agents are the normal case: half of main agents run past 40 steps. Above 40 steps, both modes change form.
 
 - **Items:**
-  - The step columns become one continuous step axis. Ticks mark every 50 steps, ▼ marks a cache cut and □ a compaction.
-  - A strip under the axis shows how much of each step's prompt was read from cache.
+  - The step columns become one continuous step axis. ▼ marks a cache cut and □ a compaction. When both are at the same step, they are side by side.
+  - Ticks are every 10, 50, 100, 500 or 1,000 steps: the first of these that leaves 48 px between labels. A 400-step agent gets a tick every 50 steps.
+  - A strip under the axis shows how much of each step's prompt was read from cache. The legend names it, because a label on the strip would hide the first steps.
   - Each item is one bar, solid up to its last visible reference and pale after it. Each visible reference is a thin blue tick instead of a ◇, because diamonds would overlap.
   - The selected step is an amber line through every row. Rows that are not in the context at that step are greyed.
   - The header gives the item count and how many are in the context at the selected step.
   - Sorting by size is the quick way to find the few large items. The image shows the first rows of 806.
-- **Stacked:** the segments are grouped by kind, the same way the run breakdown's long charts do. The left column lists each kind's size at the selected step, including the part with no visible reference.
+- **Stacked:** the segments are grouped by kind, the same way the run breakdown's long charts do. The left column lists each kind's size at the selected step, including the part with no visible reference. The chart has the same plot area as Items, so the steps stay in place when the mode changes. Under it, a line names the step of a single cache cut or compaction, or counts them when there are more.
+- **Switching modes** is instant above 40 steps. The two forms have no pieces in common, because Stacked groups by kind. Sorting still moves the rows.
 
 ## Handoff view
 

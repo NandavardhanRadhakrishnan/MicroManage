@@ -181,6 +181,8 @@ Every number and match carries its `Source` lines. The app computes nothing.
 9. **Prompt lists every item in prompt order** with its first 240 characters. A click opens the item's transcript line, which holds the full text.
 10. **The compaction notice does not give a summary's size.** Nothing in the parsed data says which item is the summary.
 11. **Notices about one step sit at the top of the step card.** Notices about the whole agent sit under the header.
+12. **Stacks follow the order of the prompt,** not strict arrival. The two differ only when something early is replaced, such as the tool definitions. Prompt order keeps the cached part in one piece.
+13. **Items never groups its rows by kind.** A text in the boards said it does at 400 steps, but `lifetime.md` keeps one bar per item.
 
 ## Testing
 

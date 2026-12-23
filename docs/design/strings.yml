@@ -1340,8 +1340,6 @@ life:
     en: "Context compacted %{count} times"
   long_total:
     en: "Total"
-  long_note:
-    en: "At 400 steps, Items groups the rows by kind, and each kind opens to its items."
   ho_from_call:
     en: "%{agent}: in the call at step %{step}"
   ho_from_line:
