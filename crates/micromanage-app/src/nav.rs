@@ -84,12 +84,25 @@ pub enum Page {
         agent: Option<usize>,
     },
     Inspector(String, usize, Option<(String, String)>),
+    /// One agent's context, step by step. `step` starts selected; `None`
+    /// returns to where the agent was last left.
+    Lifetime {
+        session_id: String,
+        title: String,
+        agent: usize,
+        step: Option<usize>,
+    },
     Source(Box<SourceRequest>),
 }
 
 pub enum NavEvent {
     Compare(String, usize),
     Go(Page),
+    Timeline {
+        session_id: String,
+        title: String,
+        agent: usize,
+    },
     Back,
 }
 
@@ -111,6 +124,19 @@ pub fn compare(id: String, agent: usize, cx: &mut App) {
     let nav = cx.global::<NavGlobal>().0.clone();
     nav.update(cx, |_, cx| cx.emit(NavEvent::Compare(id, agent)));
 }
+
+/// Back to the open run with this agent selected, or a new run page.
+pub fn show_in_timeline(session_id: String, title: String, agent: usize, cx: &mut App) {
+    let nav = cx.global::<NavGlobal>().0.clone();
+    nav.update(cx, |_, cx| {
+        cx.emit(NavEvent::Timeline {
+            session_id,
+            title,
+            agent,
+        })
+    });
+}
+
 pub fn go(page: Page, cx: &mut App) {
     let nav = cx.global::<NavGlobal>().0.clone();
     nav.update(cx, |_, cx| cx.emit(NavEvent::Go(page)));

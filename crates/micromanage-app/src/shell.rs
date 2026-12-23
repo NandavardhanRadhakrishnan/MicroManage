@@ -12,6 +12,7 @@ use rust_i18n::t;
 use crate::agents::AgentsView;
 use crate::find::{Closed, FindView};
 use crate::format;
+use crate::lifetime_view::LifetimeView;
 use crate::nav::{Nav, NavEvent, Page, Tab};
 use crate::run_view::RunView;
 use crate::runs::RunsView;
@@ -51,7 +52,8 @@ actions!(
         ZoomIn,
         ZoomOut,
         Collapse,
-        Expand
+        Expand,
+        PopPage
     ]
 );
 
@@ -86,6 +88,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(k[4], Tab5, c),
         KeyBinding::new(k[5], Tab6, c),
         KeyBinding::new("escape", Back, c),
+        KeyBinding::new("backspace", PopPage, Some(NOT_TYPING)),
         KeyBinding::new(FIND_KEY, Find, c),
         KeyBinding::new("f", FitSelection, Some(NOT_TYPING)),
         KeyBinding::new("o", OpenRun, Some(NOT_TYPING)),
@@ -116,9 +119,16 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 enum Shown {
+    Lifetime(Entity<LifetimeView>),
     Inspector(Entity<crate::inspector::Inspector>),
     Run(Entity<RunView>),
     Source(Entity<SourceView>),
+}
+
+/// The newest stacked run of this session. `runs[i]` is the session id of
+/// stack entry `i` when it is a run.
+fn open_run_at(runs: &[Option<&str>], session_id: &str) -> Option<usize> {
+    runs.iter().rposition(|r| *r == Some(session_id))
 }
 
 pub struct Shell {
@@ -163,6 +173,11 @@ impl Shell {
                             .update(cx, |v, cx| v.focus_run(id, *i, window, cx));
                         this.go(Page::Tab(Tab::Compare), cx);
                     }
+                    NavEvent::Timeline {
+                        session_id,
+                        title,
+                        agent,
+                    } => this.show_in_timeline(session_id, title, *agent, cx),
                     NavEvent::Back => this.back(window, cx),
                 }
                 window.focus(&this.focus, cx);
@@ -214,12 +229,54 @@ impl Shell {
                 let v = cx.new(|cx| crate::inspector::Inspector::new(index, id, agent, pair, cx));
                 self.stack.push(Shown::Inspector(v));
             }
+            Page::Lifetime {
+                session_id,
+                title,
+                agent,
+                step,
+            } => {
+                let index = self.store.read(cx).index();
+                let v = cx.new(|cx| LifetimeView::new(index, session_id, title, agent, step, cx));
+                self.stack.push(Shown::Lifetime(v));
+            }
             Page::Source(req) => {
                 let v = cx.new(|cx| SourceView::new(*req, cx));
                 self.stack.push(Shown::Source(v));
             }
         }
         cx.notify();
+    }
+
+    /// Cuts the stack back to the session's open run, or opens the run.
+    fn show_in_timeline(&mut self, id: &str, title: &str, agent: usize, cx: &mut Context<Self>) {
+        let open = {
+            let runs: Vec<Option<&str>> = self
+                .stack
+                .iter()
+                .map(|s| match s {
+                    Shown::Run(r) => Some(r.read(cx).session_id()),
+                    _ => None,
+                })
+                .collect();
+            open_run_at(&runs, id)
+        };
+        match open {
+            Some(i) => {
+                self.stack.truncate(i + 1);
+                if let Some(r) = self.run() {
+                    r.update(cx, |r, cx| r.select_agent(agent, cx));
+                }
+                cx.notify();
+            }
+            None => self.go(
+                Page::Run {
+                    session_id: id.to_string(),
+                    title: title.to_string(),
+                    agent: Some(agent),
+                },
+                cx,
+            ),
+        }
     }
 
     /// Esc: closes the find popup or the shortcuts first, then goes back.
@@ -230,6 +287,10 @@ impl Shell {
             && v.update(cx, |v, cx| v.close(cx))
         {
             // Keep the inspection open while dismissing evidence.
+        } else if let Some(l) = self.lifetime()
+            && l.update(cx, |l, cx| l.close(cx))
+        {
+            // Esc closes the pane, then clears the item, before it goes back.
         } else if let Some(r) = self.run()
             && r.update(cx, |r, cx| r.clear_selection(cx))
         {
@@ -278,6 +339,10 @@ impl Shell {
             run.update(cx, |v, cx| v.step_call(by, cx));
             return;
         }
+        if let Some(l) = self.lifetime() {
+            l.update(cx, |l, cx| l.step_by(by, cx));
+            return;
+        }
         if !self.stack.is_empty() {
             return;
         }
@@ -319,6 +384,12 @@ impl Shell {
         ];
         let here = match (self.stack.last(), self.tab) {
             (Some(Shown::Inspector(_)), _) => vec![(k("delegation.keys"), k("delegation.step"))],
+            (Some(Shown::Lifetime(_)), _) => vec![
+                (k("keys.rows"), k("shortcuts.steps")),
+                (k("keys.open"), k("shortcuts.open_item")),
+                (k("keys.esc"), k("shortcuts.back")),
+                (k("keys.page_back"), k("shortcuts.page_back")),
+            ],
             (Some(Shown::Source(_)), _) => vec![
                 (k("keys.rows"), k("shortcuts.lines")),
                 (k("keys.enter"), k("shortcuts.line_detail")),
@@ -354,6 +425,7 @@ impl Shell {
         if !here.is_empty() {
             let title = match (self.stack.last(), self.tab) {
                 (Some(Shown::Inspector(_)), _) => t!("delegation.title"),
+                (Some(Shown::Lifetime(_)), _) => t!("life.title"),
                 (Some(Shown::Source(_)), _) => t!("source.title"),
                 (Some(Shown::Run(_)), _) => t!("run.title"),
                 (_, tab) => t!(tab.title_key()),
@@ -382,6 +454,13 @@ impl Shell {
     fn run(&self) -> Option<Entity<RunView>> {
         match self.stack.last() {
             Some(Shown::Run(v)) => Some(v.clone()),
+            _ => None,
+        }
+    }
+
+    fn lifetime(&self) -> Option<Entity<LifetimeView>> {
+        match self.stack.last() {
+            Some(Shown::Lifetime(v)) => Some(v.clone()),
             _ => None,
         }
     }
@@ -636,6 +715,7 @@ impl Shell {
         }
         match self.stack.last() {
             Some(Shown::Inspector(v)) => return v.clone().into_any_element(),
+            Some(Shown::Lifetime(v)) => return v.clone().into_any_element(),
             Some(Shown::Source(v)) => return v.clone().into_any_element(),
             Some(Shown::Run(v)) => return v.clone().into_any_element(),
             None => {}
@@ -679,6 +759,10 @@ impl Render for Shell {
             .on_action(cx.listener(|v, _: &Tab5, _, cx| v.tab(Tab::ALL[4], cx)))
             .on_action(cx.listener(|v, _: &Tab6, _, cx| v.tab(Tab::ALL[5], cx)))
             .on_action(cx.listener(|v, _: &Back, w, cx| v.back(w, cx)))
+            .on_action(cx.listener(|v, _: &PopPage, _, cx| {
+                v.stack.pop();
+                cx.notify();
+            }))
             .on_action(cx.listener(|v, _: &Find, w, cx| v.open_find(w, cx)))
             .on_action(cx.listener(|v, _: &Help, _, cx| {
                 v.help = !v.help;
@@ -815,5 +899,17 @@ impl Render for Shell {
                         .child(self.render_help(cx)),
                 )
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_newest_open_run_of_the_session() {
+        let runs = [Some("a"), None, Some("a"), None];
+        assert_eq!(open_run_at(&runs, "a"), Some(2));
+        assert_eq!(open_run_at(&runs, "b"), None);
     }
 }

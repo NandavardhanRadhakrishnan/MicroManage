@@ -326,6 +326,24 @@ impl RunView {
         }
     }
 
+    pub fn session_id(&self) -> &str {
+        &self.session_id
+    }
+
+    /// Selects an agent's row and scrolls to it. The zoom stays.
+    pub fn select_agent(&mut self, agent: usize, cx: &mut Context<Self>) {
+        let Some(b) = self.data() else { return };
+        let Some(lane) = b.lanes.iter().position(|l| l.agent == agent) else {
+            return;
+        };
+        self.sel = Some(Sel::Agent(lane));
+        self.detail_open = false;
+        if let Some(ix) = self.rows(&b).iter().position(|r| *r == Row::Agent(lane)) {
+            self.rows_scroll.scroll_to_item(ix);
+        }
+        cx.notify();
+    }
+
     fn data(&self) -> Option<Arc<RunBreakdown>> {
         match &self.load {
             Load::Ready(b) => Some(b.clone()),
@@ -1352,12 +1370,15 @@ impl RunView {
                             .cursor_pointer()
                             .on_click(cx.listener(move |v, _, _, cx| {
                                 v.sel = Some(Sel::Agent(l));
-                                if agent != 0 {
-                                    nav::go(
-                                        nav::Page::Inspector(v.session_id.clone(), agent, None),
-                                        cx,
-                                    );
-                                }
+                                nav::go(
+                                    nav::Page::Lifetime {
+                                        session_id: v.session_id.clone(),
+                                        title: v.title.clone(),
+                                        agent,
+                                        step: None,
+                                    },
+                                    cx,
+                                );
                                 v.tab = TokenTab::Findings;
                                 v.detail_open = false;
                                 cx.notify();
@@ -1879,7 +1900,7 @@ pub(crate) fn lane_name(l: &Lane) -> String {
 }
 
 /// `claude-opus-5-5` reads as `opus-5-5`, as in the mockups.
-fn short_models(models: &[String]) -> String {
+pub(crate) fn short_models(models: &[String]) -> String {
     models
         .iter()
         .map(|m| m.strip_prefix("claude-").unwrap_or(m))

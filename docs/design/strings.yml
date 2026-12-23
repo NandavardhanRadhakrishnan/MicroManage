@@ -13,6 +13,8 @@ format:
     en: "%{count}M"
 
 keys:
+  page_back:
+    en: "Backspace"
   find:
     en: "Ctrl K"
   drag:
@@ -767,6 +769,12 @@ error:
     en: "Could not read groups. %{detail}"
 
 shortcuts:
+  steps:
+    en: "Next, previous step"
+  open_item:
+    en: "Open the selected item's line"
+  page_back:
+    en: "Back to the previous page"
   everywhere:
     en: "Everywhere"
   tabs:
@@ -1181,13 +1189,21 @@ life:
   nr:
     en: "not recorded"
   nr_title:
-    en: "Prompt, context and cache were not recorded for this run"
+    en: "Prompt and context were not recorded for this run"
   nr_body:
-    en: "Claude Code %{version} did not write them. Steps, calls, tokens, the brief, the handback and the flags come from the transcript and are exact."
+    en: "Claude Code %{version} did not write them. Steps, calls, token counts, messages and tool results come from the transcript and are exact."
+  nr_body_missing:
+    en: "The requests these steps name are not in this file. Steps, calls, token counts, messages and tool results come from the transcript and are exact."
   no_handback:
     en: "No handback"
-  unf_body:
-    en: "The transcript stops at line %{line}. Step %{step} made a call that has no result."
+  unf_line:
+    en: "The transcript stops at line %{line}."
+  unf_call:
+    en: "Step %{step} made a call that has no result."
+  no_steps:
+    en: "This agent has no steps."
+  read_failed:
+    en: "The transcript could not be read: %{detail}"
   unf_title:
     en: "%{agent} has not finished"
   cut_title:

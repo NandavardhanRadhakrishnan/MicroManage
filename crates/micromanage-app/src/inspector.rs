@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use crate::{
     detail_pane::{DetailEvent, DetailPane, SpanSection, SpanView},
     format,
-    nav::{self, MARK_TIME, Page, SourceRequest},
+    nav::{self, MARK_TIME, SourceRequest},
     pane::delegation::{BOTH, BRIEF, DETAIL, FLAGS, RETURN},
     run_view::{call_facts, call_lines, call_title, lane_name},
     theme::{Text, TextStyle, panel, space, tokens},
@@ -96,7 +96,6 @@ pub struct Inspector {
     data: Option<Arc<Data>>,
     message: String,
     selected: usize,
-    from_run: bool,
     panes: Vec<Pane>,
     _load: Task<()>,
 }
@@ -108,7 +107,6 @@ impl Inspector {
         pair: Option<(String, String)>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let from_run = pair.is_none();
         let read = cx.background_executor().spawn(async move {
             let Some(index) = index else { return Ok(None) };
             let session = index
@@ -144,7 +142,6 @@ impl Inspector {
             data: None,
             message: t!("run.loading").to_string(),
             selected: 0,
-            from_run,
             panes: vec![],
             _load: load,
         }
@@ -522,7 +519,6 @@ impl Render for Inspector {
             .next()
             .map(|m| format::one_line(&m.text).to_string())
             .unwrap_or_else(|| id.clone());
-        let from_run = self.from_run;
         let lane = &d.run.lanes[agent];
         let wait = micromanage_core::attribution::time_split(&lane.bars)
             .value
@@ -561,21 +557,7 @@ impl Render for Inspector {
                 ButtonKind::Primary,
                 true,
                 t,
-                cx.listener(move |v, _, _, cx| {
-                    if from_run {
-                        v.close(cx);
-                        nav::back(cx)
-                    } else {
-                        nav::go(
-                            Page::Run {
-                                session_id: id.clone(),
-                                title: title.clone(),
-                                agent: Some(agent),
-                            },
-                            cx,
-                        )
-                    }
-                }),
+                move |_, _, cx| nav::show_in_timeline(id.clone(), title.clone(), agent, cx),
             ));
         let area = FLAGS.other(div()).flex().w_full();
         let content = match self.panes.as_slice() {

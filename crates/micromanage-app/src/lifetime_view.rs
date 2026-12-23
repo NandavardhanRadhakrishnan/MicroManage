@@ -1,0 +1,580 @@
+//! The Lifetime page: one agent's steps and what was in its context at each.
+//! Core builds everything it prints (`lifetime_page`); this file loads it and
+//! holds what is selected.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use gpui::{
+    AnyElement, Context, Div, Global, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Task, Window, div, px,
+};
+use micromanage_core::breakdown::{RunBreakdown, breakdown};
+use micromanage_core::index::Index;
+use micromanage_core::lifetime_page::{LifetimePage, Recorded, load_page};
+use micromanage_core::prices::default_table;
+use micromanage_core::run::Session;
+use micromanage_core::source::{LineRef, Source, SourceRole};
+use rust_i18n::t;
+
+use crate::format;
+use crate::nav::{self, MARK_TIME, Page, SourceRequest, Tab};
+use crate::run_view::{lane_name, short_models};
+use crate::theme::{Text, TextStyle, Tokens, panel, space, tokens};
+use crate::widgets::{ButtonKind, ROW_GROUP, button, number, unknown_tag};
+
+/// One agent's page, with the run around it.
+pub struct Data {
+    pub session: Session,
+    pub run: RunBreakdown,
+    pub page: LifetimePage,
+    pub agent: usize,
+}
+
+impl Data {
+    /// `Ok(None)` when the session or agent is not there.
+    pub fn load(session: Session, agent: usize) -> std::io::Result<Option<Data>> {
+        if agent >= session.agents.len() {
+            return Ok(None);
+        }
+        let Some(run) = breakdown(&session, &default_table()) else {
+            return Ok(None);
+        };
+        let page = load_page(&session, agent)?;
+        Ok(Some(Data {
+            session,
+            run,
+            page,
+            agent,
+        }))
+    }
+
+    pub fn agent_name(&self, agent: usize) -> String {
+        lane_name(&self.run.lanes[agent])
+    }
+}
+
+enum Load {
+    Reading,
+    /// Why there is nothing to show.
+    Failed(String),
+    Ready(Arc<Data>),
+}
+
+/// The step and item each agent was left at, for as long as the app runs.
+#[derive(Default)]
+struct Kept(HashMap<(String, usize), (usize, Option<usize>)>);
+
+impl Global for Kept {}
+
+/// The step `by` away, stopping at both ends.
+fn moved(step: usize, by: isize, count: usize) -> usize {
+    step.saturating_add_signed(by).min(count.saturating_sub(1))
+}
+
+/// Where the page opens: the step asked for, else where the agent was left,
+/// within the steps and rows there are.
+fn restored(
+    asked: Option<usize>,
+    kept: Option<(usize, Option<usize>)>,
+    steps: usize,
+    rows: usize,
+) -> (usize, Option<usize>) {
+    let (step, item) = match (asked, kept) {
+        (Some(s), _) => (s, None),
+        (None, Some(k)) => k,
+        (None, None) => (0, None),
+    };
+    (
+        step.min(steps.saturating_sub(1)),
+        item.filter(|i| *i < rows),
+    )
+}
+
+pub struct LifetimeView {
+    session_id: String,
+    title: String,
+    agent: usize,
+    load: Load,
+    pub(crate) step: usize,
+    /// The selected row, as an index into `LifetimePage::rows`.
+    pub(crate) item: Option<usize>,
+    _load: Task<()>,
+}
+
+impl LifetimeView {
+    pub fn new(
+        index: Option<Arc<Mutex<Index>>>,
+        session_id: String,
+        title: String,
+        agent: usize,
+        step: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let id = session_id.clone();
+        let read = cx.background_executor().spawn(async move {
+            let missing = || t!("run.missing").to_string();
+            let failed = |e: String| t!("error.index", detail = e).to_string();
+            let index = index.ok_or_else(missing)?;
+            // The lock is held only while the session is read.
+            let session = index
+                .lock()
+                .map_err(|e| failed(e.to_string()))?
+                .session(&id)
+                .map_err(|e| failed(e.to_string()))?
+                .ok_or_else(missing)?;
+            Data::load(session, agent)
+                .map_err(|e| t!("life.read_failed", detail = e.to_string()).to_string())?
+                .ok_or_else(missing)
+        });
+        let load = cx.spawn(async move |this, cx| {
+            let result = read.await;
+            this.update(cx, |v, cx| {
+                match result {
+                    Ok(d) => {
+                        let kept = cx
+                            .default_global::<Kept>()
+                            .0
+                            .get(&(v.session_id.clone(), agent))
+                            .copied();
+                        (v.step, v.item) =
+                            restored(step, kept, d.page.life.steps.len(), d.page.rows.len());
+                        v.load = Load::Ready(Arc::new(d));
+                        v.keep(cx);
+                    }
+                    Err(e) => v.load = Load::Failed(e),
+                }
+                cx.notify();
+            })
+            .ok();
+        });
+        LifetimeView {
+            session_id,
+            title,
+            agent,
+            load: Load::Reading,
+            step: 0,
+            item: None,
+            _load: load,
+        }
+    }
+
+    pub(crate) fn data(&self) -> Option<Arc<Data>> {
+        match &self.load {
+            Load::Ready(d) => Some(d.clone()),
+            _ => None,
+        }
+    }
+
+    /// Remembers the selection for the next time this agent is opened.
+    fn keep(&self, cx: &mut Context<Self>) {
+        cx.default_global::<Kept>().0.insert(
+            (self.session_id.clone(), self.agent),
+            (self.step, self.item),
+        );
+    }
+
+    pub fn step_by(&mut self, by: isize, cx: &mut Context<Self>) {
+        if let Some(d) = self.data() {
+            self.select_step(moved(self.step, by, d.page.life.steps.len()), cx);
+        }
+    }
+
+    pub fn select_step(&mut self, step: usize, cx: &mut Context<Self>) {
+        self.step = step;
+        self.keep(cx);
+        cx.notify();
+    }
+
+    #[expect(dead_code, reason = "the Items panel selects items")]
+    /// Selects the row and its arrival step. The selected row again clears it.
+    pub fn select_item(&mut self, row: usize, cx: &mut Context<Self>) {
+        let Some(d) = self.data() else { return };
+        if self.item == Some(row) {
+            self.item = None;
+            self.keep(cx);
+            cx.notify();
+        } else if let Some(r) = d.page.rows.get(row) {
+            self.item = Some(row);
+            self.select_step(r.first, cx);
+        }
+    }
+
+    /// Esc: closes the pane, then clears the item. False when neither is there.
+    pub fn close(&mut self, cx: &mut Context<Self>) -> bool {
+        let had = self.item.take().is_some();
+        if had {
+            self.keep(cx);
+            cx.notify();
+        }
+        had
+    }
+
+    /// A number's request, for this agent.
+    pub(crate) fn request(
+        &self,
+        d: &Data,
+        what: impl Into<String>,
+        value: impl Into<String>,
+        sources: Vec<Source>,
+        marks: &'static [&'static str],
+    ) -> SourceRequest {
+        SourceRequest {
+            occurrences: Default::default(),
+            what: what.into(),
+            subject: format!("{} · {}", d.agent_name(d.agent), self.title),
+            value: value.into(),
+            sources,
+            marks,
+        }
+    }
+
+    fn crumbs(&self, d: Option<&Data>, cx: &mut Context<Self>) -> Div {
+        let t = tokens(cx);
+        let link = |id: &'static str, text: String| {
+            div()
+                .id(id)
+                .text_color(t.ink_muted)
+                .cursor_pointer()
+                .hover(|s| s.text_color(t.ink))
+                .child(text)
+        };
+        let slash = || div().flex_none().text_color(t.ink_muted).child("/");
+        let (id, title, agent) = (self.session_id.clone(), self.title.clone(), self.agent);
+        let mut row = div()
+            .flex()
+            .gap(px(10.))
+            .text(Text::Title)
+            .whitespace_nowrap()
+            .child(
+                link("life-runs", t!("nav.runs").to_string())
+                    .flex_none()
+                    .on_click(|_, _, cx| nav::go(Page::Tab(Tab::Runs), cx)),
+            )
+            .child(slash())
+            .child(
+                link("life-run", self.title.clone())
+                    .min_w_0()
+                    .truncate()
+                    .on_click(move |_, _, cx| {
+                        nav::show_in_timeline(id.clone(), title.clone(), agent, cx)
+                    }),
+            );
+        let Some(d) = d else { return row };
+        if let Some(parent) = d.session.agents[d.agent].parent {
+            let page = Page::Lifetime {
+                session_id: self.session_id.clone(),
+                title: self.title.clone(),
+                agent: parent,
+                step: d.page.spawned_at.as_ref().map(|s| s.step),
+            };
+            row = row.child(slash()).child(
+                link("life-parent", d.agent_name(parent))
+                    .flex_none()
+                    .on_click(move |_, _, cx| nav::go(page.clone(), cx)),
+            );
+        }
+        row.child(slash())
+            .child(div().flex_none().child(d.agent_name(d.agent)))
+    }
+
+    fn facts(&self, d: &Data, t: &Tokens) -> Div {
+        let p = &d.page;
+        let lane = &d.run.lanes[d.agent];
+        let count = |n: usize| format::count(n as u64);
+        let fact = |id: &'static str, text: String, sources: Vec<Source>, marks| {
+            let req = self.request(d, text.clone(), "", sources, marks);
+            number(id, text, Some(req), false, t)
+        };
+        let starts = p
+            .life
+            .steps
+            .iter()
+            .map(|s| Source {
+                at: s.start.line.clone(),
+                role: SourceRole::Counted,
+            })
+            .collect();
+        let mut row = div()
+            .group(ROW_GROUP)
+            .flex()
+            .flex_wrap()
+            .gap_x(px(20.))
+            .text(Text::Data)
+            .text_color(t.ink_muted)
+            .child(short_models(&lane.models))
+            .child(fact(
+                "life-steps",
+                t!("life.f_steps", count = count(p.life.steps.len())).to_string(),
+                starts,
+                &[],
+            ))
+            .child(fact(
+                "life-calls",
+                t!("run.calls", count = count(p.calls.value)).to_string(),
+                p.calls.sources.clone(),
+                &[],
+            ))
+            .child(fact(
+                "life-wall",
+                format!("{} {}", t!("time.wall"), format::duration(lane.wall.value)),
+                lane.wall.sources.clone(),
+                MARK_TIME,
+            ));
+        if d.session.agents[d.agent].agent_id.is_none() {
+            row = row.child(t!("life.f_main").to_string());
+        }
+        if let Some(s) = &p.spawned_at {
+            let text = t!(
+                "life.f_spawned",
+                agent = d.agent_name(s.agent),
+                step = count(s.step + 1)
+            );
+            row = row.child(fact(
+                "life-spawned",
+                text.to_string(),
+                vec![s.source.clone()],
+                &[],
+            ));
+        }
+        if p.handbacks.value > 0 {
+            let text = match p.handbacks.value {
+                1 => t!("life.f_handback_one"),
+                n => t!("life.f_handbacks", count = count(n)),
+            };
+            row = row.child(fact(
+                "life-handbacks",
+                text.to_string(),
+                p.handbacks.sources.clone(),
+                &[],
+            ));
+        }
+        if let Some(peak) = &p.peak {
+            row = row.child(fact(
+                "life-peak",
+                t!("life.f_peak", chars = format::count(peak.value)).to_string(),
+                peak.sources.clone(),
+                &[],
+            ));
+        }
+        row
+    }
+
+    fn header(&self, d: Option<&Data>, cx: &mut Context<Self>) -> Div {
+        let t = tokens(cx);
+        let crumbs = self.crumbs(d, cx);
+        let (id, title, agent) = (self.session_id.clone(), self.title.clone(), self.agent);
+        let inspector = d
+            .filter(|d| d.session.agents[agent].agent_id.is_some())
+            .map(|_| {
+                let id = id.clone();
+                button(
+                    "life-inspector",
+                    t!("delegation.title"),
+                    ButtonKind::Outline,
+                    true,
+                    t,
+                    move |_, _, cx| nav::go(Page::Inspector(id.clone(), agent, None), cx),
+                )
+            });
+        div()
+            .flex_none()
+            .flex()
+            .items_start()
+            .gap(px(16.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(crumbs)
+                    .children(d.map(|d| self.facts(d, t))),
+            )
+            .children(inspector)
+            .child(button(
+                "life-timeline",
+                t!("delegation.show_in_timeline"),
+                ButtonKind::Outline,
+                true,
+                t,
+                move |_, _, cx| nav::show_in_timeline(id.clone(), title.clone(), agent, cx),
+            ))
+    }
+
+    /// What applies to the whole agent: not recorded, then not finished.
+    fn agent_notices(&self, d: &Data, t: &Tokens) -> Vec<Div> {
+        let mut out = Vec::new();
+        if let Recorded::Nothing { version } = &d.page.recorded {
+            let body = match version {
+                Some(v) => t!("life.nr_body", version = v),
+                None => t!("life.nr_body_missing"),
+            };
+            out.push(notice(
+                Some(t!("life.nr").to_string()),
+                t!("life.nr_title").to_string(),
+                vec![body.to_string().into_any_element()],
+                t,
+            ));
+        }
+        if let Some(u) = &d.page.unfinished {
+            let mut lines = vec![self.line_link(d, "life-last", &u.last, t)];
+            if let Some(step) = u.open_call {
+                lines.push(
+                    t!("life.unf_call", step = format::count(step as u64 + 1))
+                        .to_string()
+                        .into_any_element(),
+                );
+            }
+            out.push(notice(
+                None,
+                t!("life.unf_title", agent = d.agent_name(d.agent)).to_string(),
+                lines,
+                t,
+            ));
+        }
+        out
+    }
+
+    /// "The transcript stops at line N", which opens that line.
+    fn line_link(&self, d: &Data, id: &'static str, at: &LineRef, t: &Tokens) -> AnyElement {
+        let text = t!("life.unf_line", line = format::count(at.line as u64)).to_string();
+        let source = Source {
+            at: at.clone(),
+            role: SourceRole::Counted,
+        };
+        let req = self.request(d, text.clone(), "", vec![source], &[]);
+        number(id, text, Some(req), false, t)
+    }
+}
+
+/// A dashed amber box: an optional tag, a title and lines under it.
+pub(crate) fn notice(
+    tag: Option<String>,
+    title: impl Into<SharedString>,
+    lines: Vec<AnyElement>,
+    t: &Tokens,
+) -> Div {
+    div()
+        .group(ROW_GROUP)
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(16.))
+        .px(space::PANEL_PAD)
+        .py(px(8.))
+        .bg(t.soft_hl)
+        .border_1()
+        .border_dashed()
+        .border_color(t.fill_hl)
+        .children(tag.map(|tag| unknown_tag(tag, t)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(div().text(Text::Heading).child(title.into()))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_x(px(8.))
+                        .text(Text::Data)
+                        .children(lines),
+                ),
+        )
+}
+
+impl Render for LifetimeView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = tokens(cx);
+        let d = self.data();
+        let page = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(space::GAP)
+            .child(self.header(d.as_deref(), cx));
+        let message = |text: String| {
+            panel(t)
+                .flex_none()
+                .p(space::PANEL_PAD)
+                .text(Text::Body)
+                .child(text)
+        };
+        let Some(d) = d else {
+            return page.child(message(match &self.load {
+                Load::Failed(e) => e.clone(),
+                _ => t!("run.loading").to_string(),
+            }));
+        };
+        let page = page.children(self.agent_notices(&d, t));
+        if d.page.life.steps.is_empty() {
+            return page.child(message(t!("life.no_steps").to_string()));
+        }
+        page.child(panel(t).flex_1().min_h_0())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    pub(crate) fn projects(folder: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../micromanage-core/tests/fixtures/claude")
+            .join(folder)
+    }
+    fn indexed(projects: &Path, id: &str) -> Session {
+        let mut index = Index::open_in_memory().unwrap();
+        index
+            .update(projects, &Default::default(), &|_| {})
+            .unwrap();
+        index.session(id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn loads_the_main_agent_and_a_subagent() {
+        let s = indexed(&projects("lifetime/projects"), "l-parent");
+        for agent in [0, 1] {
+            let d = Data::load(s.clone(), agent).unwrap().unwrap();
+            assert_eq!(d.agent, agent);
+            assert!(!d.page.life.steps.is_empty());
+        }
+        assert!(Data::load(s, 2).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_deleted_transcript_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("-work-beta/l-short.jsonl");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::copy(
+            projects("lifetime/projects/-work-beta/l-short.jsonl"),
+            &file,
+        )
+        .unwrap();
+        let s = indexed(dir.path(), "l-short");
+        std::fs::remove_file(&file).unwrap();
+        assert!(Data::load(s, 0).is_err());
+    }
+
+    #[test]
+    fn steps_stop_at_both_ends() {
+        assert_eq!(moved(0, -1, 3), 0);
+        assert_eq!(moved(0, 1, 3), 1);
+        assert_eq!(moved(2, 1, 3), 2);
+        assert_eq!(moved(0, 1, 0), 0);
+    }
+
+    #[test]
+    fn a_requested_step_wins_over_the_kept_selection() {
+        let kept = Some((4, Some(7)));
+        assert_eq!(restored(None, None, 9, 20), (0, None));
+        assert_eq!(restored(None, kept, 9, 20), (4, Some(7)));
+        assert_eq!(restored(Some(2), kept, 9, 20), (2, None));
+        // The run may have fewer steps and items than when it was left.
+        assert_eq!(restored(None, kept, 3, 5), (2, None));
+        assert_eq!(restored(Some(9), None, 0, 0), (0, None));
+    }
+}
