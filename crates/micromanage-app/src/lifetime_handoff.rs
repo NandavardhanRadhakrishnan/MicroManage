@@ -1083,25 +1083,44 @@ fn column_head(steps: usize, t: &Tokens) -> gpui::Div {
         .child(step_axis(steps, t))
 }
 
-/// Step numbers over the bars: each step up to 40, and above that the first
-/// step, every tenth and the last.
+/// Step numbers over the bars: every step up to 40, and above that the first
+/// step, every tenth and the last, each at its place on the axis.
 fn step_axis(steps: usize, t: &Tokens) -> gpui::Div {
-    let shown = |s: usize| steps <= LONG || s == 0 || s + 1 == steps || (s + 1).is_multiple_of(10);
+    let tick = |s: usize| {
+        div()
+            .border_l_1()
+            .border_color(t.rule)
+            .pl(px(3.))
+            .child(step_no(s))
+    };
+    if steps <= LONG {
+        let cells = (0..steps).map(|s| div().flex_1().min_w_0().overflow_hidden().child(tick(s)));
+        return div().flex_1().min_w_0().flex().children(cells);
+    }
+    // The last number sits against the right edge, where its bar ends.
+    let ticks = long_ticks(steps).into_iter().map(|s| {
+        let at = tick(s).absolute().bottom_0();
+        if s + 1 == steps {
+            at.right_0()
+        } else {
+            at.left(gpui::relative(s as f32 / steps as f32))
+        }
+    });
     div()
         .flex_1()
         .min_w_0()
-        .flex()
-        .children((0..steps).map(|s| {
-            let cell = div().flex_1().min_w_0().overflow_hidden();
-            if shown(s) {
-                cell.border_l_1()
-                    .border_color(t.rule)
-                    .pl(px(3.))
-                    .child(step_no(s))
-            } else {
-                cell
-            }
-        }))
+        .h(px(16.))
+        .relative()
+        .overflow_hidden()
+        .children(ticks)
+}
+
+/// The labelled steps of a long axis. A tenth step close to the last one is
+/// left out, so their numbers do not overlap.
+fn long_ticks(steps: usize) -> Vec<usize> {
+    let last = steps - 1;
+    let tenths = (9..last).step_by(10).filter(|s| last - s >= 4);
+    std::iter::once(0).chain(tenths).chain([last]).collect()
 }
 
 /// A short stretch of line and its name, for the legend.
@@ -1289,6 +1308,13 @@ mod tests {
         let name = parent.agent_name(1);
         assert_eq!(at(&parent, 4), [format!("Handback 1 from {name}")]);
         assert_eq!(at(&parent, 6), [format!("Handback 2 from {name}")]);
+    }
+
+    #[test]
+    fn a_long_axis_labels_every_tenth_step() {
+        assert_eq!(long_ticks(51), [0, 9, 19, 29, 39, 50]);
+        assert_eq!(long_ticks(53), [0, 9, 19, 29, 39, 52]);
+        assert_eq!(long_ticks(55), [0, 9, 19, 29, 39, 49, 54]);
     }
 
     #[test]
