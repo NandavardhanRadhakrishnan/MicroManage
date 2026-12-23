@@ -1018,6 +1018,10 @@ life:
     en: "Follow-up from %{agent}"
   k_output:
     en: "Output of step %{step}"
+  k_output_unknown:
+    en: "Output of an earlier step"
+  k_note:
+    en: "Note"
   k_handback:
     en: "Handback from %{agent}"
   k_changed:
@@ -1240,6 +1244,10 @@ life:
     en: "Step %{step}: %{chars} chars in the context"
   tt_arrived:
     en: "Arrived at step %{step}"
+  tt_parts:
+    en: "%{count} images or other parts are not counted"
+  tt_thinking:
+    en: "%{count} thinking blocks have no text and are not counted"
   tt_last:
     en: "Last visible reference at step %{step}"
   sel_h:

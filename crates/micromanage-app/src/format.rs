@@ -90,6 +90,24 @@ pub fn one_line(text: &str) -> &str {
         .trim()
 }
 
+/// At most `max` characters, with "…" in the middle.
+pub fn middle(text: &str, max: usize) -> String {
+    let count = text.chars().count();
+    if count <= max {
+        return text.to_string();
+    }
+    let Some(kept) = max.checked_sub(1) else {
+        return String::new();
+    };
+    let start = kept.div_ceil(2);
+    let end = kept - start;
+    text.chars()
+        .take(start)
+        .chain(std::iter::once('…'))
+        .chain(text.chars().skip(count - end))
+        .collect()
+}
+
 /// `~/.claude/...` when the path is under the home directory.
 pub fn short_path(path: &str, home: Option<&str>) -> String {
     let norm = |p: &str| p.replace('\\', "/");
@@ -142,6 +160,21 @@ mod tests {
     fn one_line_skips_blank_lines() {
         assert_eq!(one_line("\n  Fix it\nmore"), "Fix it");
         assert_eq!(one_line(""), "");
+    }
+
+    #[test]
+    fn middle_keeps_both_ends() {
+        assert_eq!(middle("abcdefghij", 5), "ab…ij");
+        assert_eq!(middle("abc", 3), "abc");
+        assert_eq!(middle("ééééé", 4), "éé…é");
+        assert_eq!(middle("abc", 0), "");
+    }
+
+    #[test]
+    fn long_tool_names_stay_apart() {
+        let cut = |file| middle(&format!("mcp__repo_index__callers src/{file}"), 28);
+        assert_ne!(cut("a.rs"), cut("b.rs"));
+        assert_eq!(cut("a.rs").chars().count(), 28);
     }
 
     #[test]

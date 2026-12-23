@@ -10,6 +10,7 @@ mod findings;
 mod format;
 mod history_chart;
 mod inspector;
+mod lifetime_items;
 mod lifetime_view;
 mod nav;
 mod pane;
@@ -108,6 +109,7 @@ mod tests {
             include_str!("format.rs"),
             include_str!("run_view.rs"),
             include_str!("inspector.rs"),
+            include_str!("lifetime_items.rs"),
             include_str!("lifetime_view.rs"),
             include_str!("detail_pane.rs"),
         ]

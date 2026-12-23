@@ -37,6 +37,10 @@ pub struct Tokens {
     pub ink: Rgba,
     pub ink_muted: Rgba,
     pub on_trace: Rgba,
+    /// Lifetime: the system prompt, the tool definitions and handbacks.
+    pub k_sys: Rgba,
+    pub k_tools: Rgba,
+    pub k_hbf: Rgba,
 }
 
 pub const LIGHT: Tokens = Tokens {
@@ -59,6 +63,9 @@ pub const LIGHT: Tokens = Tokens {
     ink: rgb_const(0x1b1d1c),
     ink_muted: rgb_const(0x57534c),
     on_trace: rgb_const(0xffffff),
+    k_sys: rgb_const(0xa9a59a),
+    k_tools: rgb_const(0xcbc7bb),
+    k_hbf: rgb_const(0x4f8a2e),
 };
 
 pub const DARK: Tokens = Tokens {
@@ -81,6 +88,9 @@ pub const DARK: Tokens = Tokens {
     ink: rgb_const(0xece7dd),
     ink_muted: rgb_const(0xa69f94),
     on_trace: rgb_const(0x0b0d0d),
+    k_sys: rgb_const(0x6b706d),
+    k_tools: rgb_const(0x464b49),
+    k_hbf: rgb_const(0x6fb04a),
 };
 
 const fn rgb_const(hex: u32) -> Rgba {

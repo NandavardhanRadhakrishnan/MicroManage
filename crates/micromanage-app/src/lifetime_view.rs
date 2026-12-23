@@ -2,12 +2,15 @@
 //! Core builds everything it prints (`lifetime_page`); this file loads it and
 //! holds what is selected.
 
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use gpui::{
-    AnyElement, Context, Div, Global, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Task, Window, div, px,
+    AnyElement, Bounds, Context, Div, Global, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, Task,
+    UniformListScrollHandle, Window, div, px,
 };
 use micromanage_core::breakdown::{RunBreakdown, breakdown};
 use micromanage_core::index::Index;
@@ -18,6 +21,7 @@ use micromanage_core::source::{LineRef, Source, SourceRole};
 use rust_i18n::t;
 
 use crate::format;
+use crate::lifetime_items::Cols;
 use crate::nav::{self, MARK_TIME, Page, SourceRequest, Tab};
 use crate::run_view::{lane_name, short_models};
 use crate::theme::{Text, TextStyle, Tokens, panel, space, tokens};
@@ -67,6 +71,22 @@ struct Kept(HashMap<(String, usize), (usize, Option<usize>)>);
 
 impl Global for Kept {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Order {
+    #[default]
+    Arrival,
+    Size,
+}
+
+impl Order {
+    pub(crate) fn rows(self, page: &LifetimePage) -> Vec<usize> {
+        match self {
+            Order::Arrival => (0..page.rows.len()).collect(),
+            Order::Size => page.by_size(),
+        }
+    }
+}
+
 /// The step `by` away, stopping at both ends.
 fn moved(step: usize, by: isize, count: usize) -> usize {
     step.saturating_add_signed(by).min(count.saturating_sub(1))
@@ -99,6 +119,17 @@ pub struct LifetimeView {
     pub(crate) step: usize,
     /// The selected row, as an index into `LifetimePage::rows`.
     pub(crate) item: Option<usize>,
+    pub(crate) order: Order,
+    /// Indices into `LifetimePage::rows`, in the order shown.
+    pub(crate) rows: Arc<Vec<usize>>,
+    pub(crate) list: UniformListScrollHandle,
+    /// The step columns of the last frame, and the scroll asked for since.
+    pub(crate) cols: Cols,
+    pub(crate) scroll_x: f32,
+    /// Bring the selected step into view in the next frame.
+    reveal: bool,
+    /// The columns' plot in window coordinates, from the last paint.
+    pub(crate) plot: Rc<Cell<Bounds<Pixels>>>,
     _load: Task<()>,
 }
 
@@ -139,8 +170,10 @@ impl LifetimeView {
                             .copied();
                         (v.step, v.item) =
                             restored(step, kept, d.page.life.steps.len(), d.page.rows.len());
+                        v.rows = Arc::new(v.order.rows(&d.page));
                         v.load = Load::Ready(Arc::new(d));
                         v.keep(cx);
+                        v.reveal_row(ScrollStrategy::Center);
                     }
                     Err(e) => v.load = Load::Failed(e),
                 }
@@ -155,6 +188,13 @@ impl LifetimeView {
             load: Load::Reading,
             step: 0,
             item: None,
+            order: Order::default(),
+            rows: Arc::default(),
+            list: UniformListScrollHandle::new(),
+            cols: Cols::new(0., 0, 0.),
+            scroll_x: 0.,
+            reveal: true,
+            plot: Rc::default(),
             _load: load,
         }
     }
@@ -182,11 +222,11 @@ impl LifetimeView {
 
     pub fn select_step(&mut self, step: usize, cx: &mut Context<Self>) {
         self.step = step;
+        self.reveal = true;
         self.keep(cx);
         cx.notify();
     }
 
-    #[expect(dead_code, reason = "the Items panel selects items")]
     /// Selects the row and its arrival step. The selected row again clears it.
     pub fn select_item(&mut self, row: usize, cx: &mut Context<Self>) {
         let Some(d) = self.data() else { return };
@@ -197,7 +237,20 @@ impl LifetimeView {
         } else if let Some(r) = d.page.rows.get(row) {
             self.item = Some(row);
             self.select_step(r.first, cx);
+            self.reveal_row(ScrollStrategy::Nearest);
         }
+    }
+
+    /// Fits the columns into the plot as it was last painted.
+    fn place_cols(&mut self, count: usize) {
+        let width = f32::from(self.plot.get().size.width);
+        self.reveal |= width != self.cols.width;
+        self.cols = Cols::new(width, count, self.scroll_x);
+        if self.reveal && width > 0. {
+            self.cols = Cols::new(width, count, self.cols.reveal(self.step));
+            self.reveal = false;
+        }
+        self.scroll_x = self.cols.scroll;
     }
 
     /// Esc: closes the pane, then clears the item. False when neither is there.
@@ -511,16 +564,17 @@ impl Render for LifetimeView {
         if d.page.life.steps.is_empty() {
             return page.child(message(t!("life.no_steps").to_string()));
         }
-        page.child(panel(t).flex_1().min_h_0())
+        self.place_cols(d.page.life.steps.len());
+        page.child(div().flex_1().min_h_0().child(self.render_items(&d, cx)))
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
 
-    pub(crate) fn projects(folder: &str) -> PathBuf {
+    fn projects(folder: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../micromanage-core/tests/fixtures/claude")
             .join(folder)
@@ -531,6 +585,18 @@ mod tests {
             .update(projects, &Default::default(), &|_| {})
             .unwrap();
         index.session(id).unwrap().unwrap()
+    }
+
+    /// The page data of a fixture session.
+    pub(crate) fn data(id: &str, agent: usize) -> Data {
+        let folder = if id.starts_with("l-") {
+            "lifetime/projects"
+        } else {
+            "projects"
+        };
+        Data::load(indexed(&projects(folder), id), agent)
+            .unwrap()
+            .unwrap()
     }
 
     #[test]
