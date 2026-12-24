@@ -13,6 +13,7 @@ use micromanage_core::index::Index;
 use micromanage_core::item_text::item_text;
 use micromanage_core::lifetime::ItemKind;
 use micromanage_core::lifetime_page::load_page;
+use micromanage_core::source::read_lines;
 use micromanage_core::transcript::Origin;
 
 /// A character, named without giving away the text around it.
@@ -43,6 +44,105 @@ fn differ(a: &str, b: &str) -> String {
         kind(x.len().checked_sub(end + 1).map(|i| x[i])),
         kind(y.len().checked_sub(end + 1).map(|i| y[i])),
     )
+}
+
+/// Every string in `v` that holds `needle`: its JSON path and the text before
+/// the needle, with digits masked. That text is the wrapper the tool adds.
+fn holders(v: &serde_json::Value, needle: &str, path: String, out: &mut Vec<(String, String)>) {
+    match v {
+        serde_json::Value::String(t) => {
+            if let Some(at) = t.find(needle) {
+                let before: String = t[..at]
+                    .chars()
+                    .rev()
+                    .take(80)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .map(|c| if c.is_ascii_digit() { '#' } else { c })
+                    .collect();
+                out.push((path, before));
+            }
+        }
+        serde_json::Value::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                holders(x, needle, format!("{path}[{i}]"), out);
+            }
+        }
+        serde_json::Value::Object(o) => {
+            for (k, x) in o {
+                holders(x, needle, format!("{path}.{k}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Where each handback call's message is in the parent's file.
+fn trace_handbacks(s: &micromanage_core::run::Session, i: usize) {
+    let a = &s.agents[i];
+    let Some(p) = a.parent.map(|p| &s.agents[p]) else {
+        return;
+    };
+    let Ok(lines) = read_lines(std::path::Path::new(&*p.transcript.file)) else {
+        println!("    parent file not read");
+        return;
+    };
+    let launch = p.transcript.tool_results().find(|r| {
+        a.spawn
+            .as_ref()
+            .is_some_and(|sp| sp.tool_use.id == r.tool_use_id)
+    });
+    println!(
+        "    Agent result: {}",
+        match launch {
+            None => "none".to_string(),
+            Some(r) => format!(
+                "line {}, async {:?}",
+                r.at.line.line,
+                r.agent.as_ref().map(|l| l.is_async)
+            ),
+        }
+    );
+    for (n, u) in a.handbacks.iter().enumerate() {
+        let message = u.input_str("message").unwrap_or_default();
+        let head: String = message.trim().chars().take(30).collect();
+        print!(
+            "    handback call {} ({} chars, child line {}):",
+            n + 1,
+            message.chars().count(),
+            u.at.line.line
+        );
+        if head.chars().count() < 10 {
+            println!(" message too short to trace");
+            continue;
+        }
+        let mut any = false;
+        for (k, line) in lines.iter().enumerate() {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            let mut out = Vec::new();
+            holders(&v, &head, String::new(), &mut out);
+            for (path, before) in out {
+                any = true;
+                println!(
+                    "\n      parent line {} type {:?} isMeta {:?} origin {:?} later than the call {:?}; at {path}, after {before:?}",
+                    k + 1,
+                    v["type"].as_str().unwrap_or("?"),
+                    v["isMeta"].as_bool(),
+                    v["origin"]["kind"].as_str(),
+                    v["timestamp"]
+                        .as_str()
+                        .and_then(micromanage_core::time::parse_ts)
+                        .map(|t| t >= u.at.ts),
+                );
+            }
+        }
+        if !any {
+            println!(" not in the parent's file");
+        }
+    }
 }
 
 fn main() {
@@ -139,6 +239,7 @@ fn main() {
                     "    parent: {notices} task notifications {ids:?}; user lines naming this id {mentions}; tool results from this agent {results}"
                 );
             }
+            trace_handbacks(&s, i);
             let found: Vec<String> = handoffs(&s, i)
                 .iter()
                 .map(|h| {

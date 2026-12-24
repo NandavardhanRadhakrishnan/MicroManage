@@ -45,6 +45,7 @@ Real runs with foreground job agents showed two faults. First, no brief or follo
 ## App: `lifetime_handoff.rs`
 
 - Step cards: "Brief from orchestrator step 5", "Follow-up from …", "Handback 1 to …" in the child; "Handback 1 from …" in the parent. B opens the brief.
+- Clicking a `SubagentHandback` call in the step card opens its handback in the view, not the call panel.
 - A handback that never arrived reads "Handback 3 to orchestrator, never arrived" on the child's card, and the receiver column says "Not in orchestrator's transcript" in place of the link.
 - The view: tabs and legend; sender column with title, "Open … at step N", Linked | All and the sort when long; receiver column with the message's row marked; connector canvas between them; right panel with the message, its values underlined, Shared values and Found again.
 

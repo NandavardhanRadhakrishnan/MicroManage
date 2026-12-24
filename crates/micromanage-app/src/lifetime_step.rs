@@ -297,6 +297,21 @@ impl LifetimeView {
         let Some(c) = d.page.steps[self.step].calls.get(call) else {
             return;
         };
+        // A SubagentHandback call opens the handoff it sent.
+        let handback = d.session.agents[d.agent]
+            .handbacks
+            .iter()
+            .position(|u| u.id == c.id)
+            .map(micromanage_core::handoff::Which::Handback)
+            .filter(|w| {
+                d.handoffs
+                    .iter()
+                    .any(|h| h.child == d.agent && h.which == *w)
+            });
+        if let Some(which) = handback {
+            self.open_handoff(d.agent, which, cx);
+            return;
+        }
         let view = call_view(c, d.agent_name(d.agent), self.subject(&d));
         self.detail.update(cx, |p, cx| p.show_span(view, cx));
         self.show(Side::Detail, cx);
