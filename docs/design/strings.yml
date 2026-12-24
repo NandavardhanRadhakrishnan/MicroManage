@@ -133,6 +133,8 @@ runs:
     en: "First prompt"
   details_lines:
     en: "%{count} lines"
+  details_line:
+    en: "1 line"
   title:
     en: "Runs"
   summary:
@@ -1106,6 +1108,8 @@ life:
     en: "Context compacted"
   ev_hb_in:
     en: "Handback %{n} from %{agent}"
+  ev_hb_lost:
+    en: "Handback %{n} to %{agent}, never arrived"
   ev_sendmsg:
     en: "Follow-up to %{agent}"
   step_title:
@@ -1190,6 +1194,8 @@ life:
     en: "Spawned by %{agent} at step %{step}. Blue marks a value that also appears in the parent's context."
   back_parent:
     en: "Open %{agent} at step %{step}"
+  ho_not_arrived:
+    en: "Not in %{agent}'s transcript"
   refs_h:
     en: "Referenced later"
   in_line:

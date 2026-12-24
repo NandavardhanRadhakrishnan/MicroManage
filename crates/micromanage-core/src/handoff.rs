@@ -43,7 +43,8 @@ pub struct Handoff {
     pub child: usize,
     pub sender: usize,
     pub receiver: usize,
-    /// The receiver's line that holds the message.
+    /// The receiver's line that holds the message. For a handback that never
+    /// reached the parent, the child's call that sent it.
     pub at: LineRef,
     /// When the receiver got it.
     pub arrived_ts: Ts,
@@ -145,27 +146,54 @@ pub fn handoffs(session: &Session, child: usize) -> Vec<Handoff> {
         call,
     };
     let last = cs.len().checked_sub(1);
+    let result = p
+        .transcript
+        .tool_results()
+        .find(|r| r.tool_use_id == spawn.tool_use.id);
+    // What the parent got from the child, in order: the Agent call's result
+    // when the child ran in the foreground, then each task notification.
+    let mut receipts: Vec<&crate::transcript::At> = notices.iter().map(|u| &u.at).collect();
+    if let Some(r) = result.filter(|_| !spawn.background) {
+        receipts.push(&r.at);
+    }
+    receipts.sort_by_key(|at| at.line.line);
     if !a.handbacks.is_empty() {
+        // Each call takes the next receipt that came after it. One that came
+        // before, such as the result of an agent moved to the background, is
+        // not a handback. A call with none left still hands back, with its
+        // arrival unknown.
+        let mut next = 0;
         for (n, u) in a.handbacks.iter().enumerate() {
-            let Some(notice) = notices.get(n) else { break };
             let sent = step_of_call(&cs, &u.id);
-            out.push(to_parent(
-                n,
-                &notice.at,
-                sent,
-                u.at.ts,
-                Some(u.at.line.clone()),
-            ));
+            let call = Some(u.at.line.clone());
+            let found = receipts[next..].iter().position(|at| at.ts >= u.at.ts);
+            match found.map(|i| next + i) {
+                Some(i) => {
+                    next = i + 1;
+                    out.push(to_parent(n, receipts[i], sent, u.at.ts, call));
+                }
+                None => {
+                    next = receipts.len();
+                    out.push(Handoff {
+                        which: Which::Handback(n),
+                        child,
+                        sender: child,
+                        receiver: parent,
+                        at: u.at.line.clone(),
+                        arrived_ts: u.at.ts,
+                        sent,
+                        sent_ts: u.at.ts,
+                        arrived: None,
+                        call,
+                    });
+                }
+            }
         }
     } else if spawn.background {
         if let Some(notice) = notices.first().filter(|_| a.finished) {
             out.push(to_parent(0, &notice.at, last, notice.at.ts, None));
         }
-    } else if let Some(r) = p
-        .transcript
-        .tool_results()
-        .find(|r| r.tool_use_id == spawn.tool_use.id)
-    {
+    } else if let Some(r) = result {
         out.push(to_parent(0, &r.at, last, r.at.ts, None));
     }
     out
@@ -311,7 +339,12 @@ fn message_text(session: &Session, h: &Handoff) -> std::io::Result<String> {
         .iter()
         .find(|b| b["type"] == "tool_result")
         .map(|b| result_text(&b["content"]).into_owned());
-    Ok(text.unwrap_or_default())
+    // A handback that never arrived: what the call sent.
+    let sent = || {
+        let call = blocks.iter().find(|b| b["type"] == "tool_use")?;
+        Some(call["input"]["message"].as_str()?.to_string())
+    };
+    Ok(text.or_else(sent).unwrap_or_default())
 }
 
 /// Reads both agents' files again.
@@ -397,7 +430,7 @@ pub fn load(session: &Session, h: &Handoff) -> std::io::Result<HandoffView> {
     // Until the next message between the two that reaches the receiver.
     let next = handoffs(session, h.child)
         .into_iter()
-        .filter(|o| o.receiver == h.receiver && o.at.line > h.at.line)
+        .filter(|o| o.receiver == h.receiver && o.at.file == h.at.file && o.at.line > h.at.line)
         .map(|o| o.at.line)
         .min();
     let rsteps = &receiver.life.steps;
@@ -660,6 +693,57 @@ mod tests {
         assert_eq!((all[0].sender, all[0].receiver), (0, 1));
         assert_eq!((all[2].sender, all[2].receiver), (1, 0));
         assert!(handoffs(&s, 0).is_empty());
+    }
+
+    #[test]
+    fn a_foreground_childs_handbacks_reach_the_parent_in_turn() {
+        let s = session("l-foreground");
+        let all = handoffs(&s, 1);
+        let which: Vec<_> = all.iter().map(|h| h.which).collect();
+        assert_eq!(
+            which,
+            [
+                Which::Brief,
+                Which::FollowUp(0),
+                Which::Handback(0),
+                Which::Handback(1),
+                Which::Handback(2)
+            ]
+        );
+        let parent = &s.agents[0].transcript;
+        let result = parent.tool_results().find(|r| r.agent.is_some()).unwrap();
+        let notice = parent
+            .user_messages()
+            .find(|u| matches!(u.origin, Origin::TaskNotification { .. }))
+            .unwrap();
+        // j2 is answered by the Agent call's result, j5 by the notification,
+        // and j7 by nothing.
+        assert_eq!(all[2].at, result.at.line);
+        assert_eq!(all[3].at, notice.at.line);
+        let sent: Vec<_> = all[2..].iter().map(|h| h.sent).collect();
+        assert_eq!(sent, [Some(1), Some(4), Some(6)]);
+        let arrived: Vec<_> = all[2..].iter().map(|h| h.arrived).collect();
+        // f3 follows the result, f5 the notification.
+        assert_eq!(arrived, [Some(2), Some(4), None]);
+    }
+
+    #[test]
+    fn a_handback_that_never_arrived_shows_what_it_sent() {
+        let s = session("l-foreground");
+        let v = view(&s, Which::Handback(2));
+        assert_eq!(v.text, "Nothing else to apply to");
+        assert_eq!(v.message_row, None);
+        assert_eq!(v.handoff.at, s.agents[1].handbacks[2].at.line);
+    }
+
+    #[test]
+    fn a_brief_with_a_line_break_added_is_still_the_brief() {
+        let s = session("l-foreground");
+        let v = view(&s, Which::Brief);
+        let row = v.message_row.expect("the brief's row");
+        let item = &v.receiver.life.items[row];
+        assert!(matches!(item.kind, crate::lifetime::ItemKind::Message(_)));
+        assert_eq!(item.chars, v.chars.value + 1);
     }
 
     #[test]

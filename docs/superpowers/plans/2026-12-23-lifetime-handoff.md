@@ -12,7 +12,7 @@
 
 1. **The view is a mode of the Lifetime page.** It takes the place of the items and the side panel, under the same header. Esc closes it. The tabs are the handoffs between the child and its parent, in order of arrival.
 2. **The message is the text the receiver got:** the child's first user message, a coordinator message, a task notification, or the `Agent` call's result for a foreground child.
-3. **Pairing is by order, and checked by text.** The n-th follow-up pairs with the parent's n-th `SendMessage` to that agent, and only if the follow-up contains that call's message. The n-th background handback pairs with the n-th `SubagentHandback` and the n-th task notification from that agent. A finished background child with no `SubagentHandback` hands back once, from its last step. A foreground child hands back once, with the `Agent` call's result. A pair that cannot be made leaves the step unknown rather than guessing.
+3. **Pairing is by order, and checked by text.** The n-th follow-up pairs with the parent's n-th `SendMessage` to that agent, and only if the follow-up contains that call's message. Each `SubagentHandback` pairs with the first reply after it that the parent got from that agent and that no earlier call took. The replies are its task notifications and, for a foreground child, the `Agent` call's result. A call with no reply left is still a handback: its arrival is unknown, and its text is the call's `message`. A finished background child with no `SubagentHandback` hands back once, from its last step. A foreground child with none hands back once, with the `Agent` call's result. A pair that cannot be made leaves the step unknown rather than guessing.
 4. **The sender's items are the context of the step that sent the message,** that is, what the request for that step held. If that step was not recorded, the sender side lists the transcript's rows up to that step and draws no dashed links, and a notice says why. Found-again links still work, because they come from the calls.
 5. **A sender's tool result also holds its call's input,** so a Read row holds the path it read. The place is then "in the call at step N".
 6. **Found again counts the receiver's calls from the message's arrival until the next handoff between the same two agents arrives.** The sender's call must have had its result before the message was sent. Each receiver call links to the sender's newest call with the same key, and says how many times the sender made it.
@@ -32,15 +32,22 @@ pub fn handoffs(session: &Session, child: usize) -> Vec<Handoff>;
 pub fn load(session: &Session, h: &Handoff) -> io::Result<HandoffView>;
 ```
 
+A request copies the brief and each follow-up with one line break added at the end, so the receiver's message item matches the transcript's text with or without it.
+
 `HandoffView` has both pages, the message text and size, the receiver's row for it, the sender's rows in the context, the shared values (where each is in the message, the sender rows that hold it, newest first, and the receiver steps that named it in a call), and the found-again calls. `sender_rows(all, order)` gives rows and fold rows.
 
-Fixture: `l-handoff` (a parent and a background reviewer, recorded requests, brief, follow-up, two handbacks, two rediscoveries and one repeated call).
+Fixtures: `l-handoff` (a parent and a background reviewer, recorded requests, brief, follow-up, two handbacks, two rediscoveries and one repeated call) and `l-foreground` (a foreground child whose brief has the line break, whose first handback arrives as the `Agent` call's result and the second as a task notification, and whose third never arrives).
+
+### As built: fixes after real runs (2026-12-24)
+
+Real runs with foreground job agents showed two faults. First, no brief or follow-up was found as the receiver's message item, because of the added line break, so no hint curves were drawn. Second, the first handback was dropped or paired with the wrong notification, because only task notifications were counted; a foreground child's first handback arrives as the `Agent` call's result. `examples/handoff_check.rs` prints, for every subagent, the counts and character kinds that showed both, and no transcript text.
 
 ## App: `lifetime_handoff.rs`
 
 - Step cards: "Brief from orchestrator step 5", "Follow-up from …", "Handback 1 to …" in the child; "Handback 1 from …" in the parent. B opens the brief.
+- A handback that never arrived reads "Handback 3 to orchestrator, never arrived" on the child's card, and the receiver column says "Not in orchestrator's transcript" in place of the link.
 - The view: tabs and legend; sender column with title, "Open … at step N", Linked | All and the sort when long; receiver column with the message's row marked; connector canvas between them; right panel with the message, its values underlined, Shared values and Found again.
 
 ## Checks
 
-`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-deps.sh`, and the app under Xvfb with `l-handoff` and a long parent.
+`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `bash scripts/check-deps.sh`, and the app under Xvfb with `l-handoff`, `l-foreground` and a long parent.

@@ -683,6 +683,34 @@
       "updated_at": "2026-12-23T15:09:15.2554274Z",
       "source_session": "20261223T145658Z-58e1b8",
       "recorded_by": "claude-code"
+    },
+    {
+      "id": "F-47",
+      "type": "bug",
+      "text": "few issues in the handoff one, beziers are not there, also only brief from orchestrator opens the handoff view hand back does not open the view",
+      "about": [
+        "T-56"
+      ],
+      "status": "accepted",
+      "created_at": "2026-12-24T08:37:02.3003650Z",
+      "updated_at": "2026-12-24T08:37:02.3011930Z",
+      "source_session": "20261223T191040Z-c1a0de",
+      "recorded_by": "claude-code",
+      "note": "Two core faults, found with examples/handoff_check.rs on the developer machine: requests add a line break to the brief, so it never matched its message item and no curves were drawn; and a foreground child first hands back through the Agent call result, which pairing ignored, so handbacks were dropped or shifted. Fixed with the l-foreground fixture and tests; a handback that never arrived is now shown as such."
+    },
+    {
+      "id": "F-48",
+      "type": "question",
+      "text": "why no beziers",
+      "about": [
+        "T-56"
+      ],
+      "status": "answered",
+      "created_at": "2026-12-24T08:37:02.3018230Z",
+      "updated_at": "2026-12-24T08:37:02.3023450Z",
+      "source_session": "20261223T191040Z-c1a0de",
+      "recorded_by": "claude-code",
+      "answer": "When the sender step that sent the message was not recorded, its context is unknown, so a dashed curve would claim a link that cannot be checked. Separately, in your runs the curves were missing because of the line-break bug, which is now fixed."
     }
   ]
 }

@@ -120,6 +120,13 @@ pub(crate) fn card_links(d: &Data, step: usize) -> Vec<CardLink> {
             agent = d.agent_name(h.sender),
             step = sent(h.sent)
         )),
+        Which::Handback(i) if h.sender == agent && h.sent == Some(step) && h.arrived.is_none() => {
+            Some(t!(
+                "life.ev_hb_lost",
+                n = i + 1,
+                agent = d.agent_name(h.receiver)
+            ))
+        }
         Which::Handback(i) if h.sender == agent && h.sent == Some(step) => Some(t!(
             "life.ev_handback",
             n = i + 1,
@@ -380,46 +387,51 @@ impl LifetimeView {
         id: &'static str,
         agent: usize,
         steps: usize,
-        open_at: usize,
+        open_at: Option<usize>,
         t: &Tokens,
     ) -> gpui::Div {
         let name = d.agent_name(agent);
-        let page = Page::Lifetime {
-            session_id: d.session.session_id.clone(),
-            title: self.title_of(),
-            agent,
-            step: Some(open_at),
-            flag: None,
-        };
-        let open = t!(
-            "life.back_parent",
-            agent = name.clone(),
-            step = step_no(open_at)
-        )
-        .to_string();
-        let label = t.label;
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(heading(
-                t!(
-                    "life.rail_parent",
-                    agent = name,
-                    step = format::count(steps as u64)
-                ),
-                t,
-            ))
-            .child(
+        let head = heading(
+            t!(
+                "life.rail_parent",
+                agent = name.clone(),
+                step = format::count(steps as u64)
+            ),
+            t,
+        );
+        // A handback the parent never got has no step to open.
+        let line = match open_at {
+            None => div()
+                .id(id)
+                .text(Text::Data)
+                .text_color(t.ink_muted)
+                .child(t!("life.ho_not_arrived", agent = name).to_string()),
+            Some(at) => {
+                let page = Page::Lifetime {
+                    session_id: d.session.session_id.clone(),
+                    title: self.title_of(),
+                    agent,
+                    step: Some(at),
+                    flag: None,
+                };
+                let open = t!("life.back_parent", agent = name, step = step_no(at)).to_string();
+                let label = t.label;
                 div()
                     .id(id)
                     .text(Text::Data)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(label))
                     .child(open)
-                    .on_click(move |_, _, cx| nav::go(page.clone(), cx)),
-            )
+                    .on_click(move |_, _, cx| nav::go(page.clone(), cx))
+            }
+        };
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(head)
+            .child(line)
     }
 
     fn render_sender(
@@ -446,7 +458,7 @@ impl LifetimeView {
                 "life-ho-open-sender",
                 h.sender,
                 steps,
-                h.sent.unwrap_or(0),
+                Some(h.sent.unwrap_or(0)),
                 &t,
             ));
         let msg = message_name(h);
@@ -641,14 +653,7 @@ impl LifetimeView {
             .flex_col()
             .gap(px(8.))
             .p(space::PANEL_PAD)
-            .child(self.side_title(
-                d,
-                "life-ho-open-receiver",
-                h.receiver,
-                steps,
-                h.arrived.unwrap_or(0),
-                &t,
-            ))
+            .child(self.side_title(d, "life-ho-open-receiver", h.receiver, steps, h.arrived, &t))
             .child(column_head(steps, &t))
             .child(
                 div()
@@ -829,8 +834,11 @@ impl LifetimeView {
             .flex_col()
             .gap(px(12.))
             .child(
+                // A flex row, so the hovered number fits its text rather than
+                // the panel's width.
                 div()
                     .group(ROW_GROUP)
+                    .flex()
                     .text(Text::Data)
                     .text_color(t.label)
                     .child(number(

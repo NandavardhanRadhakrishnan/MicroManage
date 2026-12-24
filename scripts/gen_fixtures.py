@@ -795,9 +795,15 @@ class Recorder:
     def record(self, kind, **fields):
         self.t.raw(dict(self.t._base("api-request" + kind), **fields))
 
-    def user(self, text, origin=None, is_meta=False):
+    def user(self, text, origin=None, is_meta=False, sent=None):
+        """`sent` is the request's copy when it differs from the transcript's,
+        as a subagent's brief does: real requests end it with a line break."""
         self.t.user(text, origin=origin, is_meta=is_meta)
-        self.tail.append(json.loads(self.t.lines[-1])["message"])
+        message = json.loads(self.t.lines[-1])["message"]
+        if sent is not None:
+            message = {"role": "user", "content": [{"type": "text", "text": sent}]}
+            self.record("-blob", hash=digest(message), message=message)
+        self.tail.append(message)
 
     def step(self, key, blocks, results=()):
         """`results` has one (text, toolUseResult) per call, in order."""
@@ -893,6 +899,68 @@ def handoff_session():
     return session
 
 
+def foreground_session():
+    """A parent that briefs a foreground job-apply agent, as real runs do.
+    The brief reaches the child's request with a line break added. The first
+    handback arrives as the Agent call's result, the second after a follow-up
+    as a task notification, and the third never arrives."""
+    session = Session("-work-beta", "l-foreground", 30, cwd="/work/beta")
+    shape = {"system": [{"type": "text", "text": "Apply to jobs"}],
+             "tools": [{"name": name, "input_schema": {}}
+                       for name in ("Read", "Agent", "SendMessage", "SubagentHandback")]}
+    p = Recorder(session.main, shape)
+    profile = "name: A. Person\nresume: cv/acme_2026.pdf\nnotice: 60 days"
+    brief = ("Apply to Acme, Backend Engineer.\n"
+             "Use cv/acme_2026.pdf and a 60 days notice period.\n"
+             "Stop before Submit.")
+    aid = agent_id("l-foreground", "job-apply")
+    p.user("Apply to Acme and Globex", origin={"kind": "human"})
+    p.step("f1", [("tool_use", "Read", {"file_path": "profile.md"})], [(profile, None)])
+    [spawn] = p.step("f2", [("tool_use", "Agent", {"subagent_type": "job-apply", "prompt": brief,
+                                                   "description": "Apply to Acme"})])
+    start = session.clock.ms
+
+    _, t = session.child("job-apply", meta("job-apply", "Apply to Acme", spawn))
+    session.clock.ms = start + 500
+    c = Recorder(t, shape)
+    c.user(brief, sent=brief + "\n")
+    c.step("j1", [("tool_use", "Read", {"file_path": "cv/acme_2026.pdf"})], [("PDF, 2 pages", None)])
+    c.step("j2", [("tool_use", "SubagentHandback", {"message": "Acme: stopped at review, cv/acme_2026.pdf"})],
+           [('{"success":true}', {"success": True, "message": "Delivered"})])
+    c.step("j3", [("text", "Handed back.")])
+    back = session.clock.ms
+
+    session.clock.ms = back + 500
+    p.t.result(spawn, "Acme: stopped at review, cv/acme_2026.pdf",
+               sync_agent_result(aid, "Apply to Acme", brief, SONNET))
+    p.tail.append(json.loads(p.t.lines[-1])["message"])
+    p.step("f3", [("tool_use", "SendMessage", {"to": aid, "message": "Now apply to Globex."})],
+           [("Message sent.", {"success": True, "message": "Message sent"})])
+    p.step("f4", [("text", "Asked for Globex.")])
+    idle = session.clock.ms
+
+    session.clock.ms = idle - 500
+    c.user("The coordinator sent a message while you were working:\nNow apply to Globex.",
+           origin={"kind": "coordinator"}, is_meta=True)
+    c.step("j4", [("tool_use", "Read", {"file_path": "cv/globex_2026.pdf"})], [("PDF, 1 page", None)])
+    c.step("j5", [("tool_use", "SubagentHandback", {"message": "Globex: stopped at review"})],
+           [('{"success":true}', {"success": True, "message": "Delivered"})])
+    c.step("j6", [("text", "Done.")])
+    back = session.clock.ms
+
+    session.clock.ms = back + 800
+    p.user(f"<task-notification>\n<task-id>{aid}</task-id>\n<status>completed</status>\n"
+           f"<summary>Globex: stopped at review</summary>\n</task-notification>",
+           origin={"kind": "task-notification"})
+    p.step("f5", [("text", "Both are at review.")])
+    end = session.clock.ms
+
+    session.clock.ms = end + 1000
+    c.step("j7", [("tool_use", "SubagentHandback", {"message": "Nothing else to apply to"})],
+           [('{"success":true}', {"success": True, "message": "Delivered"})])
+    return session
+
+
 def long_session(steps):
     session = Session("-work-beta", "l-long", 30, cwd="/work/beta")
     recorded(session.main, "s", steps, compact=steps // 2 + 1)
@@ -913,7 +981,7 @@ def main():
         shutil.rmtree(projects)
     for s in build():
         s.write(out)
-    for s in [*lifetime_sessions(), references_session(), handoff_session()]:
+    for s in [*lifetime_sessions(), references_session(), handoff_session(), foreground_session()]:
         s.write(os.path.join(out, "lifetime"))
 
 

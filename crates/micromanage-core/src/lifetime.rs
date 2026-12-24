@@ -301,10 +301,17 @@ impl Lookup<'_> {
                         u
                     }
                     t => {
-                        let inbound = v["text"]
-                            .as_str()
-                            .filter(|_| t == Some("text"))
-                            .and_then(|text| self.origins.get(text));
+                        // A subagent's request ends its brief and follow-ups
+                        // with a line break that the transcript's copy lacks.
+                        let inbound =
+                            v["text"]
+                                .as_str()
+                                .filter(|_| t == Some("text"))
+                                .and_then(|text| {
+                                    self.origins.get(text).or_else(|| {
+                                        text.strip_suffix('\n').and_then(|t| self.origins.get(t))
+                                    })
+                                });
                         let kind = match (t, inbound) {
                             (_, Some(m)) => ItemKind::Message(m.origin.clone()),
                             (Some("tool_addition" | "tool_removal"), _) => ItemKind::ToolChange,
