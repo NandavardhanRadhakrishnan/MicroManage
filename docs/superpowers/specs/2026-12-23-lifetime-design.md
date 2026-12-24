@@ -102,7 +102,7 @@ Hyphens alone do not qualify, because ordinary words such as "timing-safe" have 
 **Taking values from JSON.** When the whole result parses as an object or array, each string or number is one value, and its field is its path with array positions removed, such as `files[].label`. Keep a value of at least 4 characters that passes the rule above or contains a space, so `Notice period` counts and `true` or `name` do not. It also needs at least one letter, digit or `_`. A value must match as a whole, not inside a longer run.
 
 - This rule is for tool results only. Every other item uses the text rule on each of its texts: text blocks, thinking that has text, and the strings and numbers in tool inputs and tool definitions.
-- A key is not a value, but an item with a value as a key does contain it, so a later item with the same value is not the first.
+- A key is not a value, but an item with a value as a key does contain it, so a later item with the same value is not the first. **Changed by D-34:** a key that is data, by the test under "Across runs" that merges it into `*`, counts as a value in a tool result, at the field of the merged path (`files.*`). A coverage report keyed by file path, followed by an edit to that file, is then a reference. This needs a new `RULE_VERSION`, so every summary is redone.
 - A number is compared as `serde_json` prints it, so `71.40` is `71.4`.
 - Several text blocks in one result are joined with a line break, both to test for JSON and to number the lines.
 
@@ -178,7 +178,9 @@ Every number and match carries its `Source` lines. The app computes nothing.
 - The table is read only by the Tool outputs view. `Index::sessions` and the startup snapshot never touch it.
 - The view shows how many outputs are summarised so far, so a partial result never looks complete.
 - MCP tools are separate tools by full name.
-- The view itself is not designed yet and needs a short design round first.
+- The view is briefed in `docs/design/tool-outputs-brief.md` (T-58). It shows one agent group at a time, using the Agents page's pickers (D-33).
+- A tool's share is the sum of its referenced values over the sum of its new values, over the outputs in view, so large outputs weigh more. Over time, the same share is taken per week.
+- Across outputs, object keys that are data are merged into one field, `*`: keys made only of digits, and keys that pass the text value rule, such as file paths. So `files.src/a.ts.lines` and `files.src/b.ts.lines` are one field, `files.*.lines`. Without this, one tool in the sampled transcripts had about 865 fields, most of them row numbers. Line counts are not compared across outputs, because line 5 of one output has nothing to do with line 5 of another.
 
 As built (T-59):
 
