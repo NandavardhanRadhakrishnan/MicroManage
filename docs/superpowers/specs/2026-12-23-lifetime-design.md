@@ -180,7 +180,7 @@ Every number and match carries its `Source` lines. The app computes nothing.
 - MCP tools are separate tools by full name.
 - The view is briefed in `docs/design/tool-outputs-brief.md` (T-58). It shows one agent group at a time, using the Agents page's pickers (D-33).
 - A tool's share is the sum of its referenced values over the sum of its new values, over the outputs in view, so large outputs weigh more. Over time, the same share is taken per week.
-- Across outputs, object keys that are data are merged into one field, `*`: keys made only of digits, and keys that pass the text value rule, such as file paths. So `files.src/a.ts.lines` and `files.src/b.ts.lines` are one field, `files.*.lines`. Without this, one tool in the sampled transcripts had about 865 fields, most of them row numbers. Line counts are not compared across outputs, because line 5 of one output has nothing to do with line 5 of another.
+- Across outputs, object keys that are data are merged into one field, `*`: keys made only of digits, and keys that look like paths, versions, dates or ids (see "As built (T-60)"). So `files.src/a.ts.lines` and `files.src/b.ts.lines` are one field, `files.*.lines`. Without this, one tool in the sampled transcripts had about 865 fields, most of them row numbers. Line counts are not compared across outputs, because line 5 of one output has nothing to do with line 5 of another.
 
 As built (T-59):
 
@@ -190,6 +190,24 @@ As built (T-59):
 - `Index::output_progress` counts files, not outputs, because the number of outputs in a file is not known until it is read. The view should say "N of M transcripts summarised" and name the failed ones.
 - The pass runs on its own thread after each snapshot is in, one file at a time. After each file it rests as long as the file took, so it uses at most half of one core. A refresh stops it after the file being written, and the next snapshot starts it again.
 - Measured on 4,650 copied fixture files (56 MB): indexed startup had a median of 107–110 ms with full tables and 107–122 ms with empty ones. The pass took 1.4 s without rests and 6.0 s with them, and reading all 3,600 summaries back took 12 ms.
+
+As built (T-60):
+
+- **The key rule.** A key is data, merged into `*` and counted as a value at its merged field, when it is all digits, holds a `/` or `\`, has a dot between two letters or digits (`a.ts`), or holds a digit and a `-` or `:` (dates, times, ids). Plain words, `snake_case` and `camelCase` stay field names, so `by_file` is a field and its keys are values. The merged field records whether its keys were numbers, paths or both, which the Fields tab shows as "keys are numbers" and "keys are paths". `RULE_VERSION` is 2, so every transcript is summarised again once.
+- **Results with no rebuilt context.** An older run's Lifetime has no items, so it used to store nothing. Now each of its tool results gets a summary from the transcript alone: the tool from its call, the step after the call, its size, and Not known. A result whose call is in no step is left out.
+- **The table rebuild.** `output_fields` gained `keys`. A database without it has the three output tables dropped and made again, empty, and the pass fills them.
+- **Status per file.** `Index::output_status` lists every parsed file with whether its summaries are current and its error. The view counts progress over the projects in the picker and names failed files by path, with why.
+- **Runs to outputs.** `RunRow.file` is the agent's transcript, which is what summaries are keyed by, and `RunRow.claude_code` is its newest Claude Code version, for the notice on older runs.
+- **The view** reads the summaries and the status off the UI thread when the tab opens, again every 2 seconds until all are summarised, and when the index changes. A new scope or selection recounts from what was read.
+- **Measured** in release on the fixtures plus one generated 3,000-step session (35 files, 17 MB): startup, timed as `--smoke` runs on an indexed folder, had a median of 889–901 ms before and 890–901 ms after (two rounds of five). With 3,072 outputs, the tab showed its table within 0.9 s of the click.
+
+Differences from `docs/design/tool-outputs.md`:
+
+1. **The table has a third width.** Below the width of five columns it keeps Tool, Outputs and Referenced, as the boards with a tool open draw it.
+2. **The notice for older runs sits above the table,** across the view, not under it.
+3. **Tab does not move focus** between the table and the lists. J and K move between outputs once one is selected, and Esc clears it, then goes back to All tools.
+4. **The list shows 100 outputs** and says how many more there are. Every count opens all of them in the source view.
+5. **Three strings were added** for one: "1 tool", "1 output" in the small-sample note, and "From 1 JSON output".
 
 ## Differences from the design files
 

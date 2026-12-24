@@ -111,6 +111,10 @@ Counts of outputs, sizes, dates, steps and new values are exact, and drawn in bl
 3. **Nav bar:** use Findings (`nav.findings`). The mockups still say Sign-off.
 4. **Object keys:** counted as values when they are data, as described under Values.
 
+## As built
+
+The view was built in T-60. Where it differs from this file, the list is under "As built (T-60)" in [`../superpowers/specs/2026-12-23-lifetime-design.md`](../superpowers/specs/2026-12-23-lifetime-design.md).
+
 ## Sample data
 
 All data is invented and comes from the same dataset as the other screens. code-reviewer's 90 runs, the hero run's tools and the coverage report (38,420 chars at step 3 of test-writer #1) match the Agents and Lifetime pages.
