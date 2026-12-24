@@ -93,7 +93,7 @@ pub enum Share {
 }
 
 fn ratio(referenced: u64, new_values: u64) -> Option<f64> {
-    (new_values > 0).then(|| referenced as f64 / new_values as f64)
+    (new_values > 0).then_some(referenced as f64 / new_values as f64)
 }
 
 impl ToolRow {

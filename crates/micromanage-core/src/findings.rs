@@ -249,7 +249,7 @@ fn src(line: &LineRef) -> Source {
     }
 }
 fn ratio(n: u64, d: u64) -> Option<f64> {
-    (d != 0).then(|| n as f64 / d as f64)
+    (d != 0).then_some(n as f64 / d as f64)
 }
 impl Member {
     fn record(
