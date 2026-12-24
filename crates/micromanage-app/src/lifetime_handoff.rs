@@ -293,9 +293,8 @@ impl LifetimeView {
             view.update(cx, |v, cx| v.pick_tab(i, cx))
         });
         let in_msg = match h.which {
-            Which::Brief => Some(t!("life.col_inbrief").to_string()),
-            Which::Handback(_) => None,
-            Which::FollowUp(_) => Some(t!("life.col_inbrief_m", msg = message_name(h)).to_string()),
+            Which::Brief => t!("life.col_inbrief").to_string(),
+            _ => t!("life.col_inbrief_m", msg = message_name(h)).to_string(),
         };
         let legend = div()
             .ml_auto()
@@ -303,7 +302,7 @@ impl LifetimeView {
             .items_center()
             .gap(px(16.))
             .text(Text::Data)
-            .children(in_msg.map(|m| legend_line(&m, true, t.hint, &t)))
+            .child(legend_line(&in_msg, true, t.hint, &t))
             .child(legend_line(&t!("life.col_used"), false, t.hint, &t))
             .child(legend_line(&t!("life.col_again"), false, t.fill_hl, &t))
             .child(
@@ -1257,16 +1256,11 @@ fn sender_tip(d: &Data, v: &HandoffView, row: usize) -> String {
 fn connectors(s: &Handoffs, v: &Arc<HandoffView>, rows: &[SenderRow], t: &Tokens) -> AnyElement {
     let at = positions(rows);
     let (sender, receiver) = (s.sender.clone(), s.receiver.clone());
-    // A handback's values are in its sender's own items, so lines to them
-    // would say nothing. Its lines go to where the receiver used them.
-    let hints: Vec<(usize, usize)> = match v.handoff.which {
-        Which::Handback(_) => Vec::new(),
-        _ => v
-            .hint_links()
-            .into_iter()
-            .filter_map(|(row, value)| Some((*at.get(&row)?, value)))
-            .collect(),
-    };
+    let hints: Vec<(usize, usize)> = v
+        .hint_links()
+        .into_iter()
+        .filter_map(|(row, value)| Some((*at.get(&row)?, value)))
+        .collect();
     let uses = v.use_links();
     let message = v.message_row;
     let again: Vec<(usize, usize, usize)> = v
