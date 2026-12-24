@@ -453,7 +453,7 @@ pub fn version_marks(rows: &[&RunRow]) -> Vec<(Ts, String)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     fn fixture_rows(ids: &[&str]) -> Vec<RunRow> {
         let mut sessions = crate::index::tests::indexed_fixtures().sessions().unwrap();
@@ -466,7 +466,7 @@ mod tests {
         )
     }
 
-    fn synthetic(start: Ts, wall_ms: i64, tokens: u64) -> RunRow {
+    pub(crate) fn synthetic(start: Ts, wall_ms: i64, tokens: u64) -> RunRow {
         RunRow {
             cwd: None,
             agent_type: String::new(),
