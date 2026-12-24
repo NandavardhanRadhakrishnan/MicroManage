@@ -1347,7 +1347,7 @@ tools:
   failed_h:
     en: "Could not be read, so counted as done"
   rule:
-    en: "A new value is 4 or more characters that were not in the context yet. It counts as referenced when the agent writes it again later."
+    en: "A value is a path, an ID, a number or a code name of 4 or more characters, including an object key that is data, such as a file path. It is new if the context did not hold it yet, and referenced when the agent writes it again later."
   col_tool:
     en: "Tool"
   col_outputs:
@@ -1450,8 +1450,6 @@ tools:
     en: "Referenced %{count}"
   f_none_n:
     en: "No visible reference %{count}"
-  f_nothing_n:
-    en: "Nothing new %{count}"
   small_note:
     en: "The share comes from %{count} outputs and %{values} new values."
   old_title:

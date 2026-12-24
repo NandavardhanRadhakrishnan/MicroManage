@@ -48,7 +48,7 @@ For the selected tool, or for All tools:
 4. **The list:**
    - For All tools, the largest outputs.
    - For a text tool, its outputs, newest first. Each row shows the run, the date and step, the size, "x of y" new values referenced, and the outcome.
-   - For a JSON tool, two tabs, **Fields** and **Outputs**. Fields lists each field path with the number of outputs it appears in, its new values, how many were referenced and the share. It is sorted by new values, and filters by outcome. Fields whose keys vary are merged into one path, such as `files.*.lines.covered` or `rows.*[]`, with a tag saying "keys are paths" or "keys are numbers".
+   - For a JSON tool, two tabs, **Fields** and **Outputs**. Fields lists each field that holds at least one new value, with the number of outputs it appears in, its new values, how many were referenced and the share. Core stores no other fields, so a field whose values are all short, or were all in the context already, is not listed. The list is sorted by new values and filters by All, Referenced and No visible reference. Fields whose keys vary are merged into one path, such as `files.*.lines.pct` or `rows.*[]`, with a tag saying "keys are paths" or "keys are numbers".
 
 **Open in Lifetime** opens the selected output's run on the Lifetime page, at the step where the output arrived, with the item selected.
 
@@ -60,10 +60,15 @@ Each output has exactly one outcome. They are never merged.
 |---|---|---|
 | Referenced, last at step N | At least one new value from the output was written again later | Filled blue |
 | No visible reference | The output had new values, and none was written again | Blue outline |
-| Nothing new to trace | The output had no new value of 4 or more characters | Grey |
-| Not known | The run did not record the agent's prompt, so what was new cannot be known | Dashed amber |
+| Nothing new to trace | Every value in the output was already in the context | Grey |
+| Not known | The context before the output is not known: the run did not record the agent's prompt, or the output arrived after a step that was not recorded | Dashed amber |
 
-A value counts as referenced when the agent writes it again in a later tool-call input or in its own output. The match is exact. The minimum length of 4 characters is fixed. The Lifetime page uses the same rule, so one matcher in `micromanage-core` serves both.
+## Values
+
+- A value is a path, an ID, a number or a code name of 4 or more characters. The minimum is fixed and stated in the help text. Line numbers such as 41, small counts and plain words such as "else" are not values.
+- An object key that is data counts as a value, by the same test that merges it into `*`. A coverage report keyed by file path, followed by an edit to that file, is a real reference. **This changes the rule in core** (`references.rs`) and needs a new summary version, so the app summarises every transcript again.
+- A value is new if the context did not hold it yet. It counts as referenced when the agent writes it again in a later tool-call input or in its own output. The match is exact.
+- The Lifetime page uses the same rule and the same unit, so one matcher in `micromanage-core` serves both. Both pages say "K of N values".
 
 The words are "no visible reference", never "unused", "wasted", "ignored" or "bloated", because an agent can use something without quoting it. Nothing is scored or ranked, and nothing is red or green.
 
@@ -99,11 +104,12 @@ Counts of outputs, sizes, dates, steps and new values are exact, and drawn in bl
 - **Custom-painted:** the share bars, the outcome bars, the sparklines, the weekly share chart with its definition markers, the progress bar and the drag handle.
 - **gpui-component:** the tables with their sorting, the tabs, the segmented buttons, the pickers, the resizable split pane and the tooltips.
 
-## Open questions
+## Decisions
 
-1. **Lines or values.** Lifetime counts referenced lines or fields ("6 of 212 fields"). This view counts new values. Both are correct, but the same output shows different units on the two pages.
-2. **How a progress count is scoped.** The design counts transcripts in the projects chosen in the picker. Settings counts all 214 transcript files.
-3. **The nav bar in these mockups still says Sign-off.** `main` has since renamed it Findings (`nav.findings`). The view should use the current nav.
+1. **Unit:** values, on both pages. The Lifetime boards say "6 of 48 values" for the same coverage report.
+2. **Progress count:** limited to the transcripts of the projects in the picker, as drawn. Settings still counts all 214 transcript files.
+3. **Nav bar:** use Findings (`nav.findings`). The mockups still say Sign-off.
+4. **Object keys:** counted as values when they are data, as described under Values.
 
 ## Sample data
 
