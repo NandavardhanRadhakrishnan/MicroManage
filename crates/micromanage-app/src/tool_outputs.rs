@@ -562,12 +562,14 @@ impl ToolOutputsView {
             }
         });
         let width = self.table_width.clone();
+        let view = cx.entity_id();
         let measure = canvas(
-            move |b, window, _| {
+            move |b, _, cx| {
                 let w = f32::from(b.size.width);
                 if (width.get() - w).abs() > 0.5 {
                     width.set(w);
-                    window.refresh();
+                    // A refresh alone draws this view from its cache.
+                    cx.notify(view);
                 }
             },
             |_, _, _, _| {},

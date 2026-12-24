@@ -12,6 +12,7 @@ use micromanage_core::tool_rollup::{Outcomes, Share, Week};
 use crate::format;
 use crate::history_chart::{Anchor, at, label, rect, stroke};
 use crate::theme::Tokens;
+use crate::tool_table::share_text;
 
 const WEEK: Ts = 7 * 86_400_000;
 
@@ -174,6 +175,7 @@ pub fn week_chart(
     let marks = marks.to_vec();
     let t = *t;
     let outputs_label = rust_i18n::t!("tools.week_outputs").to_string();
+    let unknown = rust_i18n::t!("tools.week_unknown").to_string();
     canvas(
         |_, _, _| (),
         move |b: Bounds<Pixels>, _, window, cx| {
@@ -185,7 +187,8 @@ pub fn week_chart(
             let top = axis_top(max);
             let y = |v: f64| TOP + PLOT_H * (1. - (v / top) as f32);
             let base = TOP + PLOT_H;
-            let pct = |v: f64| format!("{:.0}%", v * 100.);
+            // One decimal under 10 %, as the table shows: 2.5 %, not 2 %.
+            let pct = |v: f64| share_text(Share::Known(v));
             for v in [0., top / 2., top] {
                 window.paint_quad(fill(rect(o, Y_LABELS, y(v), w, 1.), t.rule));
                 if share {
@@ -268,6 +271,20 @@ pub fn week_chart(
                 }
             }
             if !share {
+                // The plot holds the notice in place of a line.
+                let plot = rect(o, Y_LABELS, TOP, w, PLOT_H);
+                window.paint_quad(fill(plot, t.soft_hl));
+                window.paint_quad(gpui::outline(plot, t.fill_hl, gpui::BorderStyle::Dashed));
+                label(
+                    &unknown,
+                    o,
+                    Y_LABELS + w / 2.,
+                    TOP + PLOT_H / 2.,
+                    Anchor::Centre,
+                    t.readout,
+                    window,
+                    cx,
+                );
                 return;
             }
             let points: Vec<Option<Point<Pixels>>> = (weeks.iter().enumerate())

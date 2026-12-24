@@ -1474,6 +1474,8 @@ tools:
     en: "All tools"
   n_tools:
     en: "%{count} tools"
+  n_tools_one:
+    en: "1 tool"
   o_sub:
     en: "%{date} · step %{step}"
   o_sub_tool:

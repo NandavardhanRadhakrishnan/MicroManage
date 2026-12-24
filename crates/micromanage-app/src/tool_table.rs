@@ -17,7 +17,7 @@ use crate::nav::SourceRequest;
 use crate::theme::tokens;
 use crate::tool_charts::{SparkScale, outcome_bar, share_bar, sparkline};
 use crate::tool_outputs::Shown;
-use crate::widgets::{ROW_GROUP, number};
+use crate::widgets::{ROW_GROUP, number, unknown_tag};
 
 /// The Referenced cell: a percentage, with one decimal under 10 %.
 pub fn share_text(s: Share) -> String {
@@ -277,10 +277,10 @@ impl TableDelegate for ToolRows {
                 .child(div().font_weight(gpui::FontWeight::BOLD).child(name))
                 .child(
                     div().text_color(t.ink_muted).child(
-                        t!(
-                            "tools.n_tools",
-                            count = format::count(self.rows.len() as u64 - 1)
-                        )
+                        match self.rows.len() - 1 {
+                            1 => t!("tools.n_tools_one"),
+                            n => t!("tools.n_tools", count = format::count(n as u64)),
+                        }
                         .to_string(),
                     ),
                 )
@@ -318,7 +318,8 @@ impl TableDelegate for ToolRows {
                             false,
                             t,
                         )),
-                    _ => div().text_color(t.ink_muted).child(text),
+                    Share::NotKnown => div().flex().child(unknown_tag(text, t)),
+                    Share::NothingNew => div().text_color(t.ink_muted).child(text),
                 };
                 div()
                     .w_full()

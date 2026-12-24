@@ -22,7 +22,7 @@ use crate::theme::{Text, TextStyle, Tokens, tokens};
 use crate::tool_charts::{outcome_bar, outcome_counts, outcome_mark, share_bar, week_chart};
 use crate::tool_outputs::{Shown, ToolOutputsView};
 use crate::tool_table::share_text;
-use crate::widgets::{ButtonKind, ROW_GROUP, button, heading, number, segmented};
+use crate::widgets::{ButtonKind, ROW_GROUP, button, heading, number, segmented, unknown_tag};
 
 /// Outputs listed before "N more outputs".
 pub(crate) const LISTED: usize = 100;
@@ -241,15 +241,20 @@ impl ToolOutputsView {
             Share::NotKnown => t!("tools.d_share_unknown").to_string(),
             Share::NothingNew => t!("tools.oc_nothing").to_string(),
         };
-        let share_line = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .text(Text::Data)
-            .text_color(t.hint)
-            .child(diamond_icon(t))
-            .child(share_line);
-        let small = (n > 0 && n < FEW).then(|| {
+        let share_line = if share == Share::NotKnown {
+            div().flex().child(unknown_tag(share_line, t))
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text(Text::Data)
+                .text_color(t.hint)
+                .child(diamond_icon(t))
+                .child(share_line)
+        };
+        // Only a share that is known comes from somewhere.
+        let small = (n > 0 && n < FEW && matches!(share, Share::Known(_))).then(|| {
             let values = format::count(row.new_values);
             let text = match n {
                 1 => t!("tools.small_note_one", values = values),
@@ -300,13 +305,7 @@ impl ToolOutputsView {
             .flex_col()
             .gap(px(6.))
             .child(week_head)
-            .child(week_chart(&row.weeks, &s.marks, known, t))
-            .children((!known).then(|| {
-                div()
-                    .text(Text::Data)
-                    .text_color(t.ink_muted)
-                    .child(t!("tools.week_unknown").to_string())
-            }));
+            .child(week_chart(&row.weeks, &s.marks, known, t));
         let list = self.render_list(s, row, json, cx);
         div()
             .id("tools-detail")
@@ -519,20 +518,32 @@ impl ToolOutputsView {
             );
             let (before, referenced, after) =
                 of_parts(u64::from(sum.referenced), u64::from(sum.new_values));
-            let values = div()
-                .flex()
-                .whitespace_nowrap()
-                .child(before)
-                .child(div().text_color(t.hint).child(referenced))
-                .child(after);
+            let unknown = sum.outcome == OutputOutcome::NotKnown;
+            // Without the context before it, no value can be told new.
+            let values = if unknown {
+                div().child("–")
+            } else {
+                div()
+                    .flex()
+                    .whitespace_nowrap()
+                    .child(before)
+                    .child(div().text_color(t.hint).child(referenced))
+                    .child(after)
+            };
             let mark = outcome_index(sum.outcome);
-            let outcome = div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_color(if mark < 2 { t.hint } else { t.ink })
-                .child(outcome_mark(mark, t).size(px(10.)).flex_none())
-                .child(div().flex_1().min_w_0().child(outcome_text(sum.outcome)));
+            let outcome = if unknown {
+                div()
+                    .flex()
+                    .child(unknown_tag(outcome_text(sum.outcome), t))
+            } else {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_color(if mark < 2 { t.hint } else { t.ink })
+                    .child(outcome_mark(mark, t).size(px(10.)).flex_none())
+                    .child(div().flex_1().min_w_0().child(outcome_text(sum.outcome)))
+            };
             let selected = self.detail.output == Some(k);
             let line = cols(
                 run.into_any_element(),
