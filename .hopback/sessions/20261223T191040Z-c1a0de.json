@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "20261223T191040Z-c1a0de",
+  "project_id": "b962cd9c-f288-48ce-b657-fb99a8cf26b4",
+  "role": "build",
+  "agent": "claude-code",
+  "name": "hopback build: sprint from T-61",
+  "objective_task_id": "T-61",
+  "status": "active",
+  "launched": false,
+  "started_at": "2026-12-23T19:10:40.1317690Z",
+  "checkpoints": [
+    {
+      "at": "2026-12-23T19:24:56.7615000Z",
+      "file": "sessions/20261223T191040Z-c1a0de.checkpoint-1.md"
+    },
+    {
+      "at": "2026-12-23T19:51:43.6073760Z",
+      "file": "sessions/20261223T191040Z-c1a0de.checkpoint-2.md"
+    },
+    {
+      "at": "2026-12-23T20:01:48.8116970Z",
+      "file": "sessions/20261223T191040Z-c1a0de.checkpoint-3.md"
+    },
+    {
+      "at": "2026-12-23T20:12:26.9914470Z",
+      "file": "sessions/20261223T191040Z-c1a0de.checkpoint-4.md"
+    }
+  ]
+}

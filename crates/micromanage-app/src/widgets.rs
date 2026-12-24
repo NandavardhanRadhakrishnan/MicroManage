@@ -234,11 +234,10 @@ pub fn number(
     };
     let lines = counted_lines(&req.sources);
     let (ink, label, board) = (t.ink, t.label, t.board);
-    let tip = t!(
-        "runs.details_lines",
-        count = crate::format::count(lines as u64)
-    )
-    .to_string();
+    let tip = match lines {
+        1 => t!("runs.details_line").to_string(),
+        n => t!("runs.details_lines", count = crate::format::count(n as u64)).to_string(),
+    };
     let id = id.into();
     let ring = t.readout;
     let on_enter = req.clone();

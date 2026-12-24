@@ -120,7 +120,7 @@ fn json_values(v: &Json) -> Vec<(String, String)> {
 }
 
 /// Every string and number in `v`.
-fn strings(v: &Json) -> Vec<String> {
+pub(crate) fn strings(v: &Json) -> Vec<String> {
     let mut out = Vec::new();
     walk(v, &mut String::new(), &mut |_, s| out.push(s.to_string()));
     out
@@ -151,7 +151,7 @@ struct Filed {
 
 /// Every value of one agent, each with a number.
 #[derive(Clone, Default)]
-struct Vocabulary {
+pub(crate) struct Vocabulary {
     values: Vec<Arc<str>>,
     ids: HashMap<Arc<str>, u32>,
     runs: HashMap<String, Filed>,
@@ -159,7 +159,7 @@ struct Vocabulary {
 
 impl Vocabulary {
     /// The same text always gets the same number.
-    fn add(&mut self, value: &str) -> u32 {
+    pub(crate) fn add(&mut self, value: &str) -> u32 {
         if let Some(&id) = self.ids.get(value) {
             return id;
         }
@@ -186,7 +186,7 @@ impl Vocabulary {
 
     /// The values that appear whole in `text`, each once, in order of first
     /// appearance. Whole: no run of `text` crosses the value's start or end.
-    fn find(&self, text: &str) -> Vec<u32> {
+    pub(crate) fn find(&self, text: &str) -> Vec<u32> {
         let all: Vec<Range<usize>> = runs(text).collect();
         let crossed = |at: usize| {
             let i = all.partition_point(|r| r.end <= at);
@@ -216,7 +216,7 @@ impl Vocabulary {
     }
 
     /// The values that appear whole in any of `texts`, each once.
-    fn find_all(&self, texts: &[impl AsRef<str>]) -> Vec<u32> {
+    pub(crate) fn find_all(&self, texts: &[impl AsRef<str>]) -> Vec<u32> {
         let mut seen = HashSet::new();
         let found = texts.iter().flat_map(|t| self.find(t.as_ref()));
         found.filter(|id| seen.insert(*id)).collect()
@@ -422,6 +422,77 @@ impl<'a> Reading<'a> {
         keys(v, &mut out);
         self.texts.extend(out.into_iter().map(Cow::from));
     }
+}
+
+/// Every value of a message's text by the text rule, with its line, counted
+/// from 1, and its bytes in `text`, in order.
+pub(crate) fn text_values(text: &str) -> Vec<(String, u32, Range<usize>)> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, line) in text.split('\n').enumerate() {
+        for r in runs(line).filter(|r| is_value(&line[r.clone()])) {
+            out.push((
+                line[r.clone()].to_string(),
+                i as u32 + 1,
+                start + r.start..start + r.end,
+            ));
+        }
+        start += line.len() + 1;
+    }
+    out
+}
+
+/// The texts of an item that can hold a value, each with its line or field
+/// when the item is one text. An agent's calls are left out of its output,
+/// because the handoff view counts a call's input as part of its result.
+pub(crate) fn placed_texts(kind: &ItemKind, content: Content) -> Vec<(Option<Place>, String)> {
+    let mut out = Vec::new();
+    let one_text = matches!(
+        kind,
+        ItemKind::ToolResult { .. } | ItemKind::Message(_) | ItemKind::Note
+    );
+    let text = |text: &str, out: &mut Vec<_>| {
+        for (i, line) in text.split('\n').enumerate() {
+            let place = one_text.then_some(Place::Line(i as u32 + 1));
+            out.push((place, line.to_string()));
+        }
+    };
+    let json = |v: &Json, fields: bool, out: &mut Vec<_>| {
+        walk(v, &mut String::new(), &mut |field, s| {
+            let place = fields.then(|| Place::Field(field.to_string()));
+            out.push((place, s.to_string()));
+        });
+        let mut k = Vec::new();
+        keys(v, &mut k);
+        out.extend(k.into_iter().map(|k| (None, k)));
+    };
+    match content {
+        Content::System(blocks) => {
+            for t in blocks.iter().filter_map(|b| b["text"].as_str()) {
+                text(t, &mut out);
+            }
+        }
+        Content::Tools(tools) => tools.iter().for_each(|t| json(t, false, &mut out)),
+        Content::Blocks(blocks) => {
+            for b in blocks.iter().map(|b| &b.value) {
+                match b["type"].as_str() {
+                    Some(t @ ("text" | "thinking")) => {
+                        text(b[t].as_str().unwrap_or_default(), &mut out)
+                    }
+                    Some("tool_addition" | "tool_removal") => json(&b["tool"], false, &mut out),
+                    Some("tool_result") => {
+                        let t = result_text(&b["content"]);
+                        match self::json(&t) {
+                            Some(v) => json(&v, one_text, &mut out),
+                            None => text(&t, &mut out),
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Whether the item was in the transcript before `step` began.

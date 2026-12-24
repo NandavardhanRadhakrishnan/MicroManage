@@ -14,8 +14,10 @@ use gpui::{
     Styled, Subscription, Task, UniformListScrollHandle, Window, div, px,
 };
 use micromanage_core::breakdown::{RunBreakdown, breakdown};
+use micromanage_core::handoff::Handoff;
 use micromanage_core::index::Index;
 use micromanage_core::lifetime_page::{LifetimePage, Recorded, load_page};
+use micromanage_core::page_flags::{PageFlag, find, page_flags};
 use micromanage_core::prices::default_table;
 use micromanage_core::run::Session;
 use micromanage_core::source::{LineRef, Source, SourceRole};
@@ -23,6 +25,7 @@ use rust_i18n::t;
 
 use crate::detail_pane::{DetailEvent, DetailPane};
 use crate::format;
+use crate::lifetime_handoff::{Handoffs, agent_handoffs};
 use crate::lifetime_items::{Cols, ROW_H};
 use crate::lifetime_motion::{Change, Motion, centred};
 use crate::lifetime_open::{Opened, after_close};
@@ -38,6 +41,10 @@ pub struct Data {
     pub run: RunBreakdown,
     pub page: LifetimePage,
     pub agent: usize,
+    /// The messages this agent received or sent, with its children's.
+    pub handoffs: Vec<Handoff>,
+    /// Delegation flags on this agent's calls, in step order.
+    pub flags: Vec<PageFlag>,
 }
 
 impl Data {
@@ -50,11 +57,15 @@ impl Data {
             return Ok(None);
         };
         let page = load_page(&session, agent)?;
+        let handoffs = agent_handoffs(&session, agent);
+        let flags = page_flags(&session, &run, &page, agent);
         Ok(Some(Data {
             session,
             run,
             page,
             agent,
+            handoffs,
+            flags,
         }))
     }
 
@@ -111,6 +122,8 @@ pub(crate) enum Side {
     Output,
     /// An item's line, or a call.
     Detail,
+    /// A flag's two calls, one above the other.
+    Both,
     /// The selected item, with its references.
     Item,
     /// A line opened from `Item`.
@@ -232,7 +245,14 @@ pub struct LifetimeView {
     pub(crate) detail: Entity<DetailPane>,
     pub(crate) prompt: UniformListScrollHandle,
     pub(crate) card: ScrollHandle,
+    /// The handoff view, in place of the items and the side.
+    pub(crate) handoff: Option<Handoffs>,
+    /// The selected flag, as an index into `Data::flags`.
+    pub(crate) flag: Option<usize>,
+    /// The flag's earlier call, above `detail` in `Side::Both`.
+    pub(crate) detail_first: Entity<DetailPane>,
     _detail: Subscription,
+    _detail_first: Subscription,
     _load: Task<()>,
 }
 
@@ -243,6 +263,7 @@ impl LifetimeView {
         title: String,
         agent: usize,
         step: Option<usize>,
+        flag: Option<(String, String)>,
         cx: &mut Context<Self>,
     ) -> Self {
         let id = session_id.clone();
@@ -271,8 +292,14 @@ impl LifetimeView {
                             .0
                             .get(&(v.session_id.clone(), agent))
                             .copied();
+                        let asked = flag.as_ref().and_then(|(a, b)| find(&d.flags, a, b));
+                        let step = asked.map(|i| d.flags[i].step).or(step);
                         (v.step, v.item) =
                             restored(step, kept, d.page.life.steps.len(), d.page.rows.len());
+                        v.flag = asked;
+                        if v.title.is_empty() {
+                            v.title = run_title(&d.session);
+                        }
                         v.rows = Arc::new(v.order.rows(&d.page));
                         v.load = Load::Ready(Arc::new(d));
                         v.keep(cx);
@@ -286,6 +313,12 @@ impl LifetimeView {
         });
         let detail = cx.new(|_| DetailPane::new());
         let detail_sub = cx.subscribe(&detail, |v, _, e: &DetailEvent, cx| {
+            if let DetailEvent::Close = e {
+                v.show(after_close(v.side), cx);
+            }
+        });
+        let detail_first = cx.new(|_| DetailPane::new());
+        let first_sub = cx.subscribe(&detail_first, |v, _, e: &DetailEvent, cx| {
             if let DetailEvent::Close = e {
                 v.show(after_close(v.side), cx);
             }
@@ -314,7 +347,11 @@ impl LifetimeView {
             detail,
             prompt: UniformListScrollHandle::new(),
             card: ScrollHandle::new(),
+            handoff: None,
+            flag: None,
+            detail_first,
             _detail: detail_sub,
+            _detail_first: first_sub,
             _load: load,
         }
     }
@@ -348,6 +385,7 @@ impl LifetimeView {
     pub fn select_step(&mut self, step: usize, cx: &mut Context<Self>) {
         if self.step != step {
             self.card.set_offset(gpui::point(px(0.), px(0.)));
+            self.flag = None;
         }
         self.step = step;
         self.hover = None;
@@ -433,8 +471,12 @@ impl LifetimeView {
         self.scroll_x = self.cols.scroll;
     }
 
-    /// Esc: closes the pane, then clears the item. False when neither is there.
+    /// Esc: closes the handoff view or the pane, then clears the item. False
+    /// when none is there.
     pub fn close(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.close_handoff(cx) {
+            return true;
+        }
         if self.side != Side::Card {
             self.show(after_close(self.side), cx);
             return true;
@@ -442,6 +484,11 @@ impl LifetimeView {
         let had = self.item.take().is_some();
         if had {
             self.keep(cx);
+            cx.notify();
+            return true;
+        }
+        let had = self.flag.take().is_some();
+        if had {
             cx.notify();
         }
         had
@@ -451,6 +498,11 @@ impl LifetimeView {
     pub(crate) fn show(&mut self, side: Side, cx: &mut Context<Self>) {
         self.side = side;
         cx.notify();
+    }
+
+    /// The run's title, for pages opened from this one.
+    pub(crate) fn title_of(&self) -> String {
+        self.title.clone()
     }
 
     pub(crate) fn subject(&self, d: &Data) -> String {
@@ -514,6 +566,7 @@ impl LifetimeView {
                 title: self.title.clone(),
                 agent: parent,
                 step: d.page.spawned_at.as_ref().map(|s| s.step),
+                flag: None,
             };
             row = row.child(slash()).child(
                 link("life-parent", d.agent_name(parent))
@@ -611,19 +664,7 @@ impl LifetimeView {
         let t = tokens(cx);
         let crumbs = self.crumbs(d, cx);
         let (id, title, agent) = (self.session_id.clone(), self.title.clone(), self.agent);
-        let inspector = d
-            .filter(|d| d.session.agents[agent].agent_id.is_some())
-            .map(|_| {
-                let id = id.clone();
-                button(
-                    "life-inspector",
-                    t!("delegation.title"),
-                    ButtonKind::Outline,
-                    true,
-                    t,
-                    move |_, _, cx| nav::go(Page::Inspector(id.clone(), agent, None), cx),
-                )
-            });
+        let stepper = d.and_then(|d| self.flag_stepper(d, cx));
         div()
             .flex_none()
             .flex()
@@ -638,7 +679,7 @@ impl LifetimeView {
                     .child(crumbs)
                     .children(d.map(|d| self.facts(d, t))),
             )
-            .children(inspector)
+            .children(stepper)
             .child(button(
                 "life-timeline",
                 t!("delegation.show_in_timeline"),
@@ -759,6 +800,9 @@ impl Render for LifetimeView {
         if d.page.life.steps.is_empty() {
             return page.child(message(t!("life.no_steps").to_string()));
         }
+        if self.handoff.is_some() {
+            return page.child(self.render_handoff(&d, cx));
+        }
         self.place_cols(d.page.life.steps.len());
         // This frame draws where a motion ended, so only a running one needs
         // another.
@@ -771,6 +815,7 @@ impl Render for LifetimeView {
             Side::Card => LIFETIME_STEP,
             _ => LIFETIME_PANE,
         };
+        let bar = self.flag_bar(&d, cx);
         let items = split.other(div()).h_full().child(self.render_items(&d, cx));
         let side = split
             .sized(panel(t), cx)
@@ -788,7 +833,17 @@ impl Render for LifetimeView {
                 px(0.),
             ),
         )
+        .children(bar)
     }
+}
+
+/// The run's first user message, for a page opened without a title.
+fn run_title(s: &Session) -> String {
+    let first = s.agents[0].transcript.user_messages().next();
+    first.map_or_else(
+        || s.session_id.clone(),
+        |m| format::one_line(&m.text).to_string(),
+    )
 }
 
 #[cfg(test)]

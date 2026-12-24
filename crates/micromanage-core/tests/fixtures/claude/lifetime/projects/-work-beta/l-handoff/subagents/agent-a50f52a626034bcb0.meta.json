@@ -1,0 +1,11 @@
+{
+  "agentType": "reviewer",
+  "isBuiltIn": false,
+  "description": "Review limits",
+  "toolUseId": "toolu_d52e8eb0cd789469c54ac2e8",
+  "spawnDepth": 1,
+  "requestShape": "background",
+  "requestNonInteractive": true,
+  "pickedEffortModel": "claude-sonnet-5-5",
+  "finished": true
+}

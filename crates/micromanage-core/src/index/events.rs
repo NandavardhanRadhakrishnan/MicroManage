@@ -27,7 +27,7 @@ fn origin_name(o: &Origin) -> String {
         Origin::Human => "human".into(),
         Origin::Coordinator => "coordinator".into(),
         Origin::TaskNotification { .. } => "task-notification".into(),
-        Origin::Peer => "peer".into(),
+        Origin::Peer { .. } => "peer".into(),
         Origin::Meta => "meta".into(),
         Origin::Other(k) => k.clone(),
     }

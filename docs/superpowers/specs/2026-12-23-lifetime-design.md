@@ -180,6 +180,15 @@ Every number and match carries its `Source` lines. The app computes nothing.
 - MCP tools are separate tools by full name.
 - The view itself is not designed yet and needs a short design round first.
 
+As built (T-59):
+
+- `tool_output::summaries` reads each `ToolResult` item of a Lifetime. Its counts are the item's own `Trace`, so a summary and the Lifetime page cannot disagree. Its line is the item's first source line.
+- Three tables: `output_files` (one row per transcript file, with the size, modification time and rule version it was made from), `tool_outputs` and `output_fields`. A schema change keeps them, because each file is checked on its own. Files that leave the index lose their rows.
+- A file that cannot be read is stored with its error and counts as done and failed. It is not retried until it changes.
+- `Index::output_progress` counts files, not outputs, because the number of outputs in a file is not known until it is read. The view should say "N of M transcripts summarised" and name the failed ones.
+- The pass runs on its own thread after each snapshot is in, one file at a time. After each file it rests as long as the file took, so it uses at most half of one core. A refresh stops it after the file being written, and the next snapshot starts it again.
+- Measured on 4,650 copied fixture files (56 MB): indexed startup had a median of 107–110 ms with full tables and 107–122 ms with empty ones. The pass took 1.4 s without rests and 6.0 s with them, and reading all 3,600 summaries back took 12 ms.
+
 ## Differences from the design files
 
 `docs/design/lifetime.md` stands, except:

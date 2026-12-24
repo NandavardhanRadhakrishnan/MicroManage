@@ -8,19 +8,17 @@ flowchart TD
   R[Runs] -->|Open run| B[Run breakdown]
   R -->|Unparsed tag| U[Unparsed reason]
   B -->|Agent name| L[Lifetime]
-  L -->|Delegation inspector, for a subagent| D[Delegation inspector]
   L -->|Show in timeline| B
-  V -->|Delegation inspector on a flag occurrence| D
-  D -->|Show in timeline| B
+  V -->|Open the flagged call, on a flag occurrence| L
   A[Agents] -->|Open run| B
   A -->|Definition version| C[Before / after]
   C -->|Dot| B
   Q[Search] -->|Open run| B
-  B & L & D & A & C & Q & F -->|Any number| V[Source view]
+  B & L & A & C & Q & F -->|Any number| V[Source view]
   V -->|Back or Esc| P[Previous screen, selection kept]
 ```
 
-The six tabs are always visible: Findings, Runs, Agents, Before / after, Search, Settings. The Lifetime page, the delegation inspector and the source view keep the tab they were opened from. Show in timeline, on the Lifetime page and in the inspector, selects that agent. When its run is already open, it goes back to that run and keeps the zoom.
+The six tabs are always visible: Findings, Runs, Agents, Before / after, Search, Settings. The Lifetime page and the source view keep the tab they were opened from. Show in timeline, on the Lifetime page, selects that agent. When its run is already open, it goes back to that run and keeps the zoom.
 
 ## A number opens its transcript lines
 
@@ -53,7 +51,6 @@ Bars, heatmap cells, histogram bars and dots behave the same way. A click opens 
 | Run breakdown | Details of a selected bar open in the [detail pane](#line-detail-pane) on the right |
 | Agent history | Trend is the second tab. The four most different attributes show first, then "Show 5 more". The panel on the right is always there: with nothing selected it says how to select and shows the quartile cut points (D-7), so the charts never change size. |
 | Before / after | Choose a project, group, file and two commits with runs. Agent files filter a mixed group to that definition. CLAUDE.md includes the entire scoped group. The latest two commits are selected initially. Opening a version from Agents pairs it with its predecessor or, for the earliest version, its successor. Time and tool calls are tabs beside tokens. “Show runs” lists unknown versions separately. Select a dot or an unknown run to open the run breakdown. |
-| Delegation inspector | The other call behind a flag appears in the bar at the bottom when the flag is selected |
 | Search | Fields other than the first three start closed |
 
 ## Selection
@@ -105,9 +102,22 @@ A selection is shared by the heatmap, the trend and the runs table, and it stays
 | Arrival, Size | Sorts the rows. The selected item stays in view. With no item selected, Size starts at the largest item and Arrival at the first item new at the step. |
 | Scroll | Moves through the items |
 | Shift+scroll, or scroll sideways | Moves through the steps when they do not all fit |
-| Esc, or Close | Closes what is in the step card's place. A second Esc clears the item, a third goes back. |
+| Esc, or Close | Closes the handoff view or what is in the step card's place. A second Esc clears the item, a third goes back. |
 | Backspace | Goes back one page |
+| Click a link under Handoff in the step card, or B | Opens the handoff view in place of the items and the step card. B opens the brief: the agent's own when it is a subagent, or its first child's. |
+| Brief, Follow-up, Handback 1 | Switches the message. Each opens with the sender's items and the receiver's whole lifetime. |
+| Hover a sender's row | Lights its lines and dims the others. The tooltip lists each shared value, where it is in the item and in the message, and the receiver's steps that used it. |
+| Hover a value, in the message or under Shared values | Lights the sender's items that hold it |
+| Hover an entry under Found again | Lights the call on both sides. The tooltip gives each side's step and the characters read again. |
+| Linked, All | Above 40 sender steps only. Linked shows the items with a line and folds the rest into gap rows. All shows every item. |
+| Open <agent> at step N | Opens that agent's Lifetime page at the step |
+| ◂ Flag N of M ▸ in the header, or [ and ] | Selects the previous or next flag and moves to the step that made the agent's call. With no flag selected, the stepper says how many there are, and ] starts at the first. |
+| A flag beside a call in the step card | Selects that flag |
+| View both calls, in the flag bar | Opens the flag's two calls one above the other, the earlier on top. Close or Esc goes back to the step card. |
+| Open the flagged call, in a finding's "Why this was flagged" | Opens the flagged agent's Lifetime page at the flag |
 
+- A selected flag shows the flag bar under the items: its kind, the flagged call, what the flag means, both calls with their agents and times, and View both calls. It closes when the step changes, and with Esc after the item is cleared.
+- The flags on a page are those with a call made at one of its steps, and those with the call that spawned the agent, which are at step 1.
 - When the step changes, Prompt and Output follow it. An opened item or call closes, and so does Prompt when the new step's prompt was not recorded.
 - Each agent keeps its step and item while the app is open. An agent opens at step 1 the first time.
 
@@ -194,13 +204,14 @@ Use Cmd in place of Ctrl on macOS. The shortcuts panel behind "?" is not drawn.
 | J, K | Next, previous step | Lifetime |
 | O | Open the selected item | Lifetime |
 | S | Switch between Items and Stacked | Lifetime |
+| B | Open the brief in the handoff view | Lifetime |
 | Backspace | Back one page, without closing a pane first | Any page opened from another |
 | Space | Select, or expand | Sign-off, search |
 | F, O | Mark finished, open anyway | Sign-off |
 | Left, Right | Collapse, expand an agent | Timeline |
 | F | Fit the selection | Timeline |
 | +, −, 0 | Zoom in, zoom out, fit the run | Timeline |
-| [, ] | Previous, next flag | Delegation inspector |
+| [, ] | Previous, next flag | Lifetime |
 | / | Edit the query | Search |
 | N, P | Next, previous match | Source view |
 | C | Copy path and lines | Source view |

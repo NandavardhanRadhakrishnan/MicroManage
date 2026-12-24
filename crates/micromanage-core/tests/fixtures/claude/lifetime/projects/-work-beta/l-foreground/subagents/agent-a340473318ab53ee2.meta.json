@@ -1,0 +1,11 @@
+{
+  "agentType": "job-apply",
+  "isBuiltIn": false,
+  "description": "Apply to Acme",
+  "toolUseId": "toolu_28f1d73d19aa32a0d894fc5d",
+  "spawnDepth": 1,
+  "requestShape": "foreground",
+  "requestNonInteractive": true,
+  "pickedEffortModel": "claude-sonnet-5-5",
+  "finished": true
+}

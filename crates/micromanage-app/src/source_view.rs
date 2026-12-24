@@ -365,7 +365,7 @@ impl SourceView {
                 let session = event.session.clone();
                 let agent = link.agent;
                 let pair = (link.call_id.clone(), link.other_id.clone());
-                let mut label = t!("delegation.title").to_string();
+                let mut label = t!("delegation.open").to_string();
                 if event.delegations.len() > 1 {
                     label.push_str(&format!(" - {}", event.points[i].agent));
                 }
@@ -377,7 +377,13 @@ impl SourceView {
                     t,
                     move |_, _, cx| {
                         nav::go(
-                            nav::Page::Inspector(session.clone(), agent, Some(pair.clone())),
+                            nav::Page::Lifetime {
+                                session_id: session.clone(),
+                                title: String::new(),
+                                agent,
+                                step: None,
+                                flag: Some(pair.clone()),
+                            },
                             cx,
                         )
                     },

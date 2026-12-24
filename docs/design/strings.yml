@@ -15,6 +15,8 @@ format:
 keys:
   mode:
     en: "S"
+  brief:
+    en: "B"
   page_back:
     en: "Backspace"
   find:
@@ -131,6 +133,8 @@ runs:
     en: "First prompt"
   details_lines:
     en: "%{count} lines"
+  details_line:
+    en: "1 line"
   title:
     en: "Runs"
   summary:
@@ -327,38 +331,20 @@ delegation:
     en: "[, ]"
   step:
     en: "Previous or next flag"
-  empty:
-    en: "Nothing recorded"
-  no_flags:
-    en: "No delegation flags"
   flags:
     en: "Flag %{n} of %{total}"
-  title:
-    en: "Delegation inspector"
-  brief:
-    en: "Brief"
-  actions:
-    en: "Actions"
-  handback:
-    en: "Handback"
-  follow_up:
-    en: "Follow-up at %{time}"
-  second_handback:
-    en: "Second handback at %{time}"
   flag_rediscovery:
     en: "Rediscovery"
   flag_sibling:
     en: "Sibling overlap"
   flag_repeated:
     en: "Repeated work"
-  event_handback:
-    en: "Handback to orchestrator"
-  event_message:
-    en: "Message from orchestrator"
   evidence_repeated:
     en: "%{child} made this call at %{child_time}. %{parent} made it again at %{parent_time}, %{gap} after the handback."
   view_both:
     en: "View both calls"
+  open:
+    en: "Open the flagged call"
   show_in_timeline:
     en: "Show in timeline"
 
@@ -777,6 +763,8 @@ shortcuts:
     en: "Next, previous step"
   open_item:
     en: "Open the selected item's line"
+  brief:
+    en: "Open the brief in the handoff view"
   page_back:
     en: "Back to the previous page"
   everywhere:
@@ -1050,6 +1038,8 @@ life:
     en: "Own output"
   kind_res:
     en: "Tool results"
+  kind_start:
+    en: "Subagents started"
   kind_hb:
     en: "Handbacks"
   kind_note:
@@ -1102,8 +1092,6 @@ life:
     en: "Last reference"
   col_refd:
     en: "Referenced"
-  col_inbrief:
-    en: "In the brief"
   col_again:
     en: "Found again"
   ev_brief:
@@ -1120,6 +1108,8 @@ life:
     en: "Context compacted"
   ev_hb_in:
     en: "Handback %{n} from %{agent}"
+  ev_hb_lost:
+    en: "Handback %{n} to %{agent}, never arrived"
   ev_sendmsg:
     en: "Follow-up to %{agent}"
   step_title:
@@ -1204,6 +1194,10 @@ life:
     en: "Spawned by %{agent} at step %{step}. Blue marks a value that also appears in the parent's context."
   back_parent:
     en: "Open %{agent} at step %{step}"
+  open_agent:
+    en: "Open %{agent}"
+  ho_not_arrived:
+    en: "Not in %{agent}'s transcript"
   refs_h:
     en: "Referenced later"
   in_line:
@@ -1226,6 +1220,8 @@ life:
     en: "This agent has no steps."
   read_failed:
     en: "The transcript could not be read: %{detail}"
+  item_changed:
+    en: "The transcript has changed since this page opened. Open the agent again to see it."
   unf_title:
     en: "%{agent} has not finished"
   cut_title:
@@ -1334,6 +1330,8 @@ life:
     en: "Shared values"
   in_items:
     en: "in %{count} items"
+  in_item_one:
+    en: "in 1 item"
   nr_items:
     en: "Other context items: not recorded"
   leg_arrived:
@@ -1368,8 +1366,6 @@ life:
     en: "%{agent}: in the item's name"
   ho_same:
     en: "Same call"
-  ho_none:
-    en: "No values shared with the other agent's context."
   ho_used:
     en: "%{agent}: in its calls at step %{steps}"
   ho_unused:
@@ -1388,12 +1384,8 @@ life:
     en: "step %{pstep} → step %{cstep}"
   panel_msg:
     en: "%{msg}, %{chars} chars"
-  panel_hint:
-    en: "%{count} values also appear in the context of %{agent}. Hover one to see where."
   panel_again_none:
     en: "Found again: no calls"
-  panel_hint_one:
-    en: "1 value also appears in the context of %{agent}. Hover it to see where."
   ho_tab_brief:
     en: "Brief"
   ho_tab_follow:
@@ -1406,8 +1398,36 @@ life:
     en: "the follow-up"
   ho_l_hb:
     en: "handback %{n}"
-  col_inbrief_m:
-    en: "In %{msg}"
+  used_at:
+    en: "used at step %{steps}"
+  col_passed:
+    en: "Passed on and used"
+  panel_passed:
+    en: "%{count} values from %{src}'s items are used later in %{dst}'s calls. Hover one to see where."
+  panel_passed_one:
+    en: "1 value from %{src}'s items is used later in %{dst}'s calls. Hover it to see where."
+  panel_passed_none:
+    en: "No value from %{src}'s items is used later in %{dst}'s calls."
   panel_again:
     en: "Found again: %{count} calls, %{chars} chars"
+  ho_tab_follow_n:
+    en: "Follow-up %{n}"
+  ho_from_field:
+    en: "%{agent}: field %{field} of this item"
+  ho_from_item:
+    en: "%{agent}: in this item"
+  ho_again_times:
+    en: "%{agent} made this call %{count} times before sending %{msg}."
+  ho_foot_two:
+    en: "Each value is an exact text match. That %{msg} took it from this item is a hint. Each value links its two newest items."
+  ho_nr:
+    en: "The context of %{agent} at step %{step} was not recorded, so the values of %{msg} cannot be traced to its items. Found again comes from the calls and is exact."
+  flag_one:
+    en: "1 flag"
+  flag_count:
+    en: "%{count} flags"
+  flag_at:
+    en: "At step %{step}"
+  ho_not_sent:
+    en: "The step of %{agent} that sent %{msg} could not be paired with it, so its context is not shown. The pair is made by order and checked by text."
 # <<< life

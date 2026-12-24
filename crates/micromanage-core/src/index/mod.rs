@@ -6,7 +6,10 @@
 //! Sign-off state lives here too and survives a schema rebuild.
 
 mod events;
+mod outputs;
 mod schema;
+
+pub use outputs::{OutputFile, OutputProgress, PassReport, StoredOutput, summarise_outputs};
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

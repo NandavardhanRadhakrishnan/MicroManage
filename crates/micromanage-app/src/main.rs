@@ -9,8 +9,9 @@ mod find;
 mod findings;
 mod format;
 mod history_chart;
-mod inspector;
 mod lifetime_axis;
+mod lifetime_flags;
+mod lifetime_handoff;
 mod lifetime_items;
 mod lifetime_marks;
 mod lifetime_motion;
@@ -114,8 +115,9 @@ mod tests {
             include_str!("history_chart.rs"),
             include_str!("format.rs"),
             include_str!("run_view.rs"),
-            include_str!("inspector.rs"),
             include_str!("lifetime_axis.rs"),
+            include_str!("lifetime_flags.rs"),
+            include_str!("lifetime_handoff.rs"),
             include_str!("lifetime_items.rs"),
             include_str!("lifetime_motion.rs"),
             include_str!("lifetime_stack.rs"),

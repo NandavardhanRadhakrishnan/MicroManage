@@ -63,18 +63,21 @@ pub enum Kind {
     Message,
     Output,
     Result,
+    /// The result of a call that started a subagent.
+    Started,
     Handback,
     Note,
 }
 
 impl Kind {
     /// From the bottom of a stack to the top.
-    pub const STACK: [Kind; 7] = [
+    pub const STACK: [Kind; 8] = [
         Kind::System,
         Kind::Tools,
         Kind::Note,
         Kind::Message,
         Kind::Result,
+        Kind::Started,
         Kind::Handback,
         Kind::Output,
     ];
@@ -140,9 +143,9 @@ pub struct StepFacts {
     /// Items whose `left` is this step, and their characters.
     pub left: Option<Left>,
     /// Characters per kind, in `Kind::STACK` order. `None` when not recorded.
-    pub kinds: Option<[u64; 7]>,
+    pub kinds: Option<[u64; 8]>,
     /// The part of `kinds` in items that are pale at this step.
-    pub pale: Option<[u64; 7]>,
+    pub pale: Option<[u64; 8]>,
     /// Characters from the start of this step's prompt to the end of the item
     /// the cache reached. `None` when the position is not known.
     pub reach_chars: Option<u64>,
@@ -217,12 +220,23 @@ impl<'a> Namer<'a> {
             .position(|a| a.agent_id.as_deref() == Some(id))
     }
 
+    /// This agent's subagent whose `SubagentHandback` call sent `report`.
+    fn agent_with_report(&self, report: &str) -> Option<usize> {
+        self.session.agents.iter().position(|a| {
+            a.parent == Some(self.agent)
+                && a.handbacks.iter().any(|u| {
+                    u.input_str("message")
+                        .is_some_and(|m| m == report || m.trim() == report.trim())
+                })
+        })
+    }
+
     fn result(&self, id: &str, tool: &str) -> (Kind, Name) {
         // Only the result of an Agent or Task call has a launch.
         let launch = self.results.get(id).and_then(|r| r.agent.as_ref());
         if let Some((l, i)) = launch.and_then(|l| Some((l, self.agent_with_id(&l.agent_id)?))) {
             return if l.is_async {
-                (Kind::Result, Name::Started { agent: i })
+                (Kind::Started, Name::Started { agent: i })
             } else {
                 (Kind::Handback, Name::Handback { from: i })
             };
@@ -246,6 +260,11 @@ impl<'a> Namer<'a> {
         }
         if let Origin::TaskNotification { task_id: Some(id) } = origin
             && let Some(from) = self.agent_with_id(id)
+        {
+            return (Kind::Handback, Name::Handback { from });
+        }
+        if let Origin::Peer { report: Some(r) } = origin
+            && let Some(from) = self.agent_with_report(r)
         {
             return (Kind::Handback, Name::Handback { from });
         }
@@ -373,7 +392,7 @@ fn recorded(session: &Session, agent: usize, life: &Lifetime) -> Recorded {
 }
 
 /// Characters per kind at a step, of the rows that `counts` takes.
-fn kinds(step: &Step, rows: &[Row], counts: impl Fn(&Row) -> bool) -> Option<[u64; 7]> {
+fn kinds(step: &Step, rows: &[Row], counts: impl Fn(&Row) -> bool) -> Option<[u64; 8]> {
     let items = &step.context.as_ref().ok()?.items;
     Some(Kind::STACK.map(|k| {
         let rows = items.iter().map(|&i| &rows[i]);
@@ -494,7 +513,11 @@ fn unfinished(session: &Session, agent: usize, steps: &[StepFacts]) -> Option<Un
 
 /// Reads the agent's transcript file again, as [`lifetime::load`] does.
 pub fn load_page(session: &Session, agent: usize) -> std::io::Result<LifetimePage> {
-    let life = lifetime::load(session, agent)?;
+    Ok(page_of(session, agent, lifetime::load(session, agent)?))
+}
+
+/// The page of a lifetime already built.
+pub(crate) fn page_of(session: &Session, agent: usize, life: Lifetime) -> LifetimePage {
     let namer = Namer::new(session, agent);
     let recorded = recorded(session, agent, &life);
     let rows = match recorded {
@@ -518,7 +541,7 @@ pub fn load_page(session: &Session, agent: usize) -> std::io::Result<LifetimePag
         let steps = life.steps.iter().enumerate();
         steps.filter(|(_, s)| has(s)).map(|(i, _)| i).collect()
     };
-    Ok(LifetimePage {
+    LifetimePage {
         cuts: marked(|s| s.cache.cut),
         compactions: marked(|s| !s.compactions.is_empty()),
         peak: peak.cloned(),
@@ -530,7 +553,7 @@ pub fn load_page(session: &Session, agent: usize) -> std::io::Result<LifetimePag
         recorded,
         steps,
         life,
-    })
+    }
 }
 
 impl LifetimePage {
@@ -697,6 +720,13 @@ pub(crate) mod tests {
                 Name::Handback { from: 1 }
             ]
         );
+        // A start has its own kind, so its own colour.
+        for r in &p.rows {
+            assert_eq!(
+                matches!(r.name, Name::Started { .. }),
+                r.kind == Kind::Started
+            );
+        }
         let child = page("s-background", 1);
         assert_eq!(count_of(&child, &Name::Brief { from: 0 }), 1);
         assert_eq!(count_of(&child, &Name::FollowUp { from: 0 }), 1);

@@ -223,7 +223,7 @@ All types derive `Debug` and `PartialEq`.
 |---|---|---|
 | System, Tools | System, Tools | the same |
 | Result of an `Agent` or `Task` call, `is_async` false | Handback | `Handback`, when `agent_id` is in the session |
-| The same, `is_async` true | Result | `Started` |
+| The same, `is_async` true | Started (its own colour, `k-start`) | `Started` |
 | Any other tool result, or an agent not in the session | Result | `Call` with `call_target`. An unknown call has an empty target. |
 | `Message` whose `message` is the agent's `brief` line, in a subagent with a parent | Message | `Brief` |
 | `Message(Coordinator)` otherwise, with a parent | Message | `FollowUp` |

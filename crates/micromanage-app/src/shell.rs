@@ -38,6 +38,7 @@ actions!(
         FitSelection,
         OpenRun,
         ToggleMode,
+        OpenBrief,
         NextMatch,
         CopyPath,
         Find,
@@ -94,6 +95,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("f", FitSelection, Some(NOT_TYPING)),
         KeyBinding::new("o", OpenRun, Some(NOT_TYPING)),
         KeyBinding::new("s", ToggleMode, Some(NOT_TYPING)),
+        KeyBinding::new("b", OpenBrief, Some(NOT_TYPING)),
         KeyBinding::new("n", NextMatch, Some(NOT_TYPING)),
         KeyBinding::new("c", CopyPath, Some(NOT_TYPING)),
         KeyBinding::new("?", Help, Some(NOT_TYPING)),
@@ -122,7 +124,6 @@ pub fn bind_keys(cx: &mut App) {
 
 enum Shown {
     Lifetime(Entity<LifetimeView>),
-    Inspector(Entity<crate::inspector::Inspector>),
     Run(Entity<RunView>),
     Source(Entity<SourceView>),
 }
@@ -226,19 +227,16 @@ impl Shell {
                 let v = cx.new(|cx| RunView::new(store, session_id, title, agent, cx));
                 self.stack.push(Shown::Run(v));
             }
-            Page::Inspector(id, agent, pair) => {
-                let index = self.store.read(cx).index();
-                let v = cx.new(|cx| crate::inspector::Inspector::new(index, id, agent, pair, cx));
-                self.stack.push(Shown::Inspector(v));
-            }
             Page::Lifetime {
                 session_id,
                 title,
                 agent,
                 step,
+                flag,
             } => {
                 let index = self.store.read(cx).index();
-                let v = cx.new(|cx| LifetimeView::new(index, session_id, title, agent, step, cx));
+                let v =
+                    cx.new(|cx| LifetimeView::new(index, session_id, title, agent, step, flag, cx));
                 self.stack.push(Shown::Lifetime(v));
             }
             Page::Source(req) => {
@@ -285,10 +283,6 @@ impl Shell {
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.take().is_some() || std::mem::take(&mut self.help) {
             window.focus(&self.focus, cx);
-        } else if let Some(Shown::Inspector(v)) = self.stack.last()
-            && v.update(cx, |v, cx| v.close(cx))
-        {
-            // Keep the inspection open while dismissing evidence.
         } else if let Some(l) = self.lifetime()
             && l.update(cx, |l, cx| l.close(cx))
         {
@@ -385,11 +379,12 @@ impl Shell {
             line(k("keys.help"), k("shortcuts.show")).into_any_element(),
         ];
         let here = match (self.stack.last(), self.tab) {
-            (Some(Shown::Inspector(_)), _) => vec![(k("delegation.keys"), k("delegation.step"))],
             (Some(Shown::Lifetime(_)), _) => vec![
                 (k("keys.rows"), k("shortcuts.steps")),
                 (k("keys.open"), k("shortcuts.open_item")),
                 (k("keys.mode"), k("shortcuts.mode")),
+                (k("keys.brief"), k("shortcuts.brief")),
+                (k("delegation.keys"), k("delegation.step")),
                 (k("keys.esc"), k("shortcuts.back")),
                 (k("keys.page_back"), k("shortcuts.page_back")),
             ],
@@ -427,7 +422,6 @@ impl Shell {
         };
         if !here.is_empty() {
             let title = match (self.stack.last(), self.tab) {
-                (Some(Shown::Inspector(_)), _) => t!("delegation.title"),
                 (Some(Shown::Lifetime(_)), _) => t!("life.title"),
                 (Some(Shown::Source(_)), _) => t!("source.title"),
                 (Some(Shown::Run(_)), _) => t!("run.title"),
@@ -717,7 +711,6 @@ impl Shell {
             return state;
         }
         match self.stack.last() {
-            Some(Shown::Inspector(v)) => return v.clone().into_any_element(),
             Some(Shown::Lifetime(v)) => return v.clone().into_any_element(),
             Some(Shown::Source(v)) => return v.clone().into_any_element(),
             Some(Shown::Run(v)) => return v.clone().into_any_element(),
@@ -834,19 +827,24 @@ impl Render for Shell {
                     l.update(cx, |l, cx| l.toggle_mode(cx));
                 }
             }))
+            .on_action(cx.listener(|v, _: &OpenBrief, _, cx| {
+                if let Some(l) = v.lifetime() {
+                    l.update(cx, |l, cx| l.open_brief(cx));
+                }
+            }))
             .on_action(cx.listener(|v, _: &FitRun, _, cx| {
                 if let Some(r) = v.run() {
                     r.update(cx, |r, cx| r.fit_run(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &PrevFlag, _, cx| {
-                if let Some(Shown::Inspector(i)) = v.stack.last() {
-                    i.update(cx, |i, cx| i.step(-1, cx));
+                if let Some(l) = v.lifetime() {
+                    l.update(cx, |l, cx| l.step_flag(-1, cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &NextFlag, _, cx| {
-                if let Some(Shown::Inspector(i)) = v.stack.last() {
-                    i.update(cx, |i, cx| i.step(1, cx));
+                if let Some(l) = v.lifetime() {
+                    l.update(cx, |l, cx| l.step_flag(1, cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &ZoomIn, _, cx| {

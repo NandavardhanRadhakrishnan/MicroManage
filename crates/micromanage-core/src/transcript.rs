@@ -125,7 +125,12 @@ pub enum Origin {
     TaskNotification {
         task_id: Option<String>,
     },
-    Peer,
+    /// Another session's message. A subagent's handback reaches its parent
+    /// this way, wrapped in text Claude Code adds; `report` is the handback's
+    /// own text, from `origin.handbackReportText`.
+    Peer {
+        report: Option<String>,
+    },
     /// A message Claude Code wrote itself (`isMeta`), such as a reminder.
     Meta,
     Other(String),

@@ -41,6 +41,8 @@ pub struct Tokens {
     pub k_sys: Rgba,
     pub k_tools: Rgba,
     pub k_hbf: Rgba,
+    /// Lifetime: the result of a call that started a subagent.
+    pub k_start: Rgba,
     /// Lifetime: a value seen again later, and nothing else.
     pub hint: Rgba,
     pub soft_hint: Rgba,
@@ -69,6 +71,7 @@ pub const LIGHT: Tokens = Tokens {
     k_sys: rgb_const(0xa9a59a),
     k_tools: rgb_const(0xcbc7bb),
     k_hbf: rgb_const(0x4f8a2e),
+    k_start: rgb_const(0x8a3d9c),
     hint: rgb_const(0x2a5bd7),
     soft_hint: rgb_const(0xe3eafb),
 };
@@ -96,6 +99,7 @@ pub const DARK: Tokens = Tokens {
     k_sys: rgb_const(0x6b706d),
     k_tools: rgb_const(0x464b49),
     k_hbf: rgb_const(0x6fb04a),
+    k_start: rgb_const(0xc98ad8),
     hint: rgb_const(0x8fb4ff),
     soft_hint: rgb_const(0x16223d),
 };
