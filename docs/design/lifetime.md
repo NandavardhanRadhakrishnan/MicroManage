@@ -136,7 +136,7 @@ Each agent keeps its own selected step and item.
 
 ## Exact facts and hints
 
-Exact facts are solid and drawn in the item's kind colour: steps, sizes, arrival, compaction, tokens, cache reach and flags. A hint is blue, drawn with ◇ or a dashed line: the last visible reference, the solid or pale split, "N of M lines referenced", and "in the brief". The words are "no visible reference", never "unused", because an agent can use something without quoting it.
+Exact facts are solid and drawn in the item's kind colour: steps, sizes, arrival, compaction, tokens, cache reach and flags. A hint is blue, drawn with ◇ or a dashed line: the last visible reference, the solid or pale split, "K of N values referenced", and "in the brief". The words are "no visible reference", never "unused", because an agent can use something without quoting it.
 
 The new colours are in [`tokens.md`](tokens.md), under Lifetime.
 
@@ -153,9 +153,9 @@ The new colours are in [`tokens.md`](tokens.md), under Lifetime.
 
 ## Open questions
 
-1. **How are values taken from an item?** The design counts paths, IDs, numbers and code names, matched exactly against later tool-call inputs and the agent's own output. The full rule still needs to say how each kind is recognised, and how short a value may be. It decides every hint on this page.
+1. **How are values taken from an item?** Decided with the Tool outputs view: a value is a path, an ID, a number or a code name of 4 or more characters, including an object key that is data, such as a file path. It is matched exactly against later tool-call inputs and the agent's own output. A line number such as 41 does not count. Both pages use one matcher and say "K of N values". The rule is written out in `tool-outputs.md`, on the `design/tool-outputs` branch.
 2. **Should rediscovery cover follow-ups?** The detector only counts calls a child repeats from before it was spawned. After the follow-up, code-reviewer re-reads `keys.ts`, which the orchestrator had read, and the view shows it as "Same call". If the detector is extended, the flag would appear there instead.
-3. **The nav bar in these mockups still says Sign-off.** `main` has since renamed it Findings (`nav.findings`). The page should use the current nav.
+3. **The nav bar in these mockups still says Sign-off.** Decided: use Findings (`nav.findings`).
 4. **Items leaving the context without a compaction.** Requests can drop or replace earlier messages: 14 requests across 10 transcripts do, while only 4 transcripts have a compaction. The bars should end where the recorded requests show an item leaving. The sample data has only compactions, so no board shows such an ending yet.
 5. **Screen 04 is retired.** D-24 decided that Lifetime replaces the delegation inspector, and T-57 removed it.
 
