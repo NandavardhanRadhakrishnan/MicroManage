@@ -21,6 +21,11 @@ pub struct RunRow {
     pub session_id: String,
     /// Index into the session's agents.
     pub agent: usize,
+    /// The agent's transcript file. Stored tool output summaries are keyed
+    /// by it, because one session id can be in several projects.
+    pub file: String,
+    /// The newest Claude Code version in the transcript.
+    pub claude_code: Option<String>,
     pub group: String,
     pub orchestrator: bool,
     pub start: Ts,
@@ -170,6 +175,8 @@ pub fn rows(
                 agent_type: a.agent_type.clone(),
                 session_id: s.session_id.clone(),
                 agent: i,
+                file: a.transcript.file.to_string(),
+                claude_code: a.transcript.versions.last().cloned(),
                 group: resolve(a).1,
                 orchestrator,
                 start,
@@ -465,6 +472,8 @@ mod tests {
             agent_type: String::new(),
             session_id: format!("s{start}-{wall_ms}"),
             agent: 1,
+            file: String::new(),
+            claude_code: None,
             group: "code-reviewer".into(),
             orchestrator: false,
             start,
@@ -487,6 +496,18 @@ mod tests {
     }
 
     const MIN: i64 = 60_000;
+
+    /// The Tool outputs view matches stored summaries to runs by file.
+    #[test]
+    fn a_row_names_its_transcript_file_and_version() {
+        let mut sessions = crate::index::tests::indexed_fixtures().sessions().unwrap();
+        sessions.retain(|s| s.session_id == "s-solo");
+        let rows = fixture_rows(&["s-solo"]);
+        let a = &sessions[0].agents[0];
+        assert_eq!(rows[0].file, *a.transcript.file);
+        assert_eq!(rows[0].claude_code, a.transcript.versions.last().cloned());
+        assert!(rows[0].claude_code.is_some());
+    }
 
     #[test]
     fn steps_widen() {

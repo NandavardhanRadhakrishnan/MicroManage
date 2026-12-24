@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS output_fields (
     field       TEXT NOT NULL,
     new_values  INTEGER NOT NULL,
     referenced  INTEGER NOT NULL,
+    keys        INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (output_id, field)
 );
 ";
@@ -128,6 +129,19 @@ pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             |r| r.get(0),
         )
         .optional()?;
+    // The output tables gained `keys` (T-60). Their rows are redone file by
+    // file anyway, so older tables are made again rather than altered.
+    let old_fields: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE name = 'output_fields'
+           AND NOT EXISTS (SELECT 1 FROM pragma_table_info('output_fields') WHERE name = 'keys')",
+        [],
+        |r| r.get(0),
+    )?;
+    if old_fields > 0 {
+        conn.execute_batch(
+            "DROP TABLE output_fields; DROP TABLE tool_outputs; DROP TABLE output_files;",
+        )?;
+    }
     conn.execute_batch(OUTPUTS)?;
     if current != Some(SCHEMA_VERSION) {
         conn.execute_batch(DROP_DERIVED)?;

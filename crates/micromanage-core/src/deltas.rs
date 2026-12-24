@@ -246,6 +246,8 @@ mod tests {
             agent_type: String::new(),
             session_id: id.into(),
             agent: 1,
+            file: String::new(),
+            claude_code: None,
             group: "code-reviewer".into(),
             orchestrator: false,
             start: 0,

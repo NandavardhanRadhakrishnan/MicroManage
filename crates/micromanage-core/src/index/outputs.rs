@@ -9,6 +9,7 @@ use std::time::Instant;
 use rusqlite::{OptionalExtension, params};
 
 use super::{Index, IndexError, Result};
+use crate::references::KeyKinds;
 use crate::tool_output::{FieldCount, OutputOutcome, OutputSummary, SUMMARY_VERSION, summarise};
 
 /// A parsed transcript file whose summaries are missing or out of date.
@@ -40,6 +41,18 @@ pub struct OutputProgress {
     pub total: usize,
     /// Files that could not be summarised. Their outputs are not counted.
     pub failed: usize,
+}
+
+/// One parsed transcript file and whether its summaries are current, for the
+/// view's progress, per project, and the files it names as failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputStatus {
+    pub path: String,
+    pub project: String,
+    /// Summarised with this rule from the file's present size and time.
+    pub current: bool,
+    /// Why a current file could not be summarised.
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -131,9 +144,9 @@ impl Index {
             let id = tx.last_insert_rowid();
             for f in &o.fields {
                 tx.execute(
-                    "INSERT INTO output_fields (output_id, field, new_values, referenced)
-                     VALUES (?1, ?2, ?3, ?4)",
-                    params![id, f.field, f.new_values, f.referenced],
+                    "INSERT INTO output_fields (output_id, field, new_values, referenced, keys)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![id, f.field, f.new_values, f.referenced, f.keys.0],
                 )?;
             }
         }
@@ -158,13 +171,37 @@ impl Index {
         })
     }
 
+    /// Every parsed file, by path.
+    pub fn output_status(&self) -> Result<Vec<OutputStatus>> {
+        let mut q = self.conn.prepare(
+            "SELECT f.path, f.project,
+                    o.path IS NOT NULL AND o.size = f.size AND o.mtime_ms = f.mtime_ms
+                      AND o.rule_version = ?1,
+                    o.error
+             FROM files f LEFT JOIN output_files o ON o.path = f.path
+             WHERE f.unparsed = 0
+             ORDER BY f.path",
+        )?;
+        let rows = q.query_map([SUMMARY_VERSION], |r| {
+            let current: bool = r.get(2)?;
+            let error: Option<String> = r.get(3)?;
+            Ok(OutputStatus {
+                path: r.get(0)?,
+                project: r.get(1)?,
+                current,
+                error: error.filter(|_| current),
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Every current summary, by file and then by arrival. A stored outcome
     /// this version does not know is an error, not a guess.
     pub fn tool_outputs(&self) -> Result<Vec<StoredOutput>> {
         let mut fields: BTreeMap<i64, Vec<FieldCount>> = BTreeMap::new();
         {
             let mut q = self.conn.prepare(
-                "SELECT output_id, field, new_values, referenced FROM output_fields
+                "SELECT output_id, field, new_values, referenced, keys FROM output_fields
                  ORDER BY output_id, field",
             )?;
             let rows = q.query_map([], |r| {
@@ -174,6 +211,7 @@ impl Index {
                         field: r.get(1)?,
                         new_values: r.get(2)?,
                         referenced: r.get(3)?,
+                        keys: KeyKinds(r.get(4)?),
                     },
                 ))
             })?;
@@ -477,6 +515,101 @@ mod tests {
         // It is not retried while the index still has the same file.
         drop(idx);
         assert_eq!(pass(&index).files, 0);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn field_kinds_are_stored() {
+        let root = fixtures("kinds");
+        let index = indexed(&root);
+        pass(&index);
+        let stored = index.lock().unwrap().tool_outputs().unwrap();
+        let report = stored
+            .iter()
+            .find(|o| o.summary.tool == "mcp__ci__report")
+            .unwrap();
+        let f = (report.summary.fields.iter())
+            .find(|f| f.field == "by_file.*")
+            .unwrap();
+        assert!(f.keys.has(crate::references::KeyKinds::PATHS));
+        let plain = (report.summary.fields.iter())
+            .find(|f| f.field == "files[].label")
+            .unwrap();
+        assert_eq!(plain.keys, Default::default());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A database from before the `keys` column: the output tables are made
+    /// again, empty, and nothing fails on the missing column.
+    #[test]
+    fn an_old_output_table_is_rebuilt() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.sqlite3");
+        {
+            let idx = Index::open(&db).unwrap();
+            idx.conn
+                .execute_batch(
+                    "DROP TABLE output_fields;
+                     CREATE TABLE output_fields (
+                        output_id INTEGER NOT NULL REFERENCES tool_outputs(id) ON DELETE CASCADE,
+                        field TEXT NOT NULL, new_values INTEGER NOT NULL,
+                        referenced INTEGER NOT NULL, PRIMARY KEY (output_id, field));
+                     INSERT INTO output_files VALUES ('x', 's', NULL, 't', 1, 1, 1, NULL);",
+                )
+                .unwrap();
+        }
+        let idx = Index::open(&db).unwrap();
+        let has_keys: i64 = idx
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('output_fields') WHERE name = 'keys'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(has_keys, 1);
+        let left: i64 = (idx.conn)
+            .query_row("SELECT COUNT(*) FROM output_files", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
+        assert_eq!(idx.output_progress().unwrap().done, 0);
+        assert!(idx.tool_outputs().unwrap().is_empty());
+    }
+
+    #[test]
+    fn status_names_each_file() {
+        let root = fixtures("status");
+        let index = indexed(&root);
+        let refs = root.join("-work-beta").join("l-refs.jsonl");
+        let saved = std::fs::read(&refs).unwrap();
+        std::fs::remove_file(&refs).unwrap();
+        pass(&index);
+        let idx = index.lock().unwrap();
+        let status = idx.output_status().unwrap();
+        assert_eq!(status.len(), idx.output_progress().unwrap().total);
+        assert!(status.windows(2).all(|w| w[0].path < w[1].path));
+        assert!(
+            status
+                .iter()
+                .all(|s| s.current && s.project == "-work-beta")
+        );
+        let bad: Vec<_> = status.iter().filter(|s| s.error.is_some()).collect();
+        assert_eq!(bad.len(), 1);
+        assert_eq!(bad[0].path, refs.to_string_lossy());
+        drop(idx);
+        // Back with another size: no longer current.
+        let mut text = saved;
+        text.push(b'\n');
+        std::fs::write(&refs, text).unwrap();
+        let mut idx = index.lock().unwrap();
+        idx.update(&root, &Default::default(), &|_| {}).unwrap();
+        let status = idx.output_status().unwrap();
+        let now = status
+            .iter()
+            .find(|s| s.path == refs.to_string_lossy())
+            .unwrap();
+        assert!(!now.current);
+        drop(idx);
         std::fs::remove_dir_all(root).unwrap();
     }
 

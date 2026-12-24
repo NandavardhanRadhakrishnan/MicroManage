@@ -9,7 +9,9 @@ mod events;
 mod outputs;
 mod schema;
 
-pub use outputs::{OutputFile, OutputProgress, PassReport, StoredOutput, summarise_outputs};
+pub use outputs::{
+    OutputFile, OutputProgress, OutputStatus, PassReport, StoredOutput, summarise_outputs,
+};
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
