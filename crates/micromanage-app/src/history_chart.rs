@@ -406,7 +406,13 @@ pub fn paint_heatmap(
     }
 }
 
-fn stroke(points: &[Point<Pixels>], width: f32, dash: bool, colour: Rgba, window: &mut Window) {
+pub(crate) fn stroke(
+    points: &[Point<Pixels>],
+    width: f32,
+    dash: bool,
+    colour: Rgba,
+    window: &mut Window,
+) {
     if points.len() < 2 {
         return;
     }

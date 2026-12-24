@@ -6,23 +6,31 @@
 //! `tool_rollup` adds them up. This file reads them off the UI thread, keeps
 //! the last result on screen until the next is in, and places it.
 
+use std::cell::Cell;
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Task, Window, div, px, relative,
+    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    Render, StatefulInteractiveElement, Styled, Subscription, Task, Window, canvas, div, px,
+    relative,
 };
-use micromanage_core::history::RunRow;
+use gpui_component::table::{DataTable, TableEvent, TableState};
+use micromanage_core::history::{RunRow, version_marks};
 use micromanage_core::index::{OutputStatus, StoredOutput};
+use micromanage_core::time::Ts;
 use micromanage_core::tool_rollup::{Progress, Rollup, covered, progress, rollup};
 use rust_i18n::t;
 
 use crate::format;
 use crate::lifetime_items::hint_note;
+use crate::pane::TOOLS_DETAIL;
 use crate::store::{Store, home_dir};
 use crate::theme::{Text, TextStyle, Tokens, tokens};
+use crate::tool_charts::outcome_mark;
+use crate::tool_table::{ALL_WIDTH, ToolRows, columns};
 use crate::widgets::{segmented, unknown_tag};
 
 /// How often the counts are read again while transcripts are summarised.
@@ -94,6 +102,8 @@ pub(crate) struct Shown {
     pub any_calls: bool,
     /// The Claude Code version of the newest run counted, if it says.
     pub newest_version: Option<String>,
+    /// Definition changes of the runs counted, for the weekly charts.
+    pub marks: Vec<(Ts, String)>,
 }
 
 fn compute(read: Arc<Read>, scope: &ToolScope, use_selected: bool) -> Shown {
@@ -109,6 +119,7 @@ fn compute(read: Arc<Read>, scope: &ToolScope, use_selected: bool) -> Shown {
         newest_version: newest
             .max_by_key(|r| (r.start, &r.session_id, r.agent))
             .and_then(|r| r.claude_code.clone()),
+        marks: version_marks(&runs),
         read,
     }
 }
@@ -124,12 +135,33 @@ pub struct ToolOutputsView {
     shown: Option<Arc<Shown>>,
     error: Option<String>,
     failed_open: bool,
+    table: Entity<TableState<ToolRows>>,
+    /// The table's width in the last frame, for its columns.
+    table_width: Rc<Cell<f32>>,
+    _subs: Vec<Subscription>,
     _load: Option<Task<()>>,
     _poll: Option<Task<()>>,
 }
 
 impl ToolOutputsView {
-    pub fn new(store: Entity<Store>, _: &mut Context<Self>) -> Self {
+    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let table = cx.new(|cx| {
+            TableState::new(ToolRows::new(), window, cx)
+                .col_movable(false)
+                .col_selectable(false)
+        });
+        let subs = vec![cx.subscribe(&table, |this, table, e: &TableEvent, cx| {
+            if let TableEvent::SelectRow(ix) = e {
+                let ix = *ix;
+                table.update(cx, |s, _| {
+                    let d = s.delegate_mut();
+                    if let Some(r) = d.rows.get(ix) {
+                        d.selected = r.tool.clone();
+                    }
+                });
+                this.tool_changed(cx);
+            }
+        })];
         ToolOutputsView {
             store,
             scope: Arc::new(ToolScope::default()),
@@ -139,9 +171,64 @@ impl ToolOutputsView {
             shown: None,
             error: None,
             failed_open: false,
+            table,
+            table_width: Rc::new(Cell::new(ALL_WIDTH)),
+            _subs: subs,
             _load: None,
             _poll: None,
         }
+    }
+
+    /// New counts are in.
+    fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        let shown = Arc::new(shown);
+        self.shown = Some(shown.clone());
+        let label = self.scope.group.clone();
+        self.table.update(cx, |s, cx| {
+            s.delegate_mut().set(shown, label);
+            s.refresh(cx);
+        });
+        cx.notify();
+    }
+
+    /// The tool in the detail pane changed.
+    fn tool_changed(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+    }
+
+    /// J and K: the next or previous tool.
+    pub fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        self.table.update(cx, |s, cx| {
+            let d = s.delegate_mut();
+            let n = d.rows.len() as isize;
+            if n == 0 {
+                return;
+            }
+            let next = (d.selected_row() as isize + by).clamp(0, n - 1) as usize;
+            d.selected = d.rows[next].tool.clone();
+            s.set_selected_row(next, cx);
+            s.scroll_to_row(next, cx);
+        });
+        self.tool_changed(cx);
+    }
+
+    /// Enter: the selected tool is already in the detail pane.
+    pub fn open(&mut self, cx: &mut Context<Self>) {
+        self.tool_changed(cx);
+    }
+
+    /// Esc: back to All tools. False when All tools was in view.
+    pub fn back(&mut self, cx: &mut Context<Self>) -> bool {
+        let was = self.table.read(cx).delegate().selected.is_some();
+        if was {
+            self.table.update(cx, |s, cx| {
+                s.delegate_mut().selected = None;
+                s.set_selected_row(0, cx);
+                s.scroll_to_row(0, cx);
+            });
+            self.tool_changed(cx);
+        }
+        was
     }
 
     /// The Agents page's rows or selection changed. The counts are made
@@ -186,11 +273,7 @@ impl ToolOutputsView {
             .spawn(async move { compute(read, &scope, sel) });
         self._load = Some(cx.spawn(async move |this, cx| {
             let shown = work.await;
-            this.update(cx, |v, cx| {
-                v.shown = Some(Arc::new(shown));
-                cx.notify();
-            })
-            .ok();
+            this.update(cx, |v, cx| v.show(shown, cx)).ok();
         }));
     }
 
@@ -219,8 +302,8 @@ impl ToolOutputsView {
                     Ok(shown) => {
                         let busy = shown.progress.done < shown.progress.total;
                         v.read = Some(shown.read.clone());
-                        v.shown = Some(Arc::new(shown));
                         v.error = None;
+                        v.show(shown, cx);
                         if busy && v.on {
                             v.poll(cx);
                         }
@@ -408,9 +491,86 @@ impl ToolOutputsView {
     }
 
     /// The tool table and the detail pane.
-    fn render_body(&self, _: &Arc<Shown>, _: &mut Context<Self>) -> AnyElement {
-        div().flex_1().min_h_0().into_any_element()
+    fn render_body(&self, _: &Arc<Shown>, cx: &mut Context<Self>) -> AnyElement {
+        let t = tokens(cx);
+        let cols = columns(self.table_width.get());
+        self.table.update(cx, |s, cx| {
+            if s.delegate_mut().set_cols(cols) {
+                s.refresh(cx);
+            }
+        });
+        let width = self.table_width.clone();
+        let measure = canvas(
+            move |b, window, _| {
+                let w = f32::from(b.size.width);
+                if (width.get() - w).abs() > 0.5 {
+                    width.set(w);
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
+        let left = TOOLS_DETAIL
+            .other(div())
+            .h_full()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(measure)
+                    .child(DataTable::new(&self.table).bordered(false)),
+            )
+            .child(outcome_legend(t))
+            .child(
+                div()
+                    .max_w(px(640.))
+                    .text(Text::Caption)
+                    .text_color(t.ink_muted)
+                    .child(t!("tools.rule").to_string()),
+            );
+        let right = TOOLS_DETAIL.sized(div(), cx).h_full().min_h_0();
+        TOOLS_DETAIL
+            .track(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(left)
+                    .child(TOOLS_DETAIL.gap())
+                    .child(right),
+                px(0.),
+            )
+            .into_any_element()
     }
+}
+
+/// The four outcomes, with their looks.
+fn outcome_legend(t: &Tokens) -> impl IntoElement {
+    let keys = [
+        "tools.oc_ref",
+        "tools.oc_none",
+        "tools.oc_nothing",
+        "tools.oc_unknown",
+    ];
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(18.))
+        .text(Text::Caption)
+        .children(keys.into_iter().enumerate().map(|(i, k)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(outcome_mark(i, t).size(px(10.)))
+                .child(t!(k).to_string())
+        }))
 }
 
 /// A filled amber box with a line of text.

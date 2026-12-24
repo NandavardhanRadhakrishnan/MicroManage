@@ -487,7 +487,7 @@ impl AgentsView {
                 }
             }),
         ];
-        let tools = cx.new(|cx| ToolOutputsView::new(store.clone(), cx));
+        let tools = cx.new(|cx| ToolOutputsView::new(store.clone(), window, cx));
         let mut v = AgentsView {
             store,
             snap: Arc::new(Snapshot::default()),
@@ -659,6 +659,9 @@ impl AgentsView {
     /// Esc, or Clear: clears the selection and any list of runs, which may
     /// have come from it. False when there was neither.
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.chart == Chart::Tools && self.tools.update(cx, |v, cx| v.back(cx)) {
+            return true;
+        }
         if self.selected.is_empty() && self.listed.is_none() {
             return false;
         }
@@ -710,6 +713,10 @@ impl AgentsView {
 
     /// J and K: the next or previous row.
     pub fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
+        if self.chart == Chart::Tools {
+            self.tools.update(cx, |v, cx| v.step(by, cx));
+            return;
+        }
         self.table.update(cx, |s, cx| {
             let n = s.delegate().rows.len() as isize;
             if n == 0 {
@@ -723,6 +730,10 @@ impl AgentsView {
     }
 
     pub fn open_selected(&mut self, cx: &mut Context<Self>) {
+        if self.chart == Chart::Tools {
+            self.tools.update(cx, |v, cx| v.open(cx));
+            return;
+        }
         let r = {
             let s = self.table.read(cx);
             s.selected_row()

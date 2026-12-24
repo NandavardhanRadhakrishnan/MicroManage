@@ -125,6 +125,17 @@ pub const AGENTS_RUNS: Split = Split {
     gapped: true,
 };
 
+/// Tool outputs: the detail pane beside the tool table.
+pub const TOOLS_DETAIL: Split = Split {
+    key: "tools.detail",
+    axis: Axis::Horizontal,
+    sized: Side::Last,
+    default: 560.,
+    min: 380.,
+    min_other: 420.,
+    gapped: true,
+};
+
 /// Lifetime: the step card beside the items.
 pub const LIFETIME_STEP: Split = Split {
     key: "lifetime.step",
