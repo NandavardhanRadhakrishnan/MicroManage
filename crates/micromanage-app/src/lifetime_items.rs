@@ -836,7 +836,7 @@ impl RowList {
 }
 
 /// Says that references are hints, and what a hint is.
-fn hint_note(t: &Tokens) -> impl IntoElement + use<> {
+pub(crate) fn hint_note(t: &Tokens) -> impl IntoElement + use<> {
     div()
         .id("life-hint")
         .ml_auto()

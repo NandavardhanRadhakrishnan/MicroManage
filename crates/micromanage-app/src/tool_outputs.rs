@@ -1,0 +1,528 @@
+//! The Tool outputs tab of the Agents page (T-60, `tool-outputs.md`): for
+//! the agent group in view, per tool, how many outputs it returned, their
+//! size and the share of their new values referenced later.
+//!
+//! Every number comes from core: the index stores one summary per output and
+//! `tool_rollup` adds them up. This file reads them off the UI thread, keeps
+//! the last result on screen until the next is in, and places it.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Task, Window, div, px, relative,
+};
+use micromanage_core::history::RunRow;
+use micromanage_core::index::{OutputStatus, StoredOutput};
+use micromanage_core::tool_rollup::{Progress, Rollup, covered, progress, rollup};
+use rust_i18n::t;
+
+use crate::format;
+use crate::lifetime_items::hint_note;
+use crate::store::{Store, home_dir};
+use crate::theme::{Text, TextStyle, Tokens, tokens};
+use crate::widgets::{segmented, unknown_tag};
+
+/// How often the counts are read again while transcripts are summarised.
+const POLL: Duration = Duration::from_secs(2);
+
+/// What the Agents page has in view.
+#[derive(Debug, Clone, Default)]
+pub struct ToolScope {
+    /// The agent picker's label, for texts.
+    pub group: String,
+    pub project: Option<String>,
+    /// The rows in view.
+    pub runs: Vec<RunRow>,
+    /// Some while runs are selected on the heatmap.
+    pub selected: Option<Vec<RunRow>>,
+}
+
+impl ToolScope {
+    /// The runs the view counts.
+    fn counted(&self, use_selected: bool) -> &[RunRow] {
+        match &self.selected {
+            Some(s) if use_selected => s,
+            _ => &self.runs,
+        }
+    }
+}
+
+/// Which files the view counts: those of the runs in scope, or of the
+/// selected ones.
+fn files_in(scope: &ToolScope, use_selected: bool) -> HashSet<String> {
+    (scope.counted(use_selected).iter())
+        .map(|r| r.file.clone())
+        .collect()
+}
+
+/// The status line's text, and the failed count when any file failed.
+fn status_text(p: &Progress) -> (String, Option<String>) {
+    let line = if p.done == p.total {
+        t!("tools.done", count = format::count(p.total as u64))
+    } else {
+        t!(
+            "tools.progress",
+            done = format::count(p.done as u64),
+            total = format::count(p.total as u64)
+        )
+    };
+    let failed = match p.failed.len() {
+        0 => None,
+        1 => Some(t!("tools.failed_one").to_string()),
+        n => Some(t!("tools.failed", count = format::count(n as u64)).to_string()),
+    };
+    (line.to_string(), failed)
+}
+
+/// The index as last read.
+pub(crate) struct Read {
+    pub outputs: Vec<StoredOutput>,
+    pub status: Vec<OutputStatus>,
+}
+
+/// What the view shows for its scope.
+pub(crate) struct Shown {
+    pub read: Arc<Read>,
+    pub rollup: Rollup,
+    pub progress: Progress,
+    /// Runs counted whose transcript is summarised, of all of them.
+    pub covered: (usize, usize),
+    /// Some run counted made a tool call.
+    pub any_calls: bool,
+    /// The Claude Code version of the newest run counted, if it says.
+    pub newest_version: Option<String>,
+}
+
+fn compute(read: Arc<Read>, scope: &ToolScope, use_selected: bool) -> Shown {
+    let files = files_in(scope, use_selected);
+    let counted = scope.counted(use_selected);
+    let runs: Vec<&RunRow> = counted.iter().collect();
+    let newest = counted.iter().filter(|r| r.claude_code.is_some());
+    Shown {
+        rollup: rollup(&read.outputs, |o| files.contains(&o.path)),
+        progress: progress(&read.status, scope.project.as_deref()),
+        covered: covered(&read.status, &runs),
+        any_calls: counted.iter().any(|r| !r.tool_counts.is_empty()),
+        newest_version: newest
+            .max_by_key(|r| (r.start, &r.session_id, r.agent))
+            .and_then(|r| r.claude_code.clone()),
+        read,
+    }
+}
+
+pub struct ToolOutputsView {
+    store: Entity<Store>,
+    scope: Arc<ToolScope>,
+    /// Runs: Selected is on.
+    use_selected: bool,
+    /// The tab is on screen; only then is the index read.
+    on: bool,
+    read: Option<Arc<Read>>,
+    shown: Option<Arc<Shown>>,
+    error: Option<String>,
+    failed_open: bool,
+    _load: Option<Task<()>>,
+    _poll: Option<Task<()>>,
+}
+
+impl ToolOutputsView {
+    pub fn new(store: Entity<Store>, _: &mut Context<Self>) -> Self {
+        ToolOutputsView {
+            store,
+            scope: Arc::new(ToolScope::default()),
+            use_selected: false,
+            on: false,
+            read: None,
+            shown: None,
+            error: None,
+            failed_open: false,
+            _load: None,
+            _poll: None,
+        }
+    }
+
+    /// The Agents page's rows or selection changed. The counts are made
+    /// again from what was last read.
+    pub fn set_scope(&mut self, scope: ToolScope, cx: &mut Context<Self>) {
+        if scope.selected.is_none() {
+            self.use_selected = false;
+        }
+        self.scope = Arc::new(scope);
+        self.recompute(cx);
+    }
+
+    /// The tab was shown or hidden.
+    pub fn set_on(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.on = on;
+        if on {
+            self.load(cx);
+        } else {
+            self._poll = None;
+        }
+    }
+
+    /// The index changed: read it again when the tab is on, else on show.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.on {
+            self.load(cx);
+        } else {
+            self.read = None;
+        }
+    }
+
+    fn recompute(&mut self, cx: &mut Context<Self>) {
+        let Some(read) = self.read.clone() else {
+            if self.on {
+                self.load(cx);
+            }
+            return;
+        };
+        let (scope, sel) = (self.scope.clone(), self.use_selected);
+        let work = cx
+            .background_executor()
+            .spawn(async move { compute(read, &scope, sel) });
+        self._load = Some(cx.spawn(async move |this, cx| {
+            let shown = work.await;
+            this.update(cx, |v, cx| {
+                v.shown = Some(Arc::new(shown));
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// Reads the summaries and the files' status, then counts them.
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let index = self.store.read(cx).index();
+        let (scope, sel) = (self.scope.clone(), self.use_selected);
+        let work = cx.background_executor().spawn(async move {
+            let failed = |e: String| t!("error.index", detail = e).to_string();
+            let index = index.ok_or_else(|| t!("run.missing").to_string())?;
+            // The lock is held only while the tables are read.
+            let read = {
+                let idx = index.lock().map_err(|e| failed(e.to_string()))?;
+                Read {
+                    outputs: idx.tool_outputs().map_err(|e| failed(e.to_string()))?,
+                    status: idx.output_status().map_err(|e| failed(e.to_string()))?,
+                }
+            };
+            let read = Arc::new(read);
+            Ok::<_, String>(compute(read, &scope, sel))
+        });
+        self._load = Some(cx.spawn(async move |this, cx| {
+            let result = work.await;
+            this.update(cx, |v, cx| {
+                match result {
+                    Ok(shown) => {
+                        let busy = shown.progress.done < shown.progress.total;
+                        v.read = Some(shown.read.clone());
+                        v.shown = Some(Arc::new(shown));
+                        v.error = None;
+                        if busy && v.on {
+                            v.poll(cx);
+                        }
+                    }
+                    Err(e) => v.error = Some(e),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn poll(&mut self, cx: &mut Context<Self>) {
+        let timer = cx.background_executor().timer(POLL);
+        self._poll = Some(cx.spawn(async move |this, cx| {
+            timer.await;
+            this.update(cx, |v, cx| {
+                if v.on {
+                    v.load(cx);
+                }
+            })
+            .ok();
+        }));
+    }
+
+    fn pick_runs(&mut self, selected: bool, cx: &mut Context<Self>) {
+        if self.use_selected != selected {
+            self.use_selected = selected;
+            self.recompute(cx);
+        }
+    }
+
+    // ---- rendering ----------------------------------------------------------
+
+    fn render_status(&self, s: &Shown, cx: &mut Context<Self>) -> AnyElement {
+        let t = tokens(cx);
+        let mut labels = vec![
+            t!(
+                "tools.scope_all",
+                count = format::count(self.scope.runs.len() as u64)
+            )
+            .to_string(),
+        ];
+        if let Some(sel) = &self.scope.selected {
+            labels.push(t!("tools.scope_sel", count = format::count(sel.len() as u64)).to_string());
+        }
+        let this = cx.entity().downgrade();
+        let runs = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .text(Text::Data)
+            .child(t!("tools.runs").to_string())
+            .child(segmented(
+                "tools-runs",
+                labels,
+                usize::from(self.use_selected),
+                t,
+                move |i, _, cx| {
+                    this.update(cx, |v, cx| v.pick_runs(i == 1, cx)).ok();
+                },
+            ));
+        let p = &s.progress;
+        let (line, failed) = status_text(p);
+        let bar = (p.done < p.total).then(|| progress_bar(p, t));
+        let failed = failed.map(|f| {
+            unknown_tag(f, t)
+                .id("tools-failed")
+                .cursor_pointer()
+                .on_click(cx.listener(|v, _, _, cx| {
+                    v.failed_open = !v.failed_open;
+                    cx.notify();
+                }))
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(runs)
+            .child(div().flex_1())
+            .children(bar)
+            .child(div().text(Text::Data).child(line))
+            .children(failed)
+            .child(hint_note(t))
+            .into_any_element()
+    }
+
+    /// The notices under the status line: what is not summarised yet, the
+    /// files that failed, and runs that did not record the prompt.
+    fn render_notices(&self, s: &Shown, t: &Tokens) -> Vec<AnyElement> {
+        let mut out = Vec::new();
+        let p = &s.progress;
+        if p.done < p.total {
+            let text = t!(
+                "tools.partial",
+                runs = format::count(s.covered.0 as u64),
+                total = format::count(s.covered.1 as u64),
+                agent = self.scope.group.clone()
+            );
+            out.push(notice(t).child(text.to_string()).into_any_element());
+        }
+        if self.failed_open && !p.failed.is_empty() {
+            let home = home_dir().and_then(|h| h.to_str().map(str::to_string));
+            let line = |(path, error): &(String, String)| {
+                div()
+                    .flex()
+                    .gap(px(10.))
+                    .text(Text::Data)
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(format::short_path(path, home.as_deref())),
+                    )
+                    .child(div().min_w_0().text_color(t.ink_muted).child(error.clone()))
+            };
+            out.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .p(px(10.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(t.fill_hl)
+                    .child(
+                        div()
+                            .text(Text::Caption)
+                            .text_color(t.readout)
+                            .child(t!("tools.failed_h").to_string().to_uppercase()),
+                    )
+                    .children(p.failed.iter().map(line))
+                    .into_any_element(),
+            );
+        }
+        let all = &s.rollup.all;
+        if !all.outputs.is_empty() && all.outcomes.not_known == all.outputs.len() {
+            let version = s.newest_version.clone().unwrap_or_default();
+            out.push(
+                notice(t)
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .text(Text::Heading)
+                            .child(t!("tools.old_title").to_string()),
+                    )
+                    .child(t!("tools.old_body", version = version).to_string())
+                    .into_any_element(),
+            );
+        }
+        out
+    }
+
+    fn render_empty(&self, t: &Tokens) -> AnyElement {
+        let body = t!(
+            "tools.empty_body",
+            agent = self.scope.group.clone(),
+            count = format::count(self.scope.counted(self.use_selected).len() as u64)
+        );
+        div()
+            .flex_1()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .max_w(px(560.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .text(Text::Title)
+                            .child(t!("tools.empty_title").to_string()),
+                    )
+                    .child(
+                        div()
+                            .text(Text::Body)
+                            .text_color(t.ink_muted)
+                            .child(body.to_string()),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The tool table and the detail pane.
+    fn render_body(&self, _: &Arc<Shown>, _: &mut Context<Self>) -> AnyElement {
+        div().flex_1().min_h_0().into_any_element()
+    }
+}
+
+/// A filled amber box with a line of text.
+fn notice(t: &Tokens) -> gpui::Div {
+    div()
+        .px(px(10.))
+        .py(px(8.))
+        .border_1()
+        .border_color(t.fill_hl)
+        .bg(t.soft_hl)
+        .text(Text::Data)
+}
+
+/// How many transcripts are summarised, of all, as a bar.
+fn progress_bar(p: &Progress, t: &Tokens) -> impl IntoElement {
+    let share = p.done as f32 / p.total.max(1) as f32;
+    div()
+        .w(px(150.))
+        .h(px(5.))
+        .flex_none()
+        .bg(t.rule)
+        .child(div().h_full().w(relative(share)).bg(t.ink))
+}
+
+impl Render for ToolOutputsView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = tokens(cx);
+        let page = div()
+            .id("tool-outputs")
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(12.));
+        if let Some(e) = &self.error {
+            return page
+                .child(
+                    div()
+                        .text(Text::Body)
+                        .text_color(t.ink_muted)
+                        .child(e.clone()),
+                )
+                .into_any_element();
+        }
+        let Some(s) = self.shown.clone() else {
+            return page.into_any_element();
+        };
+        let status = self.render_status(&s, cx);
+        let notices = self.render_notices(&s, t);
+        let body = if s.rollup.all.outputs.is_empty() && !s.any_calls {
+            self.render_empty(t)
+        } else {
+            self.render_body(&s, cx)
+        };
+        page.child(status)
+            .children(notices)
+            .child(body)
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(file: &str) -> RunRow {
+        let mut r = crate::agents::tests::row(&[]);
+        r.file = file.into();
+        r
+    }
+
+    #[test]
+    fn status_says_done_or_how_far() {
+        let done = Progress {
+            done: 214,
+            total: 214,
+            failed: Vec::new(),
+        };
+        assert_eq!(
+            status_text(&done),
+            ("All 214 transcripts summarised".into(), None)
+        );
+        let failed = vec![("a".to_string(), "x".to_string()), ("b".into(), "y".into())];
+        let busy = Progress {
+            done: 41,
+            total: 124,
+            failed,
+        };
+        let (line, failed) = status_text(&busy);
+        assert_eq!(line, "41 of 124 transcripts summarised");
+        assert_eq!(failed.as_deref(), Some("2 failed"));
+        let one = Progress {
+            failed: vec![("a".into(), "x".into())],
+            ..busy
+        };
+        assert_eq!(status_text(&one).1.as_deref(), Some("1 failed"));
+    }
+
+    #[test]
+    fn selection_narrows_files() {
+        let scope = ToolScope {
+            group: "g".into(),
+            project: None,
+            runs: vec![row("a"), row("b"), row("c")],
+            selected: Some(vec![row("b")]),
+        };
+        let all: HashSet<String> = ["a", "b", "c"].map(String::from).into();
+        assert_eq!(files_in(&scope, false), all);
+        assert_eq!(files_in(&scope, true), HashSet::from(["b".to_string()]));
+        let none = ToolScope {
+            selected: None,
+            ..scope
+        };
+        assert_eq!(files_in(&none, true), all);
+    }
+}
