@@ -44,6 +44,10 @@ Every screen is 1440×900 with a light image and a `.dark.png`. Screens 02, 03 a
 
 The Lifetime page, for one agent's steps and context, is described in [`lifetime.md`](lifetime.md), with its images in [`lifetime/`](lifetime/). It answers [`lifetime-brief.md`](lifetime-brief.md) and takes over what the delegation inspector shows.
 
+## Tool outputs
+
+The Tool outputs view, a tab on the Agents page beside Heatmap and Trend, is described in [`tool-outputs.md`](tool-outputs.md), with its images in [`tool-outputs/`](tool-outputs/). It answers [`tool-outputs-brief.md`](tool-outputs-brief.md).
+
 ## States
 
 | State | Image |
