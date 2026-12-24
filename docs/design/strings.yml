@@ -1116,10 +1116,8 @@ life:
     en: "new"
   no_ref:
     en: "no visible reference"
-  ref_lines:
-    en: "%{k} of %{n} lines"
-  ref_fields:
-    en: "%{k} of %{n} fields"
+  ref_values:
+    en: "%{k} of %{n} values"
   at_step:
     en: "step %{step}"
   n_sub:
