@@ -138,7 +138,7 @@ The new colours are in [`tokens.md`](tokens.md), under Lifetime.
 
 ## Open questions
 
-1. **How are values taken from an item?** The design counts paths, IDs, numbers and code names, matched exactly against later tool-call inputs and the agent's own output. The full rule still needs to say how each kind is recognised, and how short a value may be. It decides every hint on this page.
+1. **How are values taken from an item?** The design counts paths, IDs, numbers and code names of 4 or more characters, matched exactly against later tool-call inputs and the agent's own output. The minimum is the same as in the Tool outputs view, so both use one matcher, and a line number such as 41 does not count. The full rule still needs to say how each kind is recognised. It decides every hint on this page.
 2. **Should rediscovery cover follow-ups?** The detector only counts calls a child repeats from before it was spawned. After the follow-up, code-reviewer re-reads `keys.ts`, which the orchestrator had read, and the view shows it as "Same call". If the detector is extended, the flag would appear there instead.
 3. **The nav bar in these mockups still says Sign-off.** `main` has since renamed it Findings (`nav.findings`). The page should use the current nav.
 4. **Items leaving the context without a compaction.** Requests can drop or replace earlier messages: 14 requests across 10 transcripts do, while only 4 transcripts have a compaction. The bars should end where the recorded requests show an item leaving. The sample data has only compactions, so no board shows such an ending yet.
