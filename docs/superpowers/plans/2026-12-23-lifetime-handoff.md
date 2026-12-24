@@ -44,6 +44,10 @@ Real runs with foreground job agents showed two faults. First, no brief or follo
 
 A second run showed that most handbacks still had no arrival. Those agents' `Agent` results had `isAsync: true` though the calls set no `run_in_background`, so the result only said the agent started. Each handback reached the parent as a `user` line with `isMeta: true` and `origin.kind: "peer"`. Its `message.content` and `origin.body` hold text Claude Code adds and then the report, and `origin.handbackReportText` holds the report alone. Core keeps that field as `Origin::Peer { report }` (schema version 8), pairs by it, names the row "Handback from …", and shows the report without the wrapper. `handoff_check` now prints where each handback's text is found in the parent's file. The `l-peer` fixture has two such handbacks with synthetic wrapper text and one unrelated peer message between them.
 
+### As built: where a message is used (2026-12-24)
+
+The developer found the dashed lines of a handback uninformative: they only show that a subagent's report quotes its own tool results. A handback tab now draws no dashed lines. Every tab draws solid blue lines, "Used later", from the message's row in the receiver column out into the gap and back to each receiver row whose call named one of its values. That covers the receiver's calls until the next message from the same agent, including the `Agent` prompts that brief other subagents. Each such row is tagged "1 value" or "N values". Briefs and follow-ups keep their dashed lines too. Core keeps the rows and the calls' lines in `Shared::used_rows` and `Shared::used_sources`, and keeps a value the receiver used even if the sender did not hold it. A handback's panel hint counts the values used later rather than the values the sender held, and each shared value says where it was used.
+
 ## App: `lifetime_handoff.rs`
 
 - Step cards: "Brief from orchestrator step 5", "Follow-up from …", "Handback 1 to …" in the child; "Handback 1 from …" in the parent. B opens the brief.

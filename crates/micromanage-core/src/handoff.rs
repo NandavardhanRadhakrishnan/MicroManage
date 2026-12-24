@@ -257,6 +257,10 @@ pub struct Shared {
     pub holders: Vec<Holder>,
     /// The receiver's steps whose calls named it, until the next message.
     pub used: Vec<usize>,
+    /// The receiver's rows of those calls, each once, in order.
+    pub used_rows: Vec<usize>,
+    /// The lines of those calls.
+    pub used_sources: Vec<Source>,
     /// The holders' lines and the calls that named it.
     pub sources: Vec<Source>,
 }
@@ -398,6 +402,8 @@ pub fn load(session: &Session, h: &Handoff) -> std::io::Result<HandoffView> {
                 lines: Vec::new(),
                 holders: Vec::new(),
                 used: Vec::new(),
+                used_rows: Vec::new(),
+                used_sources: Vec::new(),
                 sources: Vec::new(),
             });
         }
@@ -472,12 +478,17 @@ pub fn load(session: &Session, h: &Handoff) -> std::io::Result<HandoffView> {
     };
     for &s in &window {
         for u in &rsteps[s].tool_uses {
+            let row = result_row(&receiver, session, h.receiver, &u.id);
             for id in vocabulary.find_all(&strings(&u.input)) {
                 let v = &mut shared[id as usize];
                 if v.used.last() != Some(&s) {
                     v.used.push(s);
                 }
+                if let Some(r) = row.filter(|r| !v.used_rows.contains(r)) {
+                    v.used_rows.push(r);
+                }
                 v.sources.push(counted(&u.at.line));
+                v.used_sources.push(counted(&u.at.line));
             }
         }
     }
@@ -493,7 +504,8 @@ pub fn load(session: &Session, h: &Handoff) -> std::io::Result<HandoffView> {
         lines.append(&mut s.sources);
         s.sources = lines;
     }
-    shared.retain(|s| !s.holders.is_empty());
+    // A value counts when the sender held it or the receiver used it.
+    shared.retain(|s| !s.holders.is_empty() || !s.used.is_empty());
 
     let again = found_again(session, h, &sender, &receiver, &window);
     let mut linked: BTreeSet<usize> = shared
@@ -643,6 +655,30 @@ impl HandoffView {
             .collect()
     }
 
+    /// How many shared values the sender held.
+    pub fn held_count(&self) -> usize {
+        self.shared.iter().filter(|s| !s.holders.is_empty()).count()
+    }
+
+    /// Each line from the message to a later use: the receiver's row and
+    /// the shared value.
+    pub fn use_links(&self) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for (i, s) in self.shared.iter().enumerate() {
+            for &row in &s.used_rows {
+                out.push((row, i));
+            }
+        }
+        out
+    }
+
+    /// The shared values the receiver's row used, as indices into `shared`.
+    pub fn used_values_of(&self, row: usize) -> Vec<usize> {
+        (0..self.shared.len())
+            .filter(|&i| self.shared[i].used_rows.contains(&row))
+            .collect()
+    }
+
     /// Each dashed line: the sender's row and the shared value.
     pub fn hint_links(&self) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
@@ -764,6 +800,33 @@ mod tests {
         assert_eq!(v.text, "Nothing else to apply to");
         assert_eq!(v.message_row, None);
         assert_eq!(v.handoff.at, s.agents[1].handbacks[2].at.line);
+    }
+
+    #[test]
+    fn a_handback_links_to_where_the_receiver_used_it() {
+        let s = session("l-handoff");
+        let h = handoffs(&s, 1)
+            .into_iter()
+            .find(|h| h.which == Which::Handback(1))
+            .unwrap();
+        let v = load(&s, &h).unwrap();
+        let i = v
+            .shared
+            .iter()
+            .position(|x| x.value == "src/api/handler.rs")
+            .unwrap();
+        let x = &v.shared[i];
+        assert_eq!(x.used_rows.len(), 1);
+        let row = x.used_rows[0];
+        assert_eq!(v.use_links(), [(row, i)]);
+        assert_eq!(v.used_values_of(row), [i]);
+        assert!(v.message_row.is_some_and(|m| m < row));
+        // The row is the receiver's later call, and its line is traced.
+        let call = &v.receiver.rows[row];
+        assert!(call.first >= h.arrived.unwrap());
+        assert!(!x.used_sources.is_empty());
+        // A value the sender held but the receiver never used links nowhere.
+        assert!(v.shared.iter().any(|x| x.used_rows.is_empty()));
     }
 
     #[test]

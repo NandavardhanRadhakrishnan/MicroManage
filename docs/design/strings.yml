@@ -1408,6 +1408,16 @@ life:
     en: "handback %{n}"
   col_inbrief_m:
     en: "In %{msg}"
+  col_used:
+    en: "Used later"
+  panel_used:
+    en: "%{count} values are used later in %{agent}'s calls. Hover one to see where."
+  panel_used_one:
+    en: "1 value is used later in %{agent}'s calls. Hover it to see where."
+  panel_used_none:
+    en: "No value is used later in %{agent}'s calls."
+  used_at:
+    en: "used at step %{steps}"
   panel_again:
     en: "Found again: %{count} calls, %{chars} chars"
   ho_tab_follow_n:

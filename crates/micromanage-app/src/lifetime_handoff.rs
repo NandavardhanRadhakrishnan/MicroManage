@@ -293,8 +293,9 @@ impl LifetimeView {
             view.update(cx, |v, cx| v.pick_tab(i, cx))
         });
         let in_msg = match h.which {
-            Which::Brief => t!("life.col_inbrief").to_string(),
-            _ => t!("life.col_inbrief_m", msg = message_name(h)).to_string(),
+            Which::Brief => Some(t!("life.col_inbrief").to_string()),
+            Which::Handback(_) => None,
+            Which::FollowUp(_) => Some(t!("life.col_inbrief_m", msg = message_name(h)).to_string()),
         };
         let legend = div()
             .ml_auto()
@@ -302,7 +303,8 @@ impl LifetimeView {
             .items_center()
             .gap(px(16.))
             .text(Text::Data)
-            .child(legend_line(&in_msg, true, t.hint, &t))
+            .children(in_msg.map(|m| legend_line(&m, true, t.hint, &t)))
+            .child(legend_line(&t!("life.col_used"), false, t.hint, &t))
             .child(legend_line(&t!("life.col_again"), false, t.fill_hl, &t))
             .child(
                 div()
@@ -628,9 +630,16 @@ impl LifetimeView {
         let h = &v.handoff;
         let steps = shown_steps(&v.receiver, None);
         let list = (0..v.receiver.rows.len()).map(|row| {
+            let values = v.used_values_of(row);
+            let tag = match values.len() {
+                0 => None,
+                1 => Some(t!("life.inbrief_1").to_string()),
+                n => Some(t!("life.inbrief_n", count = n).to_string()),
+            };
             let lit = s
                 .hover_again
-                .is_some_and(|a| v.again[a].receiver_row == Some(row));
+                .is_some_and(|a| v.again[a].receiver_row == Some(row))
+                || s.hover_value.is_some_and(|x| values.contains(&x));
             let message = v.message_row == Some(row);
             self.side_row(
                 d,
@@ -638,7 +647,7 @@ impl LifetimeView {
                 (["life-ho-r", "life-ho-r-size"], row),
                 row,
                 steps,
-                None,
+                tag,
                 message,
                 lit,
                 &t,
@@ -772,10 +781,19 @@ impl LifetimeView {
         let title = t!("life.panel_msg", msg = tab.clone(), chars = chars.clone()).to_string();
         let title_req = self.request(d, tab.clone(), chars, v.chars.sources.clone(), &[]);
         let sender = d.agent_name(h.sender);
-        let hint = match v.shared.len() {
-            0 => t!("life.ho_none").to_string(),
-            1 => t!("life.panel_hint_one", agent = sender.clone()).to_string(),
-            n => t!("life.panel_hint", count = n, agent = sender.clone()).to_string(),
+        let receiver = d.agent_name(h.receiver);
+        let used = v.shared.iter().filter(|x| !x.used.is_empty()).count();
+        // A handback's values come from its sender's own items, which says
+        // little, so its hint is where the receiver used them.
+        let hint = match (h.which, v.held_count(), used) {
+            (Which::Handback(_), _, 0) => t!("life.panel_used_none", agent = receiver).to_string(),
+            (Which::Handback(_), _, 1) => t!("life.panel_used_one", agent = receiver).to_string(),
+            (Which::Handback(_), _, n) => {
+                t!("life.panel_used", count = n, agent = receiver).to_string()
+            }
+            (_, 0, _) => t!("life.ho_none").to_string(),
+            (_, 1, _) => t!("life.panel_hint_one", agent = sender.clone()).to_string(),
+            (_, n, _) => t!("life.panel_hint", count = n, agent = sender.clone()).to_string(),
         };
         let mut ranges: Vec<(std::ops::Range<usize>, usize)> = v
             .shared
@@ -885,10 +903,26 @@ impl LifetimeView {
         let view = cx.entity();
         let rows = v.shared.iter().enumerate().map(|(i, x)| {
             let count = match x.holders.len() {
-                1 => t!("life.in_item_one").to_string(),
-                n => t!("life.in_items", count = format::count(n as u64)).to_string(),
+                0 => None,
+                1 => Some(t!("life.in_item_one").to_string()),
+                n => Some(t!("life.in_items", count = format::count(n as u64)).to_string()),
             };
-            let req = self.request(d, x.value.clone(), count.clone(), x.sources.clone(), &[]);
+            let count = count.map(|count| {
+                let req = self.request(d, x.value.clone(), count.clone(), x.sources.clone(), &[]);
+                number(("life-ho-value-n", i), count, Some(req), false, &t)
+            });
+            let used = (!x.used.is_empty()).then(|| {
+                let steps: Vec<String> = x.used.iter().map(|&s| step_no(s)).collect();
+                let text = t!("life.used_at", steps = steps.join(", ")).to_string();
+                let req = self.request(
+                    d,
+                    x.value.clone(),
+                    text.clone(),
+                    x.used_sources.clone(),
+                    &[],
+                );
+                number(("life-ho-value-u", i), text, Some(req), false, &t)
+            });
             let view = view.clone();
             div()
                 .id(("life-ho-value", i))
@@ -917,7 +951,8 @@ impl LifetimeView {
                         .text_color(t.hint)
                         .child(x.value.clone()),
                 )
-                .child(number(("life-ho-value-n", i), count, Some(req), false, &t))
+                .children(count)
+                .children(used)
                 .into_any_element()
         });
         Some(
@@ -1222,11 +1257,17 @@ fn sender_tip(d: &Data, v: &HandoffView, row: usize) -> String {
 fn connectors(s: &Handoffs, v: &Arc<HandoffView>, rows: &[SenderRow], t: &Tokens) -> AnyElement {
     let at = positions(rows);
     let (sender, receiver) = (s.sender.clone(), s.receiver.clone());
-    let hints: Vec<(usize, usize)> = v
-        .hint_links()
-        .into_iter()
-        .filter_map(|(row, value)| Some((*at.get(&row)?, value)))
-        .collect();
+    // A handback's values are in its sender's own items, so lines to them
+    // would say nothing. Its lines go to where the receiver used them.
+    let hints: Vec<(usize, usize)> = match v.handoff.which {
+        Which::Handback(_) => Vec::new(),
+        _ => v
+            .hint_links()
+            .into_iter()
+            .filter_map(|(row, value)| Some((*at.get(&row)?, value)))
+            .collect(),
+    };
+    let uses = v.use_links();
     let message = v.message_row;
     let again: Vec<(usize, usize, usize)> = v
         .again
@@ -1280,6 +1321,27 @@ fn connectors(s: &Handoffs, v: &Arc<HandoffView>, rows: &[SenderRow], t: &Tokens
                     t.fill_hl
                 };
                 curve(row_y(sb, sy, from), row_y(rb, ry, to), c, false, lit);
+            }
+            if let Some(m) = message {
+                let y1 = row_y(rb, ry, m);
+                // From the message down to each later use, out into the gap
+                // and back.
+                for &(row, value) in &uses {
+                    let lit = lit_value == Some(value);
+                    let c = if any && !lit { dim(t.hint) } else { t.hint };
+                    let y2 = row_y(rb, ry, row);
+                    let bulge = (16. + (y2 - y1).abs() * 0.25).min(x1 - x0 - 6.);
+                    let mut b = PathBuilder::stroke(px(if lit { 2. } else { 1.5 }));
+                    b.move_to(point(px(x1), px(y1)));
+                    b.cubic_bezier_to(
+                        point(px(x1), px(y2)),
+                        point(px(x1 - bulge), px(y1)),
+                        point(px(x1 - bulge), px(y2)),
+                    );
+                    if let Ok(path) = b.build() {
+                        window.paint_path(path, c);
+                    }
+                }
             }
         },
     )
