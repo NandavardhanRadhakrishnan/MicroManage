@@ -10,7 +10,7 @@ use crate::lifetime::{self, Item, ItemKind, Lifetime, Reach, Span, Step, preview
 use crate::references::{Outcome, Trace};
 use crate::run::Session;
 use crate::source::{LineRef, Source, SourceRole, Traced};
-use crate::transcript::{Event, Origin, ToolResult, ToolUse};
+use crate::transcript::{Event, Origin, ToolResult, ToolUse, Transcript};
 
 #[derive(Debug, PartialEq)]
 pub struct LifetimePage {
@@ -557,6 +557,21 @@ pub(crate) fn page_of(session: &Session, agent: usize, life: Lifetime) -> Lifeti
 }
 
 impl LifetimePage {
+    /// The row of the result of the call `tool_use_id`, if the page has one.
+    /// Rows of an older run come from the transcript, so they are found by the
+    /// result's line.
+    pub fn row_of_call(&self, transcript: &Transcript, tool_use_id: &str) -> Option<usize> {
+        if !self.life.items.is_empty() {
+            return self.life.items.iter().position(
+                |i| matches!(&i.kind, ItemKind::ToolResult { tool_use_id: id, .. } if id == tool_use_id),
+            );
+        }
+        let r = transcript
+            .tool_results()
+            .find(|r| r.tool_use_id == tool_use_id)?;
+        (self.rows.iter()).position(|row| row.sources.iter().any(|s| s.at == r.at.line))
+    }
+
     /// What a row's item was referenced by. `None` when no step is recorded.
     pub fn trace(&self, row: usize) -> Option<&Trace> {
         // Only then are there no items.
@@ -955,6 +970,23 @@ pub(crate) mod tests {
         let p = page("l-cache", 0);
         assert_eq!((p.cuts, p.compactions), (vec![3, 4], vec![]));
         assert_eq!(page("l-leave", 0).compactions, [5]);
+    }
+
+    /// The Tool outputs view opens a Lifetime at one output (T-60).
+    #[test]
+    fn a_result_row_is_found_by_its_call() {
+        for (name, agent, tool) in [("l-handoff", 1, "Grep"), ("s-solo", 0, "Read")] {
+            let s = session(name);
+            let p = load_page(&s, agent).unwrap();
+            let t = &s.agents[agent].transcript;
+            let id = (t.responses().flat_map(|r| &r.tool_uses))
+                .find(|u| u.name == tool)
+                .map(|u| u.id.clone())
+                .unwrap();
+            let row = p.row_of_call(t, &id).unwrap();
+            assert_eq!(row, call_row(&p, tool), "{name}");
+            assert_eq!(p.row_of_call(t, "toolu_none"), None);
+        }
     }
 
     pub(crate) fn call_row(p: &LifetimePage, name: &str) -> usize {

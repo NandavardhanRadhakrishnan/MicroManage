@@ -383,6 +383,7 @@ impl SourceView {
                                 agent,
                                 step: None,
                                 flag: Some(pair.clone()),
+                                item: None,
                             },
                             cx,
                         )

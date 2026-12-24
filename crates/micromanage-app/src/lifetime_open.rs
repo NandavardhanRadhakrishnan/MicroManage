@@ -309,6 +309,7 @@ impl LifetimeView {
                     agent,
                     step: None,
                     flag: None,
+                    item: None,
                 };
                 Some(button(
                     "life-item-agent",

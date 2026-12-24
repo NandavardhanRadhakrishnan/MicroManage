@@ -1377,6 +1377,7 @@ impl RunView {
                                         agent,
                                         step: None,
                                         flag: None,
+                                        item: None,
                                     },
                                     cx,
                                 );
