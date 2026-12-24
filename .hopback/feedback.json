@@ -781,6 +781,20 @@
       "source_session": "20261223T191040Z-c1a0de",
       "recorded_by": "claude-code",
       "note": "Handback tabs draw the dashed lines from the subagent items again, beside the Used later lines (F-52)."
+    },
+    {
+      "id": "F-54",
+      "type": "request",
+      "text": "lets redo the lines: the info from the left needs to point where it is being used in the right, no need to point to the handback or handoff itself. For a handoff, a link from an MCP in the orchestrator that the subagent used in step 3: the line goes from the MCP in orch to step 3 in subagent. Same for a handback: the step that generated the string in the subagent connects to the orch step where it is consumed.",
+      "about": [
+        "T-56"
+      ],
+      "status": "accepted",
+      "created_at": "2026-12-24T11:18:06.5010860Z",
+      "updated_at": "2026-12-24T11:18:06.5010860Z",
+      "source_session": "20261223T191040Z-c1a0de",
+      "recorded_by": "claude-code",
+      "note": "Every tab now draws one line kind, Passed on and used, from the sender items that held a value (two newest) to each receiver row whose later call named it. No line goes into the message row. Tags and Linked count only values with lines. Replaces F-52 and F-53."
     }
   ]
 }

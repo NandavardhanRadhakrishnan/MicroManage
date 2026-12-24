@@ -269,6 +269,38 @@ pub struct Shared {
 /// can be in dozens of items.
 pub const LINKED_HOLDERS: usize = 2;
 
+/// A value that the sender had in an item, passed on in the message, and
+/// the receiver then named in a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pass {
+    /// An index into the sender's `LifetimePage::rows`.
+    pub sender_row: usize,
+    /// An index into the receiver's `LifetimePage::rows`.
+    pub receiver_row: usize,
+    /// An index into `HandoffView::shared`.
+    pub value: usize,
+}
+
+/// From each of a value's newest holders to each row that used it.
+fn pass_links(shared: &[Shared]) -> Vec<Pass> {
+    let mut out = Vec::new();
+    for (value, s) in shared.iter().enumerate() {
+        for x in s.holders.iter().take(LINKED_HOLDERS) {
+            for &receiver_row in &s.used_rows {
+                let l = Pass {
+                    sender_row: x.row,
+                    receiver_row,
+                    value,
+                };
+                if !out.contains(&l) {
+                    out.push(l);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// A call the receiver made again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Again {
@@ -508,10 +540,7 @@ pub fn load(session: &Session, h: &Handoff) -> std::io::Result<HandoffView> {
     shared.retain(|s| !s.holders.is_empty() || !s.used.is_empty());
 
     let again = found_again(session, h, &sender, &receiver, &window);
-    let mut linked: BTreeSet<usize> = shared
-        .iter()
-        .flat_map(|s| s.holders.iter().take(LINKED_HOLDERS).map(|x| x.row))
-        .collect();
+    let mut linked: BTreeSet<usize> = pass_links(&shared).iter().map(|l| l.sender_row).collect();
     linked.extend(again.iter().filter_map(|a| a.sender_row));
     let chars = Traced::new(text.chars().count() as u64, vec![counted(&h.at)]);
     Ok(HandoffView {
@@ -655,41 +684,40 @@ impl HandoffView {
             .collect()
     }
 
-    /// How many shared values the sender held.
-    pub fn held_count(&self) -> usize {
-        self.shared.iter().filter(|s| !s.holders.is_empty()).count()
+    /// Each line: a value from the sender's item to the receiver's row that
+    /// used it.
+    pub fn links(&self) -> Vec<Pass> {
+        pass_links(&self.shared)
     }
 
-    /// Each line from the message to a later use: the receiver's row and
-    /// the shared value.
-    pub fn use_links(&self) -> Vec<(usize, usize)> {
-        let mut out = Vec::new();
-        for (i, s) in self.shared.iter().enumerate() {
-            for &row in &s.used_rows {
-                out.push((row, i));
+    /// The values that go from the sender's row to a later use.
+    pub fn passed_from(&self, row: usize) -> Vec<usize> {
+        let mut out: Vec<usize> = Vec::new();
+        for l in self.links().into_iter().filter(|l| l.sender_row == row) {
+            if !out.contains(&l.value) {
+                out.push(l.value);
             }
         }
         out
     }
 
-    /// The shared values the receiver's row used, as indices into `shared`.
-    pub fn used_values_of(&self, row: usize) -> Vec<usize> {
-        (0..self.shared.len())
-            .filter(|&i| self.shared[i].used_rows.contains(&row))
-            .collect()
-    }
-
-    /// Each dashed line: the sender's row and the shared value.
-    pub fn hint_links(&self) -> Vec<(usize, usize)> {
-        let mut out = Vec::new();
-        for (i, s) in self.shared.iter().enumerate() {
-            for x in s.holders.iter().take(LINKED_HOLDERS) {
-                if !out.contains(&(x.row, i)) {
-                    out.push((x.row, i));
-                }
+    /// The values that reach the receiver's row from one of the sender's.
+    pub fn passed_to(&self, row: usize) -> Vec<usize> {
+        let mut out: Vec<usize> = Vec::new();
+        for l in self.links().into_iter().filter(|l| l.receiver_row == row) {
+            if !out.contains(&l.value) {
+                out.push(l.value);
             }
         }
         out
+    }
+
+    /// How many values both came from the sender's items and were used.
+    pub fn passed_count(&self) -> usize {
+        self.shared
+            .iter()
+            .filter(|s| !s.holders.is_empty() && !s.used_rows.is_empty())
+            .count()
     }
 
     /// The characters the receiver read again.
@@ -803,7 +831,7 @@ mod tests {
     }
 
     #[test]
-    fn a_handback_links_to_where_the_receiver_used_it() {
+    fn a_handback_links_its_values_from_the_sender_to_their_use() {
         let s = session("l-handoff");
         let h = handoffs(&s, 1)
             .into_iter()
@@ -818,8 +846,17 @@ mod tests {
         let x = &v.shared[i];
         assert_eq!(x.used_rows.len(), 1);
         let row = x.used_rows[0];
-        assert_eq!(v.use_links(), [(row, i)]);
-        assert_eq!(v.used_values_of(row), [i]);
+        // Each line starts at an item of the sender's that held the value.
+        let links = v.links();
+        assert!(!links.is_empty());
+        for l in &links {
+            assert_eq!((l.receiver_row, l.value), (row, i));
+            assert!(x.holders.iter().any(|h| h.row == l.sender_row));
+            assert!(v.is_linked(l.sender_row));
+            assert_eq!(v.passed_from(l.sender_row), [i]);
+        }
+        assert_eq!(v.passed_to(row), [i]);
+        assert_eq!(v.passed_count(), 1);
         assert!(v.message_row.is_some_and(|m| m < row));
         // The row is the receiver's later call, and its line is traced.
         let call = &v.receiver.rows[row];

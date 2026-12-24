@@ -286,24 +286,18 @@ impl LifetimeView {
         let Some(s) = &self.handoff else {
             return div().into_any_element();
         };
-        let h = &s.list[s.tab];
         let labels = s.list.iter().map(|x| tab_label(&s.list, x)).collect();
         let view = cx.entity();
         let tabs = segmented("life-ho-tab", labels, s.tab, &t, move |i, _, cx| {
             view.update(cx, |v, cx| v.pick_tab(i, cx))
         });
-        let in_msg = match h.which {
-            Which::Brief => t!("life.col_inbrief").to_string(),
-            _ => t!("life.col_inbrief_m", msg = message_name(h)).to_string(),
-        };
         let legend = div()
             .ml_auto()
             .flex()
             .items_center()
             .gap(px(16.))
             .text(Text::Data)
-            .child(legend_line(&in_msg, true, t.hint, &t))
-            .child(legend_line(&t!("life.col_used"), false, t.hint, &t))
+            .child(legend_line(&t!("life.col_passed"), false, t.hint, &t))
             .child(legend_line(&t!("life.col_again"), false, t.fill_hl, &t))
             .child(
                 div()
@@ -533,7 +527,7 @@ impl LifetimeView {
         let list = rows.iter().enumerate().map(|(i, r)| match r {
             SenderRow::Item(row) => {
                 let row = *row;
-                let values = v.values_of(row);
+                let values = v.passed_from(row);
                 let tag = match values.len() {
                     0 => None,
                     1 => Some(t!("life.inbrief_1").to_string()),
@@ -629,7 +623,7 @@ impl LifetimeView {
         let h = &v.handoff;
         let steps = shown_steps(&v.receiver, None);
         let list = (0..v.receiver.rows.len()).map(|row| {
-            let values = v.used_values_of(row);
+            let values = v.passed_to(row);
             let tag = match values.len() {
                 0 => None,
                 1 => Some(t!("life.inbrief_1").to_string()),
@@ -781,18 +775,26 @@ impl LifetimeView {
         let title_req = self.request(d, tab.clone(), chars, v.chars.sources.clone(), &[]);
         let sender = d.agent_name(h.sender);
         let receiver = d.agent_name(h.receiver);
-        let used = v.shared.iter().filter(|x| !x.used.is_empty()).count();
-        // A handback's values come from its sender's own items, which says
-        // little, so its hint is where the receiver used them.
-        let hint = match (h.which, v.held_count(), used) {
-            (Which::Handback(_), _, 0) => t!("life.panel_used_none", agent = receiver).to_string(),
-            (Which::Handback(_), _, 1) => t!("life.panel_used_one", agent = receiver).to_string(),
-            (Which::Handback(_), _, n) => {
-                t!("life.panel_used", count = n, agent = receiver).to_string()
-            }
-            (_, 0, _) => t!("life.ho_none").to_string(),
-            (_, 1, _) => t!("life.panel_hint_one", agent = sender.clone()).to_string(),
-            (_, n, _) => t!("life.panel_hint", count = n, agent = sender.clone()).to_string(),
+        let hint = match v.passed_count() {
+            0 => t!(
+                "life.panel_passed_none",
+                src = sender.clone(),
+                dst = receiver
+            )
+            .to_string(),
+            1 => t!(
+                "life.panel_passed_one",
+                src = sender.clone(),
+                dst = receiver
+            )
+            .to_string(),
+            n => t!(
+                "life.panel_passed",
+                count = n,
+                src = sender.clone(),
+                dst = receiver
+            )
+            .to_string(),
         };
         let mut ranges: Vec<(std::ops::Range<usize>, usize)> = v
             .shared
@@ -1256,13 +1258,13 @@ fn sender_tip(d: &Data, v: &HandoffView, row: usize) -> String {
 fn connectors(s: &Handoffs, v: &Arc<HandoffView>, rows: &[SenderRow], t: &Tokens) -> AnyElement {
     let at = positions(rows);
     let (sender, receiver) = (s.sender.clone(), s.receiver.clone());
-    let hints: Vec<(usize, usize)> = v
-        .hint_links()
+    // From the sender's item that held a value to the receiver's row that
+    // used it. The message itself is not a place a value is used.
+    let links: Vec<(usize, usize, usize)> = v
+        .links()
         .into_iter()
-        .filter_map(|(row, value)| Some((*at.get(&row)?, value)))
+        .filter_map(|l| Some((*at.get(&l.sender_row)?, l.receiver_row, l.value)))
         .collect();
-    let uses = v.use_links();
-    let message = v.message_row;
     let again: Vec<(usize, usize, usize)> = v
         .again
         .iter()
@@ -1299,13 +1301,10 @@ fn connectors(s: &Handoffs, v: &Arc<HandoffView>, rows: &[SenderRow], t: &Tokens
                     window.paint_path(path, c);
                 }
             };
-            if let Some(m) = message {
-                let y1 = row_y(rb, ry, m);
-                for &(ix, value) in &hints {
-                    let lit = lit_row == Some(ix) || lit_value == Some(value);
-                    let c = if any && !lit { dim(t.hint) } else { t.hint };
-                    curve(row_y(sb, sy, ix), y1, c, true, lit);
-                }
+            for &(from, to, value) in &links {
+                let lit = lit_row == Some(from) || lit_value == Some(value);
+                let c = if any && !lit { dim(t.hint) } else { t.hint };
+                curve(row_y(sb, sy, from), row_y(rb, ry, to), c, false, lit);
             }
             for &(i, from, to) in &again {
                 let lit = lit_row == Some(from) || lit_again == Some(i);
@@ -1315,27 +1314,6 @@ fn connectors(s: &Handoffs, v: &Arc<HandoffView>, rows: &[SenderRow], t: &Tokens
                     t.fill_hl
                 };
                 curve(row_y(sb, sy, from), row_y(rb, ry, to), c, false, lit);
-            }
-            if let Some(m) = message {
-                let y1 = row_y(rb, ry, m);
-                // From the message down to each later use, out into the gap
-                // and back.
-                for &(row, value) in &uses {
-                    let lit = lit_value == Some(value);
-                    let c = if any && !lit { dim(t.hint) } else { t.hint };
-                    let y2 = row_y(rb, ry, row);
-                    let bulge = (16. + (y2 - y1).abs() * 0.25).min(x1 - x0 - 6.);
-                    let mut b = PathBuilder::stroke(px(if lit { 2. } else { 1.5 }));
-                    b.move_to(point(px(x1), px(y1)));
-                    b.cubic_bezier_to(
-                        point(px(x1), px(y2)),
-                        point(px(x1 - bulge), px(y1)),
-                        point(px(x1 - bulge), px(y2)),
-                    );
-                    if let Ok(path) = b.build() {
-                        window.paint_path(path, c);
-                    }
-                }
             }
         },
     )
