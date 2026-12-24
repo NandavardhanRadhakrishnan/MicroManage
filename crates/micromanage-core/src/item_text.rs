@@ -11,7 +11,7 @@ use serde_json::Value as Json;
 use crate::lifetime::{Item, ItemKind};
 use crate::lifetime_page::LifetimePage;
 use crate::line_detail::pretty_json;
-use crate::references::{Part, Place, Trace, json, result_text, runs};
+use crate::references::{Part, Place, Trace, is_data_key, json, result_text, runs};
 use crate::source::read_line;
 
 #[derive(Debug, PartialEq)]
@@ -199,6 +199,7 @@ fn json_lines(pretty: &str, fields: &HashMap<&str, HashMap<&str, usize>>) -> Vec
     let line = |line: &str| {
         let mut rest = line.trim_start();
         let end = field.len();
+        let mut marks = Vec::new();
         if rest.starts_with('"')
             && let (key, after) = rest.split_at(string_end(rest))
             && let Some(value) = after.strip_prefix(": ")
@@ -206,10 +207,25 @@ fn json_lines(pretty: &str, fields: &HashMap<&str, HashMap<&str, usize>>) -> Vec
             if end > 0 {
                 field.push('.');
             }
-            field.push_str(&serde_json::from_str::<String>(key).unwrap_or_default());
+            let name = serde_json::from_str::<String>(key).unwrap_or_default();
+            if is_data_key(&name) {
+                // A key that is data is a value of the field it makes (D-34).
+                field.push('*');
+                if let Some(&value) = fields
+                    .get(field.as_str())
+                    .and_then(|v| v.get(name.as_str()))
+                {
+                    let at = line.len() - rest.len();
+                    marks.push(TextMark {
+                        range: at + 1..at + key.len() - 1,
+                        value,
+                    });
+                }
+            } else {
+                field.push_str(&name);
+            }
             rest = value;
         }
-        let mut marks = Vec::new();
         match rest.trim_end_matches(',') {
             "{" => outside.push(end),
             "[" => {
@@ -295,6 +311,7 @@ mod tests {
             parts: vec![Part {
                 place,
                 values: vec![0],
+                keys: Default::default(),
             }],
             late: false,
         }
@@ -363,6 +380,18 @@ mod tests {
         );
     }
 
+    /// A key that is data is a value of the merged field it makes (D-34).
+    #[test]
+    fn keys_that_are_data_are_marked_with_their_field() {
+        let text = r#"{"by_file":{"src/only.rs":3,"src/two.rs":{"n":"x_11"}}}"#;
+        let t = marked(text, true, &field("by_file.*", "src/two.rs"));
+        let at = t.lines.iter().position(|l| !l.marks.is_empty()).unwrap();
+        assert_eq!(t.lines[at].text, r#"    "src/two.rs": {"#);
+        assert_eq!(marks(&t).concat(), ["src/two.rs"]);
+        let t = marked(text, true, &field("by_file.*.n", "x_11"));
+        assert_eq!(marks(&t).concat(), ["x_11"]);
+    }
+
     #[test]
     fn elements_of_nested_arrays_share_a_field() {
         let text = r#"[[{"k":"a_11"}],[{"k":"a_11"},{"k":"b_11"}]]"#;
@@ -403,6 +432,7 @@ mod tests {
         let part = |line, value| Part {
             place: Place::Line(line),
             values: vec![value],
+            keys: Default::default(),
         };
         assert_eq!(p.trace(row).unwrap().parts, [part(1, 0), part(2, 1)]);
     }

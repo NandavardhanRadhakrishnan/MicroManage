@@ -201,6 +201,27 @@ mod tests {
         }
     }
 
+    /// `by_file` in the report is keyed by path, so the key is a value of
+    /// `by_file.*`. The agent never writes `src/only.rs` afterwards.
+    #[test]
+    fn a_key_that_is_data_is_a_value() {
+        let s = session("l-refs");
+        let life = lifetime::load(&s, 0).unwrap();
+        let item = life
+            .items
+            .iter()
+            .find(|i| matches!(&i.kind, ItemKind::ToolResult { name, .. } if name == "mcp__ci__report"))
+            .unwrap();
+        let part = (item.trace.parts.iter())
+            .find(|p| p.place == Place::Field("by_file.*".into()))
+            .unwrap();
+        assert!(part.keys.has(crate::references::KeyKinds::PATHS));
+        let values: Vec<_> = part.values.iter().map(|&v| &item.trace.values[v]).collect();
+        assert_eq!(values.len(), 1);
+        assert_eq!(values[0].text, "src/only.rs");
+        assert!(values[0].matches.is_empty());
+    }
+
     #[test]
     fn outcomes_keep_their_names() {
         for o in [

@@ -962,14 +962,22 @@ mod tests {
     fn json_result_is_traced_by_field() {
         let l = lifetime("l-refs");
         let t = &l.items[ix(&l, "mcp__ci__report")].trace;
+        // `by_file` is keyed by path, so its key is a value (D-34).
         assert_eq!(
             texts(t),
-            ["Notice period", "Grace days", "src/extra.rs", "71.4"]
+            [
+                "src/only.rs",
+                "Notice period",
+                "Grace days",
+                "src/extra.rs",
+                "71.4"
+            ]
         );
         let field = |f: &str| Place::Field(f.into());
         assert_eq!(
             places(t),
             [
+                &field("by_file.*"),
                 &field("files[].label"),
                 &field("files[].path"),
                 &field("pct")
