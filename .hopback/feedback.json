@@ -721,10 +721,10 @@
       ],
       "status": "accepted",
       "created_at": "2026-12-24T09:16:04.0168650Z",
-      "updated_at": "2026-12-24T09:16:04.0168650Z",
+      "updated_at": "2026-12-24T09:25:09.9844270Z",
       "source_session": "20261223T191040Z-c1a0de",
       "recorded_by": "claude-code",
-      "note": "Handbacks reached the parent as peer messages (origin.handbackReportText), and the Agent result was an async launch notice; pairing now uses the report text (l-peer fixture). Clicking a SubagentHandback call opens its handback. The repeated hover hint is not yet reproduced: waiting for the developer to say which hint repeats."
+      "note": "Handbacks reached the parent as peer messages (origin.handbackReportText), and the Agent result was an async launch notice; pairing now uses the report text (l-peer fixture). Clicking a SubagentHandback call opens its handback. Confirmed on the developer machine: every handback in a 29-agent run now has an arrival, and the developer reports the repeated hover hint is gone too."
     }
   ]
 }
