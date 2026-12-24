@@ -1038,6 +1038,8 @@ life:
     en: "Own output"
   kind_res:
     en: "Tool results"
+  kind_start:
+    en: "Subagents started"
   kind_hb:
     en: "Handbacks"
   kind_note:

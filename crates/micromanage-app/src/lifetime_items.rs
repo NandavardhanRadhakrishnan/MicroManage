@@ -150,6 +150,7 @@ pub fn kind_colour(kind: Kind, t: &Tokens) -> Rgba {
         Kind::Message => t.ink,
         Kind::Output => t.fill_model,
         Kind::Result => t.fill_tool,
+        Kind::Started => t.k_start,
         Kind::Handback => t.k_hbf,
         Kind::Note => t.ink_muted,
     }
@@ -171,6 +172,7 @@ pub(crate) fn kind_label(kind: Kind) -> String {
         Kind::Message => t!("life.kind_msg"),
         Kind::Output => t!("life.kind_out"),
         Kind::Result => t!("life.kind_res"),
+        Kind::Started => t!("life.kind_start"),
         Kind::Handback => t!("life.kind_hb"),
         Kind::Note => t!("life.kind_note"),
     }

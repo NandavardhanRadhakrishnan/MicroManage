@@ -739,6 +739,20 @@
       "source_session": "20261223T191040Z-c1a0de",
       "recorded_by": "claude-code",
       "answer": "Yes: a started row is the Agent call result, so opening it showed that result text and nothing linked to the subagent. Its panel now has an Open \u003cagent\u003e button that opens the subagent Lifetime page."
+    },
+    {
+      "id": "F-51",
+      "type": "request",
+      "text": "yea button is fine, but lets also use a diff color when a agent starts a subagent",
+      "about": [
+        "T-56"
+      ],
+      "status": "accepted",
+      "created_at": "2026-12-24T10:39:31.5077770Z",
+      "updated_at": "2026-12-24T10:39:31.5077770Z",
+      "source_session": "20261223T191040Z-c1a0de",
+      "recorded_by": "claude-code",
+      "note": "Started rows have their own kind (Kind::Started) and colour token k-start (#8a3d9c light, #c98ad8 dark), with a Subagents started legend entry and stack band."
     }
   ]
 }

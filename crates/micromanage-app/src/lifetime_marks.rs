@@ -21,7 +21,7 @@ pub fn pale(kind: Kind, t: &Tokens) -> Rgba {
     let share = match kind {
         Kind::System | Kind::Tools => 0.4,
         Kind::Output | Kind::Handback | Kind::Note => 0.34,
-        Kind::Message | Kind::Result => 0.3,
+        Kind::Message | Kind::Result | Kind::Started => 0.3,
     };
     blend(kind_colour(kind, t), share, t)
 }

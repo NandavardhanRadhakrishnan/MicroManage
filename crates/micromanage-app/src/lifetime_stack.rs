@@ -118,7 +118,7 @@ pub(crate) fn has_mark(y: (f32, f32), selected: bool) -> bool {
 /// One step's kinds from the bottom up, each with its top and bottom edge. The
 /// `bool` is whether the band is the kind's pale part, which is over its solid
 /// one. Parts with nothing in them are left out.
-fn bands(kinds: &[u64; 7], pale: &[u64; 7], scale: &Scale) -> Vec<(Kind, bool, f32, f32)> {
+fn bands(kinds: &[u64; 8], pale: &[u64; 8], scale: &Scale) -> Vec<(Kind, bool, f32, f32)> {
     let mut at = 0;
     let mut out = Vec::new();
     for ((kind, chars), pale) in Kind::STACK.into_iter().zip(kinds).zip(pale) {
@@ -916,7 +916,7 @@ mod tests {
     #[test]
     fn bands_cover_the_stack() {
         let scale = Scale { max: 100, h: 124. };
-        let b = bands(&[10, 20, 0, 5, 40, 0, 25], &[0; 7], &scale);
+        let b = bands(&[10, 20, 0, 5, 40, 0, 0, 25], &[0; 8], &scale);
         let kinds: Vec<Kind> = b.iter().map(|b| b.0).collect();
         assert_eq!(
             kinds,
@@ -932,14 +932,14 @@ mod tests {
         assert_eq!(b[4].2, scale.y(100));
         assert!(b.windows(2).all(|w| w[0].2 == w[1].3));
         assert!(b.iter().all(|b| !b.1));
-        assert!(bands(&[0; 7], &[0; 7], &scale).is_empty());
+        assert!(bands(&[0; 8], &[0; 8], &scale).is_empty());
     }
 
     #[test]
     fn bands_split_into_solid_and_pale() {
         let scale = Scale { max: 100, h: 124. };
         let at = |kind: Kind, chars: u64| {
-            let mut k = [0; 7];
+            let mut k = [0; 8];
             k[Kind::STACK.iter().position(|s| *s == kind).unwrap()] = chars;
             k
         };
@@ -957,7 +957,7 @@ mod tests {
             bands(&all, &all, &scale),
             [(Kind::Note, true, scale.y(100), scale.y(0))]
         );
-        assert_eq!(bands(&all, &[0; 7], &scale).len(), 1);
+        assert_eq!(bands(&all, &[0; 8], &scale).len(), 1);
     }
 
     #[test]

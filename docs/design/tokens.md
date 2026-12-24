@@ -92,6 +92,7 @@ The kind of each context item on the Lifetime page. The pale form, used after an
 | Messages, brief, follow-up | `ink` | `#1b1d1c` | `#ece7dd` |
 | Own output | `fill-model` | `#dc4a2a` | `#ff5533` |
 | Tool results | `fill-tool` | `#0b6b7d` | `#8fe0ec` |
+| Subagents started (an `Agent` result that only says the agent started) | `k-start` | `#8a3d9c` | `#c98ad8` |
 | Handbacks | `k-hbf` | `#4f8a2e` | `#6fb04a` |
 | Notes (CLAUDE.md, a changed file, a summary) | `ink-muted` outline | `#57534c` | `#a69f94` |
 

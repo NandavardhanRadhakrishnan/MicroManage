@@ -144,7 +144,7 @@ fn read_failed(e: &std::io::Error) -> String {
 
 /// Whether an item of this kind opens here. The others open their line.
 pub(crate) fn opens_here(kind: Kind) -> bool {
-    matches!(kind, Kind::Result | Kind::Handback)
+    matches!(kind, Kind::Result | Kind::Started | Kind::Handback)
 }
 
 /// What Close and Esc go back to.
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn only_results_and_handbacks_open_here() {
         for kind in Kind::STACK {
-            let here = matches!(kind, Kind::Result | Kind::Handback);
+            let here = matches!(kind, Kind::Result | Kind::Started | Kind::Handback);
             assert_eq!(opens_here(kind), here, "{kind:?}");
         }
     }
