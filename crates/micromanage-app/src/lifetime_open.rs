@@ -13,7 +13,7 @@ use gpui::{
 };
 use gpui_component::tooltip::Tooltip;
 use micromanage_core::item_text::{ItemText, TextLine, is_changed, item_text};
-use micromanage_core::lifetime_page::Kind;
+use micromanage_core::lifetime_page::{Kind, Name};
 use micromanage_core::references::{Match, Place, Trace, Written};
 use micromanage_core::source::{LineRef, Source};
 use rust_i18n::t;
@@ -23,6 +23,7 @@ use crate::lifetime_items::row_name;
 use crate::lifetime_marks::{at_least, diamond_icon, reference_lines};
 use crate::lifetime_step::{call_name, counted, step_no};
 use crate::lifetime_view::{Data, LifetimeView, Side};
+use crate::nav::{self, Page};
 use crate::theme::{Text, TextStyle, Tokens, space, tokens};
 use crate::widgets::{ButtonKind, ROW_GROUP, button, clip, code, heading, number};
 
@@ -300,6 +301,27 @@ impl LifetimeView {
                 .text_color(t.hint)
                 .child(number("life-item-share", text, Some(req), false, &t))
         });
+        // The result of a call that started a subagent opens that subagent.
+        let open_agent = match r.name {
+            Name::Started { agent } => {
+                let page = Page::Lifetime {
+                    session_id: d.session.session_id.clone(),
+                    title: self.title_of(),
+                    agent,
+                    step: None,
+                    flag: None,
+                };
+                Some(button(
+                    "life-item-agent",
+                    t!("life.open_agent", agent = d.agent_name(agent)),
+                    ButtonKind::Outline,
+                    true,
+                    &t,
+                    move |_, _, cx| nav::go(page.clone(), cx),
+                ))
+            }
+            _ => None,
+        };
         let header = div()
             .flex_none()
             .px(space::PANEL_PAD)
@@ -327,6 +349,7 @@ impl LifetimeView {
                             .children(share),
                     ),
             )
+            .children(open_agent)
             .child(close);
         let body = match &o.text {
             Err(e) => div()

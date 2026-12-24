@@ -1194,6 +1194,8 @@ life:
     en: "Spawned by %{agent} at step %{step}. Blue marks a value that also appears in the parent's context."
   back_parent:
     en: "Open %{agent} at step %{step}"
+  open_agent:
+    en: "Open %{agent}"
   ho_not_arrived:
     en: "Not in %{agent}'s transcript"
   refs_h:

@@ -725,6 +725,20 @@
       "source_session": "20261223T191040Z-c1a0de",
       "recorded_by": "claude-code",
       "note": "Handbacks reached the parent as peer messages (origin.handbackReportText), and the Agent result was an async launch notice; pairing now uses the report text (l-peer fixture). Clicking a SubagentHandback call opens its handback. Confirmed on the developer machine: every handback in a 29-agent run now has an arrival, and the developer reports the repeated hover hint is gone too."
+    },
+    {
+      "id": "F-50",
+      "type": "question",
+      "text": "in lifetime view of orchestrator if i click on something like [job-apply #1 started] i only get the prompt doesnt open the actual sub agent is this expected ?",
+      "about": [
+        "T-56"
+      ],
+      "status": "answered",
+      "created_at": "2026-12-24T09:31:49.0971520Z",
+      "updated_at": "2026-12-24T09:31:49.0971520Z",
+      "source_session": "20261223T191040Z-c1a0de",
+      "recorded_by": "claude-code",
+      "answer": "Yes: a started row is the Agent call result, so opening it showed that result text and nothing linked to the subagent. Its panel now has an Open \u003cagent\u003e button that opens the subagent Lifetime page."
     }
   ]
 }
