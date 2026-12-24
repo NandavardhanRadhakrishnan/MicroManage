@@ -213,7 +213,7 @@ Differences from `docs/design/tool-outputs.md`:
 5. **Three strings were added** for one: "1 tool", "1 output" in the small-sample note, and "From 1 JSON output".
 6. **An output's values, "1 of 2",** are one number that opens its line, so the referenced count is not drawn apart in blue.
 7. **The week counts under the chart are elements,** not painted, so each opens that week's outputs.
-8. **The JSON or Text tag sits in the table,** beside each tool's name, not in the detail pane's title, so JSON tools can be found at a glance. A tagged name is cut to 13 characters.
+8. **The JSON or Text tag has its own Format column** in the table, after Tool, not in the detail pane's title, so JSON tools can be found at a glance. It stays at every width. To make room, Tool is 150 px, Outcomes 116 px and By week 74 px, so the columns still drop at the same pane widths.
 9. **The Fields rows scroll under their header** within the space the pane gives them.
 
 ## Differences from the design files

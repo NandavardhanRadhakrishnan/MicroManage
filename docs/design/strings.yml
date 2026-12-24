@@ -1454,6 +1454,8 @@ tools:
     en: "A value is a path, an ID, a number or a code name of 4 or more characters, including an object key that is data, such as a file path. It is new if the context did not hold it yet, and referenced when the agent writes it again later."
   col_tool:
     en: "Tool"
+  col_format:
+    en: "Format"
   col_outputs:
     en: "Outputs"
   col_size:

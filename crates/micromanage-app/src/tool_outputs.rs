@@ -684,18 +684,22 @@ impl ToolOutputsView {
         let cols = columns(self.table_width.get());
         self.table.update(cx, |s, cx| {
             if s.delegate_mut().set_cols(cols) {
+                // The table's refresh rebuilds its columns but does not
+                // mark it for drawing, so it would draw the old ones.
                 s.refresh(cx);
+                cx.notify();
             }
         });
         let width = self.table_width.clone();
         let view = cx.entity_id();
         let measure = canvas(
-            move |b, _, cx| {
+            move |b, window, _| {
                 let w = f32::from(b.size.width);
                 if (width.get() - w).abs() > 0.5 {
                     width.set(w);
-                    // A refresh alone draws this view from its cache.
-                    cx.notify(view);
+                    // Mid-draw, a notify or a refresh is dropped; redraw the
+                    // view on the next frame.
+                    window.on_next_frame(move |_, cx| cx.notify(view));
                 }
             },
             |_, _, _, _| {},

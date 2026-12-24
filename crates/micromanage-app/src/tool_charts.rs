@@ -188,7 +188,9 @@ pub fn week_chart(
             let full = f32::from(b.size.width);
             if (width.get() - full).abs() > 0.5 {
                 width.set(full);
-                cx.notify(view);
+                // Mid-draw, a notify or a refresh is dropped; redraw the
+                // view on the next frame.
+                window.on_next_frame(move |_, cx| cx.notify(view));
             }
             let w = full - Y_LABELS;
             let n = weeks.len().max(1);

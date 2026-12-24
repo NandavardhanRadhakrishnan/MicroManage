@@ -38,6 +38,8 @@ pub fn share_text(s: Share) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Col {
     Tool,
+    /// JSON or Text, when the summaries say.
+    Format,
     Outputs,
     Size,
     Median,
@@ -49,18 +51,20 @@ pub enum Col {
 /// Each column: its header, width and whether it is right-aligned.
 fn spec(c: Col) -> (&'static str, f32, bool) {
     match c {
-        Col::Tool => ("tools.col_tool", 170., false),
+        Col::Tool => ("tools.col_tool", 150., false),
+        Col::Format => ("tools.col_format", 60., false),
         Col::Outputs => ("tools.col_outputs", 80., true),
         Col::Size => ("tools.col_size", 110., true),
         Col::Median => ("tools.col_median", 70., true),
         Col::Share => ("tools.col_share", 120., true),
-        Col::Outcomes => ("tools.col_outcomes", 124., false),
-        Col::Weeks => ("tools.col_weeks", 110., false),
+        Col::Outcomes => ("tools.col_outcomes", 116., false),
+        Col::Weeks => ("tools.col_weeks", 74., false),
     }
 }
 
-const ALL: [Col; 7] = [
+const ALL: [Col; 8] = [
     Col::Tool,
+    Col::Format,
     Col::Outputs,
     Col::Size,
     Col::Median,
@@ -69,11 +73,11 @@ const ALL: [Col; 7] = [
     Col::Weeks,
 ];
 
-/// The width all seven columns take.
-pub const ALL_WIDTH: f32 = 170. + 80. + 110. + 70. + 120. + 124. + 110.;
+/// The width all eight columns take.
+pub const ALL_WIDTH: f32 = 150. + 60. + 80. + 110. + 70. + 120. + 116. + 74.;
 
-/// The width the five columns left at [`ALL_WIDTH`] take.
-pub const FIVE_WIDTH: f32 = 170. + 80. + 110. + 120. + 124.;
+/// The width the six columns left below [`ALL_WIDTH`] take.
+pub const FIVE_WIDTH: f32 = 150. + 60. + 80. + 110. + 120. + 116.;
 
 /// Columns shown for a table this wide: Median and By week go first, then
 /// Size and Outcomes.
@@ -81,7 +85,7 @@ pub fn columns(width: f32) -> Vec<Col> {
     let keep = |c: &Col| match c {
         Col::Median | Col::Weeks => width >= ALL_WIDTH,
         Col::Size | Col::Outcomes => width >= FIVE_WIDTH,
-        Col::Tool | Col::Outputs | Col::Share => true,
+        Col::Tool | Col::Format | Col::Outputs | Col::Share => true,
     };
     ALL.into_iter().filter(keep).collect()
 }
@@ -157,7 +161,7 @@ impl ToolRows {
                     Col::Median => a.median_chars.cmp(&b.median_chars),
                     Col::Share => share_key(a.share()).total_cmp(&share_key(b.share())),
                     Col::Outcomes => a.outcomes.referenced.cmp(&b.outcomes.referenced),
-                    Col::Weeks => std::cmp::Ordering::Equal,
+                    Col::Weeks | Col::Format => std::cmp::Ordering::Equal,
                 };
                 let o = o.then_with(|| a.tool.cmp(&b.tool));
                 if dir == ColumnSort::Descending {
@@ -193,7 +197,7 @@ impl TableDelegate for ToolRows {
         let col = Column::new(col_ix.to_string(), t!(key).to_string()).width(px(w));
         let col = match c {
             Col::Outputs => col.descending(),
-            Col::Weeks => col,
+            Col::Weeks | Col::Format => col,
             _ => col.sortable(),
         };
         if right { col.text_right() } else { col }
@@ -283,18 +287,11 @@ impl TableDelegate for ToolRows {
                     ),
                 )
                 .into_any_element(),
-            Col::Tool => {
-                let tag = kind_tag(r, t);
-                // A shorter name leaves room for the tag.
-                let max = if tag.is_some() { 13 } else { 18 };
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(div().min_w_0().truncate().child(format::middle(&name, max)))
-                    .children(tag)
-                    .into_any_element()
-            }
+            Col::Tool => div()
+                .truncate()
+                .child(format::middle(&name, 17))
+                .into_any_element(),
+            Col::Format => div().flex().children(kind_tag(r, t)).into_any_element(),
             Col::Outputs => counted(
                 "tools-outputs",
                 "tools.col_outputs",
@@ -340,7 +337,7 @@ impl TableDelegate for ToolRows {
                     .child(cell)
                     .into_any_element()
             }
-            Col::Outcomes => outcome_bar(&r.outcomes, 108., t).into_any_element(),
+            Col::Outcomes => outcome_bar(&r.outcomes, 100., t).into_any_element(),
             Col::Weeks => match (self.scale, &self.shown) {
                 (Some(scale), Some(s)) => {
                     sparkline(&r.weeks, scale, &s.marks, t).into_any_element()
@@ -366,14 +363,15 @@ mod tests {
         assert_eq!(share_text(Share::NotKnown), "Not known");
     }
 
-    /// With a tool open, the mockups keep Tool, Outputs and Referenced.
+    /// With a tool open, the mockups keep Tool, Outputs and Referenced, and
+    /// Format stays beside the tool.
     #[test]
-    fn the_narrowest_tables_keep_three_columns() {
+    fn the_narrowest_tables_keep_four_columns() {
         assert_eq!(
             columns(FIVE_WIDTH - 1.),
-            [Col::Tool, Col::Outputs, Col::Share]
+            [Col::Tool, Col::Format, Col::Outputs, Col::Share]
         );
-        assert_eq!(columns(FIVE_WIDTH).len(), 5);
+        assert_eq!(columns(FIVE_WIDTH).len(), 6);
     }
 
     #[test]
@@ -382,13 +380,20 @@ mod tests {
         // hides these two there.
         let narrow = columns(ALL_WIDTH - 1.);
         assert!(!narrow.contains(&Col::Median) && !narrow.contains(&Col::Weeks));
-        assert_eq!(narrow.len(), 5);
+        assert_eq!(narrow.len(), 6);
         const { assert!(ALL_WIDTH > 690.) };
+        // The new column takes no room from the others: all of them fit
+        // where seven did, and six fit at 1280×800 (about 646 px).
+        const { assert!(ALL_WIDTH <= 784.) };
+        const { assert!(FIVE_WIDTH <= 640.) };
+        // Format stays at every width, next to the tool.
+        assert_eq!(columns(0.)[..2], [Col::Tool, Col::Format]);
         let wide = columns(ALL_WIDTH);
         assert_eq!(
             wide,
             [
                 Col::Tool,
+                Col::Format,
                 Col::Outputs,
                 Col::Size,
                 Col::Median,
