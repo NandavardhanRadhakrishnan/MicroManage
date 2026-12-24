@@ -92,6 +92,16 @@ enum Kind {
     Unknown,
 }
 
+/// "JSON" or "Text" for a tool, when the summaries say which; the table
+/// shows it beside the tool's name.
+pub(crate) fn kind_tag(row: &ToolRow, t: &Tokens) -> Option<gpui::Div> {
+    match (&row.tool, kind_of(row)) {
+        (None, _) | (_, Kind::Unknown) => None,
+        (_, Kind::Json) => Some(tag(t!("tools.kind_json").to_string(), t)),
+        (_, Kind::Text) => Some(tag(t!("tools.kind_text").to_string(), t)),
+    }
+}
+
 fn kind_of(row: &ToolRow) -> Kind {
     if !row.json_outputs.is_empty() {
         Kind::Json
@@ -355,17 +365,7 @@ impl ToolOutputsView {
             Some(request(what, &subject, value, sources))
         };
         let kind = kind_of(row);
-        let kind_tag = match (&row.tool, kind) {
-            (None, _) | (_, Kind::Unknown) => None,
-            (_, Kind::Json) => Some(tag(t!("tools.kind_json").to_string(), t)),
-            (_, Kind::Text) => Some(tag(t!("tools.kind_text").to_string(), t)),
-        };
-        let title = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(div().text(Text::Title).truncate().child(name.clone()))
-            .children(kind_tag);
+        let title = div().text(Text::Title).truncate().child(name.clone());
         let n = row.outputs.len();
         let count = format::count(n as u64);
         let outputs = match n {
@@ -865,18 +865,31 @@ impl ToolOutputsView {
                     share.into_any_element(),
                 )
             });
+        // The rows scroll under their header: the pane's own scroll does not
+        // reach what overflows the space the list is given.
         div()
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
             .gap(px(8.))
             .child(bar)
             .child(
                 div()
+                    .flex_1()
+                    .min_h_0()
                     .flex()
                     .flex_col()
                     .text(Text::Data)
                     .child(header)
-                    .children(rows),
+                    .child(
+                        div()
+                            .id("tools-f-rows")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .children(rows),
+                    ),
             )
             .into_any_element()
     }

@@ -15,6 +15,7 @@ use crate::format;
 use crate::nav::SourceRequest;
 use crate::theme::tokens;
 use crate::tool_charts::{SparkScale, outcome_bar, share_bar, sparkline};
+use crate::tool_detail::kind_tag;
 use crate::tool_outputs::Shown;
 use crate::widgets::{ROW_GROUP, number, unknown_tag};
 
@@ -282,10 +283,18 @@ impl TableDelegate for ToolRows {
                     ),
                 )
                 .into_any_element(),
-            Col::Tool => div()
-                .truncate()
-                .child(format::middle(&name, 18))
-                .into_any_element(),
+            Col::Tool => {
+                let tag = kind_tag(r, t);
+                // A shorter name leaves room for the tag.
+                let max = if tag.is_some() { 13 } else { 18 };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().min_w_0().truncate().child(format::middle(&name, max)))
+                    .children(tag)
+                    .into_any_element()
+            }
             Col::Outputs => counted(
                 "tools-outputs",
                 "tools.col_outputs",
