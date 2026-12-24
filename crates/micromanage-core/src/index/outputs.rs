@@ -384,7 +384,7 @@ mod tests {
         let index = indexed(&root);
         pass(&index);
         assert_eq!(pass(&index).files, 0);
-        let file = root.join("-work-beta/l-refs.jsonl");
+        let file = root.join("-work-beta").join("l-refs.jsonl");
         let mut text = std::fs::read_to_string(&file).unwrap();
         text.push('\n');
         std::fs::write(&file, text).unwrap();
@@ -435,7 +435,7 @@ mod tests {
         let root = fixtures("removed");
         let index = indexed(&root);
         pass(&index);
-        std::fs::remove_file(root.join("-work-beta/l-refs.jsonl")).unwrap();
+        std::fs::remove_file(root.join("-work-beta").join("l-refs.jsonl")).unwrap();
         index
             .lock()
             .unwrap()
@@ -465,11 +465,11 @@ mod tests {
     fn a_file_that_cannot_be_read_is_stored_with_its_error() {
         let root = fixtures("unreadable");
         let index = indexed(&root);
-        std::fs::remove_file(root.join("-work-beta/l-refs.jsonl")).unwrap();
+        std::fs::remove_file(root.join("-work-beta").join("l-refs.jsonl")).unwrap();
         let report = pass(&index);
         assert_eq!(report.failed, 1);
         let idx = index.lock().unwrap();
-        let path = root.join("-work-beta/l-refs.jsonl");
+        let path = root.join("-work-beta").join("l-refs.jsonl");
         let stored = idx.output_error(&path.to_string_lossy()).unwrap();
         assert!(stored.is_some());
         let progress = idx.output_progress().unwrap();
