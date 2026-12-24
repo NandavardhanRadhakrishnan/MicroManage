@@ -421,7 +421,12 @@ fn origin(line: &Value, text: &str) -> Origin {
             "human" => Origin::Human,
             "coordinator" => Origin::Coordinator,
             "task-notification" => Origin::TaskNotification { task_id: task_id() },
-            "peer" => Origin::Peer,
+            "peer" => Origin::Peer {
+                report: line["origin"]
+                    .get("handbackReportText")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            },
             other => Origin::Other(other.to_string()),
         };
     }

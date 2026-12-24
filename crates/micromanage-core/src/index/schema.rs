@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 /// Bump when the stored shape changes. Everything but `signoff` and the
 /// summary tables is rebuilt.
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 const DERIVED: &str = "
 CREATE TABLE files (

@@ -1,0 +1,11 @@
+{
+  "agentType": "job-apply",
+  "isBuiltIn": false,
+  "description": "Apply to jobs",
+  "toolUseId": "toolu_af7372f7cb6e3de241bb1b71",
+  "spawnDepth": 1,
+  "requestShape": "foreground",
+  "requestNonInteractive": true,
+  "pickedEffortModel": "claude-sonnet-5-5",
+  "finished": true
+}

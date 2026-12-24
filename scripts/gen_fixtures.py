@@ -961,6 +961,60 @@ def foreground_session():
     return session
 
 
+def peer_session():
+    """A parent whose job-apply agent's call result only says it started,
+    though the call did not ask for the background. Each handback reaches the
+    parent as another session's message: synthetic wrapper text, then the
+    report, which `origin.handbackReportText` holds alone. A message from
+    another session that is no handback comes between them."""
+    session = Session("-work-beta", "l-peer", 30, cwd="/work/beta")
+    shape = {"system": [{"type": "text", "text": "Apply to jobs"}],
+             "tools": [{"name": name, "input_schema": {}}
+                       for name in ("Read", "Agent", "SubagentHandback")]}
+    p = Recorder(session.main, shape)
+    brief = "Apply to Acme and Globex.\nUse cv/acme_2026.pdf for Acme.\nStop before Submit."
+    aid = agent_id("l-peer", "job-apply")
+    p.user("Apply to Acme and Globex", origin={"kind": "human"})
+    [spawn] = p.step("p1", [("tool_use", "Agent", {"subagent_type": "job-apply", "prompt": brief,
+                                                   "description": "Apply to jobs"})])
+    start = session.clock.ms
+    p.t.result(spawn, "Async agent launched successfully.",
+               {"isAsync": True, "status": "async_launched", "agentId": aid, "description": "Apply to jobs",
+                "prompt": brief, "outputFile": f"/tmp/claude/{aid}.output"})
+    p.tail.append(json.loads(p.t.lines[-1])["message"])
+    p.step("p2", [("text", "Started job-apply.")])
+    idle = session.clock.ms
+
+    _, t = session.child("job-apply", meta("job-apply", "Apply to jobs", spawn))
+    session.clock.ms = start + 500
+    c = Recorder(t, shape)
+    c.user(brief, sent=brief + "\n")
+    c.step("q1", [("tool_use", "Read", {"file_path": "cv/acme_2026.pdf"})], [("PDF, 2 pages", None)])
+    first = "Acme: stopped at review, cv/acme_2026.pdf"
+    c.step("q2", [("tool_use", "SubagentHandback", {"message": first})],
+           [('{"success":true}', {"success": True, "message": "Delivered"})])
+    c.step("q3", [("tool_use", "Read", {"file_path": "cv/globex_2026.pdf"})], [("PDF, 1 page", None)])
+    second = "Globex: stopped at review\nresume: cv/globex_2026.pdf"
+    c.step("q4", [("tool_use", "SubagentHandback", {"message": second})],
+           [('{"success":true}', {"success": True, "message": "Delivered"})])
+    c.step("q5", [("text", "Done.")])
+    back = session.clock.ms
+
+    def peer(report):
+        body = "A subagent sent a report. The report follows:\n  " + report.replace("\n", "\n  ")
+        p.user(body, origin={"kind": "peer", "body": body, "handbackReportText": report}, is_meta=True)
+
+    session.clock.ms = max(idle, back) + 500
+    peer(first)
+    p.step("p3", [("text", "Acme is at review.")])
+    p.user("Another session says hello", origin={"kind": "peer", "body": "Another session says hello"},
+           is_meta=True)
+    p.step("p4", [("text", "Noted.")])
+    peer(second)
+    p.step("p5", [("text", "Globex is at review.")])
+    return session
+
+
 def long_session(steps):
     session = Session("-work-beta", "l-long", 30, cwd="/work/beta")
     recorded(session.main, "s", steps, compact=steps // 2 + 1)
@@ -981,7 +1035,7 @@ def main():
         shutil.rmtree(projects)
     for s in build():
         s.write(out)
-    for s in [*lifetime_sessions(), references_session(), handoff_session(), foreground_session()]:
+    for s in [*lifetime_sessions(), references_session(), handoff_session(), foreground_session(), peer_session()]:
         s.write(os.path.join(out, "lifetime"))
 
 

@@ -217,6 +217,17 @@ impl<'a> Namer<'a> {
             .position(|a| a.agent_id.as_deref() == Some(id))
     }
 
+    /// This agent's subagent whose `SubagentHandback` call sent `report`.
+    fn agent_with_report(&self, report: &str) -> Option<usize> {
+        self.session.agents.iter().position(|a| {
+            a.parent == Some(self.agent)
+                && a.handbacks.iter().any(|u| {
+                    u.input_str("message")
+                        .is_some_and(|m| m == report || m.trim() == report.trim())
+                })
+        })
+    }
+
     fn result(&self, id: &str, tool: &str) -> (Kind, Name) {
         // Only the result of an Agent or Task call has a launch.
         let launch = self.results.get(id).and_then(|r| r.agent.as_ref());
@@ -246,6 +257,11 @@ impl<'a> Namer<'a> {
         }
         if let Origin::TaskNotification { task_id: Some(id) } = origin
             && let Some(from) = self.agent_with_id(id)
+        {
+            return (Kind::Handback, Name::Handback { from });
+        }
+        if let Origin::Peer { report: Some(r) } = origin
+            && let Some(from) = self.agent_with_report(r)
         {
             return (Kind::Handback, Name::Handback { from });
         }

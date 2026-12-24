@@ -49,6 +49,7 @@ A Cargo workspace with two crates. Keep this boundary strict:
 - Layout: `~/.claude/projects/<cwd-slug>/<sessionId>.jsonl`. Subagents are at `<sessionId>/subagents/agent-<id>.jsonl` plus `.meta.json` (`agentType`, `toolUseId` → the parent's `Agent`/`Task` tool_use, `finished`). Respect `CLAUDE_CONFIG_DIR`.
 - **Each API response is split across several `assistant` lines (one per content block), and every line repeats the full `usage`. Dedupe by `message.id`, or token totals roughly double.**
 - Newer versions (seen in 2.1.317 and later) record the system prompt and messages through `api-request`, `api-request-shape` and `api-request-blob`. Core rebuilds them in `context.rs`. Older versions do not record them. See the [Lifetime format](docs/superpowers/specs/2026-12-23-lifetime-design.md).
+- A `SubagentHandback` can reach the parent as a `user` line with `isMeta: true` and `origin.kind: "peer"`. Its text is wrapped; `origin.handbackReportText` holds the report alone. An `Agent` result with `isAsync: true` only says the agent started, even when the call set no `run_in_background`.
 - Take the model from each `assistant` message, not from `pickedEffortModel` in the meta file. They can differ.
 - Tests use fixture transcripts copied into the repo. Never read the real `~/.claude` from tests.
 

@@ -711,6 +711,20 @@
       "source_session": "20261223T191040Z-c1a0de",
       "recorded_by": "claude-code",
       "answer": "When the sender step that sent the message was not recorded, its context is unknown, so a dashed curve would claim a link that cannot be checked. Separately, in your runs the curves were missing because of the line-break bug, which is now fixed."
+    },
+    {
+      "id": "F-49",
+      "type": "bug",
+      "text": "beziers are there now but on hover the hint displayed is same for each bar in hand off, handback still has no beziers and clicking on subagent handback does not show the view",
+      "about": [
+        "T-56"
+      ],
+      "status": "accepted",
+      "created_at": "2026-12-24T09:16:04.0168650Z",
+      "updated_at": "2026-12-24T09:16:04.0168650Z",
+      "source_session": "20261223T191040Z-c1a0de",
+      "recorded_by": "claude-code",
+      "note": "Handbacks reached the parent as peer messages (origin.handbackReportText), and the Agent result was an async launch notice; pairing now uses the report text (l-peer fixture). Clicking a SubagentHandback call opens its handback. The repeated hover hint is not yet reproduced: waiting for the developer to say which hint repeats."
     }
   ]
 }

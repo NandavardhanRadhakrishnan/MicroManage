@@ -150,22 +150,48 @@ pub fn handoffs(session: &Session, child: usize) -> Vec<Handoff> {
         .transcript
         .tool_results()
         .find(|r| r.tool_use_id == spawn.tool_use.id);
+    // An agent whose call's result only says it started runs in the
+    // background, even if the call did not ask for that.
+    let background = spawn.background
+        || result
+            .and_then(|r| r.agent.as_ref())
+            .is_some_and(|l| l.is_async);
     // What the parent got from the child, in order: the Agent call's result
     // when the child ran in the foreground, then each task notification.
     let mut receipts: Vec<&crate::transcript::At> = notices.iter().map(|u| &u.at).collect();
-    if let Some(r) = result.filter(|_| !spawn.background) {
+    if let Some(r) = result.filter(|_| !background) {
         receipts.push(&r.at);
     }
     receipts.sort_by_key(|at| at.line.line);
+    // Handbacks that arrived as their own text, in another session's message.
+    let reports: Vec<_> = p
+        .transcript
+        .user_messages()
+        .filter_map(|u| match &u.origin {
+            Origin::Peer { report: Some(r) } => Some((u, r.as_str())),
+            _ => None,
+        })
+        .collect();
+    let mut taken = vec![false; reports.len()];
     if !a.handbacks.is_empty() {
-        // Each call takes the next receipt that came after it. One that came
-        // before, such as the result of an agent moved to the background, is
-        // not a handback. A call with none left still hands back, with its
-        // arrival unknown.
+        // A call whose text arrived takes the first such message after it.
+        // Any other call takes the next receipt that came after it. One that
+        // came before, such as the result of an agent moved to the
+        // background, is not a handback. A call with none left still hands
+        // back, with its arrival unknown.
         let mut next = 0;
         for (n, u) in a.handbacks.iter().enumerate() {
             let sent = step_of_call(&cs, &u.id);
             let call = Some(u.at.line.clone());
+            let text = u.input_str("message").unwrap_or_default();
+            let report = reports.iter().enumerate().position(|(k, (m, r))| {
+                !taken[k] && m.at.ts >= u.at.ts && (*r == text || r.trim() == text.trim())
+            });
+            if let Some(k) = report {
+                taken[k] = true;
+                out.push(to_parent(n, &reports[k].0.at, sent, u.at.ts, call));
+                continue;
+            }
             let found = receipts[next..].iter().position(|at| at.ts >= u.at.ts);
             match found.map(|i| next + i) {
                 Some(i) => {
@@ -189,7 +215,7 @@ pub fn handoffs(session: &Session, child: usize) -> Vec<Handoff> {
                 }
             }
         }
-    } else if spawn.background {
+    } else if background {
         if let Some(notice) = notices.first().filter(|_| a.finished) {
             out.push(to_parent(0, &notice.at, last, notice.at.ts, None));
         }
@@ -321,11 +347,15 @@ fn result_row(page: &LifetimePage, session: &Session, agent: usize, id: &str) ->
 }
 
 /// The message's text, read again for a foreground handback, whose result
-/// text the index does not keep.
+/// text the index does not keep. A handback that came in another session's
+/// message is its report, without the text Claude Code wraps it in.
 fn message_text(session: &Session, h: &Handoff) -> std::io::Result<String> {
     let r = &session.agents[h.receiver];
     if let Some(u) = r.transcript.user_messages().find(|u| u.at.line == h.at) {
-        return Ok(u.text.clone());
+        return Ok(match &u.origin {
+            Origin::Peer { report: Some(text) } => text.clone(),
+            _ => u.text.clone(),
+        });
     }
     let Some(line) = read_line(Path::new(&*h.at.file), h.at.line)? else {
         return Ok(String::new());
@@ -734,6 +764,37 @@ mod tests {
         assert_eq!(v.text, "Nothing else to apply to");
         assert_eq!(v.message_row, None);
         assert_eq!(v.handoff.at, s.agents[1].handbacks[2].at.line);
+    }
+
+    #[test]
+    fn a_handback_in_another_sessions_message_is_its_report() {
+        let s = session("l-peer");
+        let peers: Vec<_> = s.agents[0]
+            .transcript
+            .user_messages()
+            .filter(|u| matches!(u.origin, Origin::Peer { .. }))
+            .collect();
+        assert_eq!(peers.len(), 3);
+        let all = handoffs(&s, 1);
+        let which: Vec<_> = all.iter().map(|h| h.which).collect();
+        assert_eq!(
+            which,
+            [Which::Brief, Which::Handback(0), Which::Handback(1)]
+        );
+        // The Agent call's result only says the agent started, so the
+        // handbacks are the first and the third message; the second is none.
+        assert_eq!(all[1].at, peers[0].at.line);
+        assert_eq!(all[2].at, peers[2].at.line);
+        let v = load(&s, &all[2]).unwrap();
+        assert_eq!(
+            v.text,
+            "Globex: stopped at review\nresume: cv/globex_2026.pdf"
+        );
+        let row = v.message_row.expect("the handback's row");
+        assert_eq!(
+            v.receiver.rows[row].name,
+            crate::lifetime_page::Name::Handback { from: 1 }
+        );
     }
 
     #[test]
