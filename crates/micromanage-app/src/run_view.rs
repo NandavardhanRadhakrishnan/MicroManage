@@ -572,7 +572,7 @@ impl RunView {
                         what: title.clone(),
                         subject,
                         value: format::duration(s.end - s.start),
-                        sources: s.sources.clone(),
+                        sources: s.sources.clone().into(),
                         marks: MARK_TIME,
                     },
                     title,
@@ -597,7 +597,7 @@ impl RunView {
                     what: call_title(first),
                     subject,
                     value: format::duration(end - start),
-                    sources,
+                    sources: sources.into(),
                     marks: MARK_TIME,
                 };
                 if let [one] = calls.as_slice() {
@@ -880,7 +880,7 @@ impl RunView {
                 what: t!("common.view_transcript").to_string(),
                 subject: self.title.clone(),
                 value: String::new(),
-                sources: firsts,
+                sources: firsts.into(),
                 marks: &[],
             });
         }
@@ -937,7 +937,7 @@ impl RunView {
                 what: t!("time.wall").to_string(),
                 subject: subject.clone(),
                 value: format::duration(wall.value.wall_ms),
-                sources: wall.sources.clone(),
+                sources: wall.sources.clone().into(),
                 marks: MARK_TIME,
             }),
             true,
@@ -979,7 +979,7 @@ impl RunView {
                                         what: t!(keys[i]).to_string(),
                                         subject: subject.clone(),
                                         value: v,
-                                        sources: p.ms.sources.clone(),
+                                        sources: p.ms.sources.clone().into(),
                                         marks: MARK_TIME,
                                     }),
                                     true,
@@ -1330,7 +1330,7 @@ impl RunView {
                     what: t!("time.wall").to_string(),
                     subject: format!("{} · {}", lane_name(lane), subject),
                     value: wall.clone(),
-                    sources: lane.wall.sources.clone(),
+                    sources: lane.wall.sources.clone().into(),
                     marks: MARK_TIME,
                 };
                 div()
@@ -1763,7 +1763,7 @@ fn inspection(report: &Report, session: &str, names: &BTreeMap<usize, String>) -
         subject: String::new(),
         what: String::new(),
         value: t!(key).to_string(),
-        sources: vec![],
+        sources: Default::default(),
         marks: &[],
     };
     let mut append = |rows: Vec<(usize, SourceRequest)>, header: Option<&str>| {
@@ -1800,7 +1800,7 @@ fn inspection(report: &Report, session: &str, names: &BTreeMap<usize, String>) -
                 subject: names[&m.index].clone(),
                 what: t!("nav.findings").to_string(),
                 value: finding_text(f),
-                sources: f.sources.clone(),
+                sources: f.sources.clone().into(),
                 marks: match f.kind {
                     Kind::Cache => MARK_TOKENS,
                     Kind::Error => &["is_error", "timestamp"],
@@ -1859,7 +1859,7 @@ fn inspection(report: &Report, session: &str, names: &BTreeMap<usize, String>) -
                         comparison = comparison
                     )
                     .to_string(),
-                    sources,
+                    sources: sources.into(),
                     marks: &[],
                 },
             ));
@@ -1881,7 +1881,7 @@ fn inspection(report: &Report, session: &str, names: &BTreeMap<usize, String>) -
                         }
                         other => fact_text(other),
                     },
-                    sources: fact.sources.clone(),
+                    sources: fact.sources.clone().into(),
                     marks: &[],
                 },
             ));
@@ -2182,7 +2182,7 @@ fn token_row(
             what: t!(what).to_string(),
             subject: subject.to_string(),
             value,
-            sources: tk.sources.clone(),
+            sources: tk.sources.clone().into(),
             marks: MARK_TOKENS,
         })
     };

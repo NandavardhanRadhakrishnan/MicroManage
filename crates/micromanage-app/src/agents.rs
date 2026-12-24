@@ -279,7 +279,7 @@ impl TableDelegate for AgentRows {
             what: t!(what).to_string(),
             subject: subject.clone(),
             value,
-            sources: sources.to_vec(),
+            sources: sources.into(),
             marks,
         };
         match col_ix {
@@ -1067,7 +1067,7 @@ impl AgentsView {
                     what: what.clone(),
                     subject: label.clone(),
                     value: text,
-                    sources: sources.clone(),
+                    sources: sources.clone().into(),
                     marks,
                 }),
                 false,

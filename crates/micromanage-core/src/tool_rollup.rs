@@ -4,7 +4,8 @@
 //! like every reference. Nothing here scores or ranks a tool.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::history::{RunRow, percentile, week_start};
 use crate::index::{OutputStatus, StoredOutput};
@@ -32,12 +33,20 @@ pub struct ToolRow {
     pub outputs: Vec<usize>,
     pub chars: u64,
     pub median_chars: u64,
+    /// The output whose size is the median, by nearest rank.
+    pub median_output: Option<usize>,
     pub largest_chars: u64,
     pub new_values: u64,
     pub referenced: u64,
     pub outcomes: Outcomes,
+    /// The outputs of each outcome, in the order of [`outcome_counts`]:
+    /// Referenced, No visible reference, Nothing new to trace, Not known.
+    pub by_outcome: [Vec<usize>; 4],
     /// Outputs with at least one JSON field that holds a new value.
-    pub json_outputs: usize,
+    pub json_outputs: Vec<usize>,
+    /// Outputs with new values and no JSON field: known to be text. An
+    /// output with nothing new, or Not known, could be either.
+    pub text_outputs: usize,
     /// Every week from the first output's to the last's, gaps included.
     pub weeks: Vec<Week>,
     /// By new values, most first, then by path.
@@ -53,11 +62,11 @@ pub struct Outcomes {
     pub not_known: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Week {
     /// Monday 00:00 UTC.
     pub start: Ts,
-    pub outputs: usize,
+    pub outputs: Vec<usize>,
     pub new_values: u64,
     pub referenced: u64,
 }
@@ -67,7 +76,7 @@ pub struct FieldRow {
     pub field: String,
     pub keys: KeyKinds,
     /// Outputs in which the field holds a new value.
-    pub outputs: usize,
+    pub outputs: Vec<usize>,
     pub new_values: u64,
     pub referenced: u64,
 }
@@ -95,18 +104,34 @@ impl ToolRow {
         }
         ratio(self.referenced, self.new_values).map_or(Share::NothingNew, Share::Known)
     }
+}
 
-    /// One transcript line per output: its tool result.
-    pub fn sources(&self, all: &[StoredOutput]) -> Vec<Source> {
-        let line = |o: &StoredOutput| Source {
+/// The counts of [`Outcomes`] in the order of [`ToolRow::by_outcome`].
+pub fn outcome_counts(o: &Outcomes) -> [usize; 4] {
+    [o.referenced, o.no_reference, o.nothing_new, o.not_known]
+}
+
+/// One transcript line per output, its tool result, in the order given.
+/// Each file's name is made once and shared.
+pub fn output_lines(all: &[StoredOutput]) -> Vec<Source> {
+    let mut names: HashMap<&str, Arc<str>> = HashMap::new();
+    (all.iter())
+        .map(|o| Source {
             at: LineRef {
-                file: o.path.as_str().into(),
+                file: names
+                    .entry(&o.path)
+                    .or_insert_with(|| o.path.as_str().into())
+                    .clone(),
                 line: o.summary.line,
             },
             role: SourceRole::Counted,
-        };
-        self.outputs.iter().map(|&i| line(&all[i])).collect()
-    }
+        })
+        .collect()
+}
+
+/// The lines of some outputs, from [`output_lines`].
+pub fn lines_of(ids: &[usize], lines: &[Source]) -> Vec<Source> {
+    ids.iter().map(|&i| lines[i].clone()).collect()
 }
 
 impl Week {
@@ -120,6 +145,21 @@ impl FieldRow {
     pub fn share(&self) -> Option<f64> {
         ratio(self.referenced, self.new_values)
     }
+}
+
+fn empty_week(start: Ts) -> Week {
+    Week {
+        start,
+        outputs: Vec::new(),
+        new_values: 0,
+        referenced: 0,
+    }
+}
+
+/// The place in a sorted list of `n` that [`percentile`] takes.
+fn nearest_rank(n: usize, p: f64) -> usize {
+    let rank = ((p / 100.0) * n as f64).ceil() as usize;
+    rank.clamp(1, n) - 1
 }
 
 fn row(tool: Option<String>, mut ids: Vec<usize>, all: &[StoredOutput]) -> ToolRow {
@@ -140,14 +180,12 @@ fn row(tool: Option<String>, mut ids: Vec<usize>, all: &[StoredOutput]) -> ToolR
         tool,
         ..ToolRow::default()
     };
-    let mut sizes: Vec<f64> = Vec::with_capacity(ids.len());
     let mut weeks: BTreeMap<Ts, Week> = BTreeMap::new();
     let mut fields: BTreeMap<&str, FieldRow> = BTreeMap::new();
     for &i in &ids {
         let o = s(i);
         r.chars += o.chars;
         r.largest_chars = r.largest_chars.max(o.chars);
-        sizes.push(o.chars as f64);
         r.new_values += u64::from(o.new_values);
         r.referenced += u64::from(o.referenced);
         let n = match o.outcome {
@@ -157,48 +195,51 @@ fn row(tool: Option<String>, mut ids: Vec<usize>, all: &[StoredOutput]) -> ToolR
             OutputOutcome::NotKnown => &mut r.outcomes.not_known,
         };
         *n += 1;
+        let k = match o.outcome {
+            OutputOutcome::Referenced { .. } => 0,
+            OutputOutcome::NoReference => 1,
+            OutputOutcome::NothingNew => 2,
+            OutputOutcome::NotKnown => 3,
+        };
+        r.by_outcome[k].push(i);
         let start = week_start(o.ts);
-        let w = weeks.entry(start).or_insert(Week {
-            start,
-            outputs: 0,
-            new_values: 0,
-            referenced: 0,
-        });
-        w.outputs += 1;
+        let w = weeks.entry(start).or_insert_with(|| empty_week(start));
+        w.outputs.push(i);
         w.new_values += u64::from(o.new_values);
         w.referenced += u64::from(o.referenced);
         if !o.fields.is_empty() {
-            r.json_outputs += 1;
+            r.json_outputs.push(i);
+        } else if o.new_values > 0 {
+            r.text_outputs += 1;
         }
         for f in &o.fields {
             let row = fields.entry(&f.field).or_insert_with(|| FieldRow {
                 field: f.field.clone(),
                 keys: KeyKinds::default(),
-                outputs: 0,
+                outputs: Vec::new(),
                 new_values: 0,
                 referenced: 0,
             });
             row.keys |= f.keys;
-            row.outputs += 1;
+            row.outputs.push(i);
             row.new_values += u64::from(f.new_values);
             row.referenced += u64::from(f.referenced);
         }
     }
-    if !sizes.is_empty() {
-        sizes.sort_by(f64::total_cmp);
-        r.median_chars = percentile(&sizes, 50.0).round() as u64;
+    if !ids.is_empty() {
+        // Stable, so equal sizes keep the list's order.
+        let mut by_size = ids.clone();
+        by_size.sort_by_key(|&i| s(i).chars);
+        let sizes: Vec<f64> = by_size.iter().map(|&i| s(i).chars as f64).collect();
+        let rank = nearest_rank(sizes.len(), 50.0);
+        debug_assert_eq!(sizes[rank], percentile(&sizes, 50.0));
+        r.median_output = Some(by_size[rank]);
+        r.median_chars = s(by_size[rank]).chars;
     }
     if let (Some(&first), Some(&last)) = (weeks.keys().next(), weeks.keys().next_back()) {
         r.weeks = (0..=(last - first) / WEEK)
             .map(|k| first + k * WEEK)
-            .map(|start| {
-                weeks.get(&start).copied().unwrap_or(Week {
-                    start,
-                    outputs: 0,
-                    new_values: 0,
-                    referenced: 0,
-                })
-            })
+            .map(|start| weeks.remove(&start).unwrap_or_else(|| empty_week(start)))
             .collect();
     }
     r.fields = fields.into_values().collect();
@@ -467,7 +508,10 @@ mod tests {
         let w = &all(&outs).all.weeks;
         let starts: Vec<_> = w.iter().map(|w| w.start).collect();
         assert_eq!(starts, [NOV_2, NOV_2 + 7 * DAY, NOV_2 + 14 * DAY]);
-        assert_eq!(w.iter().map(|w| w.outputs).collect::<Vec<_>>(), [1, 0, 1]);
+        assert_eq!(
+            w.iter().map(|w| w.outputs.len()).collect::<Vec<_>>(),
+            [1, 0, 1]
+        );
         assert_eq!(w[1].share(), None);
         assert_eq!(w[2].share(), Some(0.5));
     }
@@ -487,7 +531,7 @@ mod tests {
             out(O::default()),
         ];
         let r = all(&outs);
-        assert_eq!(r.all.json_outputs, 2);
+        assert_eq!(r.all.json_outputs.len(), 2);
         let f = &r.all.fields;
         assert_eq!(
             f.iter().map(|f| f.field.as_str()).collect::<Vec<_>>(),
@@ -495,7 +539,7 @@ mod tests {
         );
         let files = &f[1];
         assert_eq!(
-            (files.outputs, files.new_values, files.referenced),
+            (files.outputs.len(), files.new_values, files.referenced),
             (2, 5, 1)
         );
         assert!(files.keys.has(KeyKinds::PATHS));
@@ -562,10 +606,76 @@ mod tests {
             }),
         ];
         let r = all(&outs);
-        let s = r.all.sources(&outs);
+        let s = lines_of(&r.all.outputs, &output_lines(&outs));
         assert_eq!(s.len(), 2);
         assert!(s.iter().all(|s| s.at.line == 7));
         assert_eq!(&*s[0].at.file, "a");
+    }
+
+    #[test]
+    fn every_count_keeps_its_outputs() {
+        let p = KeyKinds::PATHS;
+        let gone = |chars, ts, outcome| O {
+            chars,
+            ts,
+            new: 0,
+            referenced: 0,
+            outcome,
+            ..O::default()
+        };
+        let outs = [
+            out(O {
+                chars: 10,
+                fields: vec![("files.*", p, 3, 1)],
+                ..O::default()
+            }),
+            out(gone(20, NOV_2 + 7 * DAY, OutputOutcome::NothingNew)),
+            out(O {
+                chars: 30,
+                new: 5,
+                referenced: 0,
+                outcome: OutputOutcome::NoReference,
+                ..O::default()
+            }),
+            out(gone(40, NOV_2, OutputOutcome::NotKnown)),
+        ];
+        let r = all(&outs).all;
+        assert_eq!(r.outputs, [3, 2, 1, 0]);
+        assert_eq!(r.by_outcome, [vec![0], vec![2], vec![1], vec![3]]);
+        assert_eq!(r.json_outputs, [0]);
+        // Only an output with new values and no field is known to be text.
+        assert_eq!(r.text_outputs, 1);
+        // The nearest-rank median is one output's size.
+        assert_eq!((r.median_chars, r.median_output), (20, Some(1)));
+        let weeks: Vec<_> = r.weeks.iter().map(|w| w.outputs.clone()).collect();
+        assert_eq!(weeks, [vec![3, 2, 0], vec![1]]);
+        assert_eq!(r.fields[0].outputs, [0]);
+    }
+
+    #[test]
+    fn lines_share_one_name_per_file() {
+        let outs = [
+            out(O::default()),
+            out(O {
+                chars: 5,
+                ..O::default()
+            }),
+            out(O {
+                path: "b",
+                ..O::default()
+            }),
+        ];
+        let lines = output_lines(&outs);
+        assert_eq!(lines.len(), 3);
+        assert!(std::sync::Arc::ptr_eq(&lines[0].at.file, &lines[1].at.file));
+        assert_eq!(&*lines[2].at.file, "b");
+        let s = lines_of(&[2, 0], &lines);
+        assert_eq!(
+            s.iter()
+                .map(|s| (&*s.at.file, s.at.line))
+                .collect::<Vec<_>>(),
+            [("b", 7), ("a", 7)]
+        );
     }
 
     fn status(path: &str, project: &str, current: bool, error: Option<&str>) -> OutputStatus {

@@ -769,7 +769,7 @@ impl RowList {
             what: name.clone(),
             subject: self.subject.clone(),
             value: size_text.clone(),
-            sources: r.sources.clone(),
+            sources: r.sources.clone().into(),
             marks: &[],
         };
         // The size opens its lines, so only the name and the bar select.

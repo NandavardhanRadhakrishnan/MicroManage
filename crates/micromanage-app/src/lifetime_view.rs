@@ -543,7 +543,7 @@ impl LifetimeView {
             what: what.into(),
             subject: self.subject(d),
             value: value.into(),
-            sources,
+            sources: sources.into(),
             marks,
         }
     }

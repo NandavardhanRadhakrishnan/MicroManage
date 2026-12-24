@@ -7,7 +7,11 @@ use gpui::{
     relative, size,
 };
 use micromanage_core::time::Ts;
-use micromanage_core::tool_rollup::{Outcomes, Share, Week};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::EntityId;
+use micromanage_core::tool_rollup::{Outcomes, Share, Week, outcome_counts};
 
 use crate::format;
 use crate::history_chart::{Anchor, at, label, rect, stroke};
@@ -47,10 +51,6 @@ pub fn outcome_mark(i: usize, t: &Tokens) -> gpui::Div {
 }
 
 /// The four counts, in the order they are drawn.
-pub fn outcome_counts(o: &Outcomes) -> [usize; 4] {
-    [o.referenced, o.no_reference, o.nothing_new, o.not_known]
-}
-
 /// The outcomes side by side, each as wide as its share of the outputs.
 pub fn outcome_bar(o: &Outcomes, width: f32, t: &Tokens) -> gpui::Div {
     let counts = outcome_counts(o);
@@ -157,33 +157,43 @@ fn axis_top(max: f64) -> f64 {
         .unwrap_or(1.0)
 }
 
-const Y_LABELS: f32 = 64.;
+/// The width of the weekly chart's axis labels, left of the plot.
+pub(crate) const Y_LABELS: f32 = 64.;
 const PLOT_H: f32 = 110.;
 const TOP: f32 = 16.;
 
-/// The referenced share by week, broken where a week had no new values, with
-/// a dashed line and short hash at each definition change, and each week's
-/// output count under the axis. With `share` false the share is not known:
-/// only the counts are drawn.
+/// The referenced share by week, broken where a week had no new values,
+/// with its dates and a dashed line and short hash at each definition
+/// change. The counts under it are elements, so they open their lines:
+/// `width` keeps the chart's width for them, and `view` is drawn again when
+/// it changes. With `share` false the share is not known, and the plot holds
+/// a notice.
 pub fn week_chart(
     weeks: &[Week],
     marks: &[(Ts, String)],
     share: bool,
+    width: Rc<Cell<f32>>,
+    view: EntityId,
     t: &Tokens,
 ) -> impl IntoElement {
-    let weeks = weeks.to_vec();
+    // Only what the painter needs: a week's outputs are not.
+    let weeks: Vec<(Ts, Option<f64>)> = weeks.iter().map(|w| (w.start, w.share())).collect();
     let marks = marks.to_vec();
     let t = *t;
-    let outputs_label = rust_i18n::t!("tools.week_outputs").to_string();
     let unknown = rust_i18n::t!("tools.week_unknown").to_string();
     canvas(
         |_, _, _| (),
         move |b: Bounds<Pixels>, _, window, cx| {
             let o = b.origin;
-            let w = f32::from(b.size.width) - Y_LABELS;
+            let full = f32::from(b.size.width);
+            if (width.get() - full).abs() > 0.5 {
+                width.set(full);
+                cx.notify(view);
+            }
+            let w = full - Y_LABELS;
             let n = weeks.len().max(1);
             let x = |i: f32| Y_LABELS + w * (i + 0.5) / n as f32;
-            let max = weeks.iter().filter_map(Week::share).fold(0., f64::max);
+            let max = weeks.iter().filter_map(|w| w.1).fold(0., f64::max);
             let top = axis_top(max);
             let y = |v: f64| TOP + PLOT_H * (1. - (v / top) as f32);
             let base = TOP + PLOT_H;
@@ -204,7 +214,7 @@ pub fn week_chart(
                     );
                 }
             }
-            let first = weeks.first().map_or(0, |w| w.start);
+            let first = weeks.first().map_or(0, |w| w.0);
             let span = (n as i64 * WEEK) as f32;
             for (ts, hash) in &marks {
                 let mx = Y_LABELS + w * (ts - first) as f32 / span;
@@ -230,41 +240,17 @@ pub fn week_chart(
                     cx,
                 );
             }
-            // Labels stay about 80 px apart; every count is drawn when it fits.
+            // Labels stay about 80 px apart.
             let every = ((80. * n as f32 / w.max(1.)).ceil() as usize).max(1);
-            let counts_every = ((36. * n as f32 / w.max(1.)).ceil() as usize).max(1);
-            label(
-                &outputs_label,
-                o,
-                0.,
-                base + 38.,
-                Anchor::Left,
-                t.ink_muted,
-                window,
-                cx,
-            );
             for (i, wk) in weeks.iter().enumerate() {
-                let cx_ = x(i as f32);
                 if i % every == 0 {
                     label(
-                        &format::day_utc(wk.start),
+                        &format::day_utc(wk.0),
                         o,
-                        cx_,
+                        x(i as f32),
                         base + 14.,
                         Anchor::Centre,
                         t.ink_muted,
-                        window,
-                        cx,
-                    );
-                }
-                if i % counts_every == 0 {
-                    label(
-                        &format::count(wk.outputs as u64),
-                        o,
-                        cx_,
-                        base + 38.,
-                        Anchor::Centre,
-                        t.ink,
                         window,
                         cx,
                     );
@@ -288,7 +274,7 @@ pub fn week_chart(
                 return;
             }
             let points: Vec<Option<Point<Pixels>>> = (weeks.iter().enumerate())
-                .map(|(i, wk)| Some(at(o, x(i as f32), y(wk.share()?))))
+                .map(|(i, wk)| Some(at(o, x(i as f32), y(wk.1?))))
                 .collect();
             for run in points.split(Option::is_none) {
                 let line: Vec<Point<Pixels>> = run.iter().flatten().copied().collect();
@@ -301,5 +287,5 @@ pub fn week_chart(
         },
     )
     .w_full()
-    .h(px(TOP + PLOT_H + 50.))
+    .h(px(TOP + PLOT_H + 26.))
 }

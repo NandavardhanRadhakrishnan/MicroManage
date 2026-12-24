@@ -1136,10 +1136,6 @@ life:
     en: "%{k} of %{n} values referenced"
   ref_at_least:
     en: "At least %{share}"
-  ref_lines:
-    en: "%{k} of %{n} lines with new values referenced"
-  ref_fields:
-    en: "%{k} of %{n} fields with new values referenced"
   ref_steps:
     en: "%{count} steps"
   ref_step_list:
@@ -1536,8 +1532,6 @@ tools:
     en: "Not known for any output: no run recorded the agent's prompt."
   open_lifetime:
     en: "Open in Lifetime"
-  more_rows:
-    en: "%{count} more outputs"
   f_field:
     en: "Field"
   f_in:

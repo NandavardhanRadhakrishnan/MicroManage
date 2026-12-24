@@ -14,14 +14,17 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, StatefulInteractiveElement, Styled, Subscription, Task, Window, canvas, div, px,
-    relative,
+    Render, ScrollStrategy, StatefulInteractiveElement, Styled, Subscription, Task,
+    UniformListScrollHandle, Window, canvas, div, px, relative,
 };
 use gpui_component::table::{DataTable, TableEvent, TableState};
 use micromanage_core::history::{RunRow, version_marks};
 use micromanage_core::index::{OutputStatus, StoredOutput};
+use micromanage_core::source::Source;
 use micromanage_core::time::Ts;
-use micromanage_core::tool_rollup::{Progress, Rollup, ToolRow, covered, progress, rollup};
+use micromanage_core::tool_rollup::{
+    Progress, Rollup, ToolRow, covered, lines_of, output_lines, progress, rollup,
+};
 use rust_i18n::t;
 
 use crate::format;
@@ -31,7 +34,7 @@ use crate::pane::TOOLS_DETAIL;
 use crate::store::{Store, home_dir};
 use crate::theme::{Text, TextStyle, Tokens, tokens};
 use crate::tool_charts::outcome_mark;
-use crate::tool_detail::{DetailState, DetailTab, LISTED};
+use crate::tool_detail::{DetailState, DetailTab, OutputKey};
 use crate::tool_table::{ALL_WIDTH, ToolRows, columns};
 use crate::widgets::{segmented, unknown_tag};
 
@@ -95,6 +98,85 @@ pub(crate) struct Read {
     pub status: Vec<OutputStatus>,
 }
 
+/// What to do next: read the index, count a read, or nothing yet.
+pub(crate) enum Next {
+    Read,
+    Count(Arc<Read>),
+    Wait,
+}
+
+/// The order of reads and counts. A read and a count run as two tasks, so
+/// counting for a new scope never stops a read under way, and a read is
+/// counted for the scope in view when it lands.
+#[derive(Default)]
+pub(crate) struct Loads {
+    /// The last read, which a new scope is counted from.
+    pub read: Option<Arc<Read>>,
+    /// A read is under way.
+    pub reading: bool,
+}
+
+impl Loads {
+    /// The tab came on, the index changed while it is on, or a poll fired.
+    pub fn want_read(&mut self) -> Next {
+        self.reading = true;
+        Next::Read
+    }
+
+    /// The index changed while the tab is off: the last read is old.
+    pub fn forget(&mut self) {
+        self.read = None;
+    }
+
+    /// The scope changed: count the last read, else wait for the read under
+    /// way, else start one when the tab is on.
+    pub fn recount(&mut self, on: bool) -> Next {
+        match &self.read {
+            Some(r) => Next::Count(r.clone()),
+            None if self.reading || !on => Next::Wait,
+            None => self.want_read(),
+        }
+    }
+
+    pub fn landed(&mut self, read: Arc<Read>) -> Next {
+        self.reading = false;
+        self.read = Some(read.clone());
+        Next::Count(read)
+    }
+
+    pub fn failed(&mut self) {
+        self.reading = false;
+    }
+}
+
+/// The lines behind every number of one tool row. They are made once per
+/// count, off the UI thread, so a frame only clones pointers.
+#[derive(Default)]
+pub(crate) struct RowLines {
+    pub all: Arc<[Source]>,
+    /// In the order of [`ToolRow::by_outcome`].
+    pub outcome: [Arc<[Source]>; 4],
+    pub json: Arc<[Source]>,
+    pub median: Arc<[Source]>,
+    pub weeks: Vec<Arc<[Source]>>,
+    /// In the order of the row's fields.
+    pub fields: Vec<Arc<[Source]>>,
+}
+
+impl RowLines {
+    fn of(row: &ToolRow, lines: &[Source]) -> Self {
+        let of = |ids: &[usize]| Arc::from(lines_of(ids, lines));
+        RowLines {
+            all: of(&row.outputs),
+            outcome: row.by_outcome.each_ref().map(|ids| of(ids)),
+            json: of(&row.json_outputs),
+            median: of(row.median_output.as_slice()),
+            weeks: row.weeks.iter().map(|w| of(&w.outputs)).collect(),
+            fields: row.fields.iter().map(|f| of(&f.outputs)).collect(),
+        }
+    }
+}
+
 /// What the view shows for its scope.
 pub(crate) struct Shown {
     pub read: Arc<Read>,
@@ -108,6 +190,22 @@ pub(crate) struct Shown {
     pub newest_version: Option<String>,
     /// Definition changes of the runs counted, for the weekly charts.
     pub marks: Vec<(Ts, String)>,
+    /// Each output's line, in the order of the read's outputs.
+    pub lines: Vec<Source>,
+    /// The lines behind each row's numbers, by tool; `None` is All tools.
+    pub row_lines: HashMap<Option<String>, RowLines>,
+}
+
+impl Shown {
+    pub fn lines_for(&self, tool: &Option<String>) -> &RowLines {
+        static NONE: std::sync::OnceLock<RowLines> = std::sync::OnceLock::new();
+        (self.row_lines.get(tool)).unwrap_or_else(|| NONE.get_or_init(RowLines::default))
+    }
+
+    /// One output's line.
+    pub fn line_of(&self, i: usize) -> Arc<[Source]> {
+        Arc::from([self.lines[i].clone()])
+    }
 }
 
 fn compute(read: Arc<Read>, scope: &ToolScope, use_selected: bool) -> Shown {
@@ -115,8 +213,15 @@ fn compute(read: Arc<Read>, scope: &ToolScope, use_selected: bool) -> Shown {
     let counted = scope.counted(use_selected);
     let runs: Vec<&RunRow> = counted.iter().collect();
     let newest = counted.iter().filter(|r| r.claude_code.is_some());
+    let rollup = rollup(&read.outputs, |o| files.contains(&o.path));
+    let lines = output_lines(&read.outputs);
+    let row_lines = (std::iter::once(&rollup.all).chain(&rollup.tools))
+        .map(|r| (r.tool.clone(), RowLines::of(r, &lines)))
+        .collect();
     Shown {
-        rollup: rollup(&read.outputs, |o| files.contains(&o.path)),
+        rollup,
+        lines,
+        row_lines,
         progress: progress(&read.status, scope.project.as_deref()),
         covered: covered(&read.status, &runs),
         any_calls: counted.iter().any(|r| !r.tool_counts.is_empty()),
@@ -137,15 +242,20 @@ pub struct ToolOutputsView {
     use_selected: bool,
     /// The tab is on screen; only then is the index read.
     on: bool,
-    read: Option<Arc<Read>>,
+    loads: Loads,
     shown: Option<Arc<Shown>>,
     error: Option<String>,
     failed_open: bool,
     table: Entity<TableState<ToolRows>>,
     /// The table's width in the last frame, for its columns.
     table_width: Rc<Cell<f32>>,
+    /// The weekly chart's width in the last frame, for its counts.
+    pub(crate) week_width: Rc<Cell<f32>>,
+    pub(crate) outputs_scroll: UniformListScrollHandle,
     _subs: Vec<Subscription>,
-    _load: Option<Task<()>>,
+    /// The read under way. Apart from `_count`, so a count never stops it.
+    _read: Option<Task<()>>,
+    _count: Option<Task<()>>,
     _poll: Option<Task<()>>,
 }
 
@@ -174,14 +284,17 @@ impl ToolOutputsView {
             detail: DetailState::default(),
             use_selected: false,
             on: false,
-            read: None,
+            loads: Loads::default(),
             shown: None,
             error: None,
             failed_open: false,
             table,
             table_width: Rc::new(Cell::new(ALL_WIDTH)),
+            week_width: Rc::new(Cell::new(400.)),
+            outputs_scroll: UniformListScrollHandle::new(),
             _subs: subs,
-            _load: None,
+            _read: None,
+            _count: None,
             _poll: None,
         }
     }
@@ -205,17 +318,16 @@ impl ToolOutputsView {
     }
 
     /// The tool in the detail pane, or All tools.
-    fn selected_tool(&self, s: &Shown, cx: &Context<Self>) -> ToolRow {
+    fn selected_tool<'a>(&self, s: &'a Shown, cx: &Context<Self>) -> &'a ToolRow {
         let sel = &self.table.read(cx).delegate().selected;
         (s.rollup.tools.iter())
             .find(|t| t.tool.as_ref() == sel.as_ref())
             .unwrap_or(&s.rollup.all)
-            .clone()
     }
 
     /// A click on an output selects it; a double click opens it in Lifetime.
-    pub(crate) fn press_output(&mut self, k: usize, double: bool, cx: &mut Context<Self>) {
-        self.detail.output = Some(k);
+    pub(crate) fn press_output(&mut self, key: OutputKey, double: bool, cx: &mut Context<Self>) {
+        self.detail.output = Some(key);
         if double {
             self.open(cx);
         }
@@ -225,7 +337,7 @@ impl ToolOutputsView {
     /// The list under the detail pane's tabs is shown: Outputs, or a list
     /// with no tabs.
     fn outputs_listed(&self, row: &ToolRow) -> bool {
-        row.tool.is_none() || row.json_outputs == 0 || self.detail.tab == DetailTab::Outputs
+        row.tool.is_none() || row.json_outputs.is_empty() || self.detail.tab == DetailTab::Outputs
     }
 
     /// `[` and `]`: Fields or Outputs.
@@ -241,11 +353,15 @@ impl ToolOutputsView {
     /// J and K: the next or previous output once one is selected, else the
     /// next or previous tool.
     pub fn step(&mut self, by: isize, cx: &mut Context<Self>) {
-        if let (Some(k), Some(s)) = (self.detail.output, self.shown.clone()) {
+        if let (Some(key), Some(s)) = (self.detail.output.clone(), self.shown.clone()) {
             let row = self.selected_tool(&s, cx);
-            if self.outputs_listed(&row) {
-                let n = row.outputs.len().min(LISTED) as isize;
-                self.detail.output = Some((k as isize + by).clamp(0, (n - 1).max(0)) as usize);
+            let at = key.position(&row.outputs, &s.read.outputs);
+            if let (true, Some(k)) = (self.outputs_listed(row), at) {
+                let last = row.outputs.len() as isize - 1;
+                let next = (k as isize + by).clamp(0, last) as usize;
+                self.detail.output = Some(OutputKey::of(&s.read.outputs[row.outputs[next]]));
+                self.outputs_scroll
+                    .scroll_to_item(next, ScrollStrategy::Nearest);
                 cx.notify();
                 return;
             }
@@ -269,7 +385,7 @@ impl ToolOutputsView {
     pub fn open(&mut self, cx: &mut Context<Self>) {
         let Some(s) = self.shown.clone() else { return };
         let row = self.selected_tool(&s, cx);
-        if let Some(page) = self.output_page(&s, &row) {
+        if let Some(page) = self.output_page(&s, row) {
             nav::go(page, cx);
         }
     }
@@ -307,7 +423,8 @@ impl ToolOutputsView {
     pub fn set_on(&mut self, on: bool, cx: &mut Context<Self>) {
         self.on = on;
         if on {
-            self.load(cx);
+            let next = self.loads.want_read();
+            self.next(next, cx);
         } else {
             self._poll = None;
         }
@@ -316,61 +433,69 @@ impl ToolOutputsView {
     /// The index changed: read it again when the tab is on, else on show.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.on {
-            self.load(cx);
+            let next = self.loads.want_read();
+            self.next(next, cx);
         } else {
-            self.read = None;
+            self.loads.forget();
         }
     }
 
     fn recompute(&mut self, cx: &mut Context<Self>) {
-        let Some(read) = self.read.clone() else {
-            if self.on {
-                self.load(cx);
-            }
-            return;
-        };
+        let next = self.loads.recount(self.on);
+        self.next(next, cx);
+    }
+
+    fn next(&mut self, next: Next, cx: &mut Context<Self>) {
+        match next {
+            Next::Read => self.read(cx),
+            Next::Count(read) => self.count(read, cx),
+            Next::Wait => {}
+        }
+    }
+
+    /// Counts a read for the scope in view.
+    fn count(&mut self, read: Arc<Read>, cx: &mut Context<Self>) {
         let (scope, sel) = (self.scope.clone(), self.use_selected);
         let work = cx
             .background_executor()
             .spawn(async move { compute(read, &scope, sel) });
-        self._load = Some(cx.spawn(async move |this, cx| {
+        self._count = Some(cx.spawn(async move |this, cx| {
             let shown = work.await;
             this.update(cx, |v, cx| v.show(shown, cx)).ok();
         }));
     }
 
-    /// Reads the summaries and the files' status, then counts them.
-    fn load(&mut self, cx: &mut Context<Self>) {
+    /// Reads the summaries and the files' status. When the read lands it is
+    /// counted, and read again later while the pass is under way.
+    fn read(&mut self, cx: &mut Context<Self>) {
         let index = self.store.read(cx).index();
-        let (scope, sel) = (self.scope.clone(), self.use_selected);
         let work = cx.background_executor().spawn(async move {
             let failed = |e: String| t!("error.index", detail = e).to_string();
             let index = index.ok_or_else(|| t!("run.missing").to_string())?;
             // The lock is held only while the tables are read.
-            let read = {
-                let idx = index.lock().map_err(|e| failed(e.to_string()))?;
-                Read {
-                    outputs: idx.tool_outputs().map_err(|e| failed(e.to_string()))?,
-                    status: idx.output_status().map_err(|e| failed(e.to_string()))?,
-                }
-            };
-            let read = Arc::new(read);
-            Ok::<_, String>(compute(read, &scope, sel))
+            let idx = index.lock().map_err(|e| failed(e.to_string()))?;
+            Ok::<_, String>(Read {
+                outputs: idx.tool_outputs().map_err(|e| failed(e.to_string()))?,
+                status: idx.output_status().map_err(|e| failed(e.to_string()))?,
+            })
         });
-        self._load = Some(cx.spawn(async move |this, cx| {
+        self._read = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
             this.update(cx, |v, cx| {
                 match result {
-                    Ok(shown) => {
-                        let busy = shown.progress.done < shown.progress.total;
-                        v.read = Some(shown.read.clone());
+                    Ok(read) => {
+                        let p = progress(&read.status, v.scope.project.as_deref());
                         v.error = None;
-                        v.show(shown, cx);
-                        if busy && v.on {
+                        let next = v.loads.landed(Arc::new(read));
+                        v.next(next, cx);
+                        if p.done < p.total && v.on {
                             v.poll(cx);
                         }
                     }
-                    Err(e) => v.error = Some(e),
+                    Err(e) => {
+                        v.loads.failed();
+                        v.error = Some(e);
+                    }
                 }
                 cx.notify();
             })
@@ -384,7 +509,8 @@ impl ToolOutputsView {
             timer.await;
             this.update(cx, |v, cx| {
                 if v.on {
-                    v.load(cx);
+                    let next = v.loads.want_read();
+                    v.next(next, cx);
                 }
             })
             .ok();
@@ -599,7 +725,7 @@ impl ToolOutputsView {
                     .child(t!("tools.rule").to_string()),
             );
         let row = self.selected_tool(s, cx);
-        let detail = self.render_detail(s, &row, cx);
+        let detail = self.render_detail(s, row, cx);
         let right = TOOLS_DETAIL
             .sized(div(), cx)
             .h_full()
@@ -736,6 +862,42 @@ mod tests {
             ..busy
         };
         assert_eq!(status_text(&one).1.as_deref(), Some("1 failed"));
+    }
+
+    fn read() -> Arc<Read> {
+        Arc::new(Read {
+            outputs: Vec::new(),
+            status: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn a_recount_never_stops_a_read() {
+        let mut l = Loads::default();
+        assert!(matches!(l.want_read(), Next::Read));
+        // Nothing read yet: a new scope waits for the read under way.
+        assert!(matches!(l.recount(true), Next::Wait));
+        let old = read();
+        assert!(matches!(l.landed(old.clone()), Next::Count(r) if Arc::ptr_eq(&r, &old)));
+        assert!(!l.reading);
+        // The index changed: while the new read runs, a new scope is counted
+        // from the old read, and the new read goes on.
+        assert!(matches!(l.want_read(), Next::Read));
+        assert!(matches!(l.recount(true), Next::Count(r) if Arc::ptr_eq(&r, &old)));
+        assert!(l.reading);
+        let new = read();
+        assert!(matches!(l.landed(new.clone()), Next::Count(r) if Arc::ptr_eq(&r, &new)));
+    }
+
+    #[test]
+    fn off_the_tab_an_old_read_is_dropped() {
+        let mut l = Loads::default();
+        l.landed(read());
+        l.forget();
+        assert!(matches!(l.recount(false), Next::Wait));
+        assert!(matches!(l.recount(true), Next::Read));
+        l.failed();
+        assert!(!l.reading);
     }
 
     #[test]

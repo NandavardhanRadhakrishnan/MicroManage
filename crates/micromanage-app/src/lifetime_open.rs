@@ -465,7 +465,7 @@ mod tests {
 
     #[test]
     fn the_share_counts_values() {
-        // One unit on both pages, as the Tool outputs view counts (T-58).
+        // One unit on both pages, as the Tool outputs view counts (T-60).
         let d = data("l-refs", 0);
         let of = |name| share(&d, call(&d, name));
         assert_eq!(of("Read").unwrap(), "3 of 4 values referenced");

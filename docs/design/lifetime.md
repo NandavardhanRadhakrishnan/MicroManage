@@ -72,7 +72,7 @@ The same segments drop into their step's column and stack. Each segment's height
 - **Two items open a line pane** in place of the step card: a tool result and a handback. The pane marks the referenced lines or fields, and lists the later steps that referenced them.
   - Clicking the item only selects it. O opens it, and so does the Open button under "Selected item" in the step card.
   - The text opens just above the first marked line. JSON is shown indented, with one field per line.
-  - "2 of 3 lines with new values referenced" counts only the lines, or fields, with a value that was new to the context.
+  - "3 of 5 values referenced" counts the item's values that were new to the context, as the Tool outputs view does (T-60). It was a count of lines or fields before.
   - A step under "Referenced later" opens the line the agent wrote. Close goes back to the item.
   - A result that is only an image, or has no text, opens its transcript line instead.
   - When the transcript has changed since the page opened, the pane says so instead of marking text the references were not found in. A value that crosses the 2,000-character cut of a line is underlined up to the cut.

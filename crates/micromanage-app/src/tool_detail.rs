@@ -2,16 +2,19 @@
 //! pane): one tool, or all of them, with the weekly share and the list of
 //! outputs or fields.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, StatefulInteractiveElement, Styled, div, px,
+    ParentElement, StatefulInteractiveElement, Styled, WeakEntity, div, px, uniform_list,
 };
 use micromanage_core::history::RunRow;
 use micromanage_core::index::StoredOutput;
 use micromanage_core::references::KeyKinds;
-use micromanage_core::source::{LineRef, Source, SourceRole};
+use micromanage_core::source::Source;
 use micromanage_core::tool_output::OutputOutcome;
-use micromanage_core::tool_rollup::{FieldRow, Share, ToolRow};
+use micromanage_core::tool_rollup::{FieldRow, Share, ToolRow, outcome_counts};
 use rust_i18n::t;
 
 use crate::format;
@@ -19,15 +22,17 @@ use crate::lifetime_items::hint_note;
 use crate::lifetime_marks::diamond_icon;
 use crate::nav::{self, Page, SourceRequest};
 use crate::theme::{Text, TextStyle, Tokens, tokens};
-use crate::tool_charts::{outcome_bar, outcome_counts, outcome_mark, share_bar, week_chart};
+use crate::tool_charts::{Y_LABELS, outcome_bar, outcome_mark, share_bar, week_chart};
 use crate::tool_outputs::{Shown, ToolOutputsView};
 use crate::tool_table::share_text;
 use crate::widgets::{ButtonKind, ROW_GROUP, button, heading, number, segmented, unknown_tag};
 
-/// Outputs listed before "N more outputs".
-pub(crate) const LISTED: usize = 100;
 /// Below this many outputs the pane says what the share comes from.
 const FEW: usize = 5;
+/// One output in the list: two lines of text, or an outcome that wraps.
+pub(crate) const OUTPUT_H: f32 = 48.;
+/// Week counts stay this far apart; the others are left out.
+const COUNT_GAP: f32 = 36.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FieldFilter {
@@ -44,19 +49,63 @@ pub enum DetailTab {
     Outputs,
 }
 
+/// One output, by its file and call, so a selection stays on it while
+/// outputs are added to the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputKey {
+    path: String,
+    id: String,
+}
+
+impl OutputKey {
+    pub fn of(o: &StoredOutput) -> Self {
+        OutputKey {
+            path: o.path.clone(),
+            id: o.summary.tool_use_id.clone(),
+        }
+    }
+
+    fn is(&self, o: &StoredOutput) -> bool {
+        o.summary.tool_use_id == self.id && o.path == self.path
+    }
+
+    /// Where the output is in a list of outputs.
+    pub fn position(&self, ids: &[usize], outputs: &[StoredOutput]) -> Option<usize> {
+        ids.iter().position(|&i| self.is(&outputs[i]))
+    }
+}
+
 /// What the pane has open, reset when the tool changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DetailState {
     pub tab: DetailTab,
     pub filter: FieldFilter,
-    /// The selected output, as a place in the tool's list.
-    pub output: Option<usize>,
+    pub output: Option<OutputKey>,
 }
 
-/// Rows of the Fields tab for a filter.
-pub fn fields_for(rows: &[FieldRow], filter: FieldFilter) -> Vec<&FieldRow> {
-    (rows.iter())
-        .filter(|r| match filter {
+/// What a tool returns, when the summaries say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Json,
+    Text,
+    /// Every output had nothing new or is Not known: it could be either.
+    Unknown,
+}
+
+fn kind_of(row: &ToolRow) -> Kind {
+    if !row.json_outputs.is_empty() {
+        Kind::Json
+    } else if row.text_outputs > 0 {
+        Kind::Text
+    } else {
+        Kind::Unknown
+    }
+}
+
+/// Rows of the Fields tab for a filter, with their place in the row's fields.
+pub fn fields_for(rows: &[FieldRow], filter: FieldFilter) -> Vec<(usize, &FieldRow)> {
+    (rows.iter().enumerate())
+        .filter(|(_, r)| match filter {
             FieldFilter::All => true,
             FieldFilter::Referenced => r.referenced > 0,
             FieldFilter::NoReference => r.referenced == 0,
@@ -88,29 +137,6 @@ pub fn lifetime_page(o: &StoredOutput, runs: &[RunRow], title: &str) -> Option<P
         flag: None,
         item: Some(o.summary.tool_use_id.clone()),
     })
-}
-
-/// "3 of 44", cut around the referenced count, which is drawn as a hint.
-fn of_parts(referenced: u64, new: u64) -> (String, String, String) {
-    const AT: &str = "\u{1}";
-    let text = t!("tools.of", "ref" => AT, "new" => format::count(new)).to_string();
-    let (before, after) = text.split_once(AT).unwrap_or(("", &text));
-    (
-        before.to_string(),
-        format::count(referenced),
-        after.to_string(),
-    )
-}
-
-/// The tool result's line.
-fn line_of(o: &StoredOutput) -> Vec<Source> {
-    vec![Source {
-        at: LineRef {
-            file: o.path.as_str().into(),
-            line: o.summary.line,
-        },
-        role: SourceRole::Counted,
-    }]
 }
 
 fn outcome_text(o: OutputOutcome) -> String {
@@ -150,11 +176,159 @@ fn right(e: impl IntoElement) -> gpui::Div {
     div().flex().justify_end().child(e)
 }
 
+/// A request for the source view.
+fn request(what: &str, subject: &str, value: String, sources: &Arc<[Source]>) -> SourceRequest {
+    SourceRequest {
+        occurrences: Default::default(),
+        what: t!(what).to_string(),
+        subject: subject.to_string(),
+        value,
+        sources: sources.clone(),
+        marks: &[],
+    }
+}
+
+/// The columns of the output list: run, size, values, outcome.
+fn output_cols(a: AnyElement, b: AnyElement, c: AnyElement, d: AnyElement) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .child(div().flex_1().min_w_0().child(a))
+        .child(div().w(px(70.)).flex_none().child(right(b)))
+        .child(div().w(px(84.)).flex_none().child(right(c)))
+        .child(div().w(px(150.)).flex_none().child(d))
+}
+
+/// What the virtual output list draws its rows from. The list draws them
+/// outside the view, so everything they need is here.
+struct OutputRows {
+    shown: Arc<Shown>,
+    tool: Option<String>,
+    with_tool: bool,
+    selected: Option<OutputKey>,
+    titles: Arc<HashMap<String, String>>,
+    view: WeakEntity<ToolOutputsView>,
+    t: Tokens,
+}
+
+impl OutputRows {
+    fn ids(&self) -> &[usize] {
+        let r = &self.shown.rollup;
+        match &self.tool {
+            None => &r.all.outputs,
+            Some(_) => (r.tools.iter())
+                .find(|x| x.tool == self.tool)
+                .map_or(&[], |x| &x.outputs),
+        }
+    }
+
+    fn row(&self, k: usize) -> AnyElement {
+        let t = &self.t;
+        let i = self.ids()[k];
+        let o = &self.shown.read.outputs[i];
+        let sum = &o.summary;
+        let title = (self.titles.get(&o.session_id))
+            .cloned()
+            .unwrap_or_else(|| o.session_id.clone());
+        let date = format::day_utc(sum.ts);
+        let step = format::count(sum.step as u64 + 1);
+        let sub = if self.with_tool {
+            t!(
+                "tools.o_sub_tool",
+                date = date,
+                step = step,
+                tool = sum.tool.clone()
+            )
+        } else {
+            t!("tools.o_sub", date = date, step = step)
+        };
+        let line = self.shown.line_of(i);
+        let run = div()
+            .flex()
+            .flex_col()
+            .child(div().truncate().child(title.clone()))
+            .child(
+                div()
+                    .truncate()
+                    .text(Text::Caption)
+                    .text_color(t.ink_muted)
+                    .child(sub.to_string()),
+            );
+        let chars = format::count(sum.chars);
+        let size = number(
+            ("tools-o-chars", k),
+            chars.clone(),
+            Some(request("tools.o_size", &title, chars, &line)),
+            false,
+            t,
+        );
+        let unknown = sum.outcome == OutputOutcome::NotKnown;
+        // Without the context before it, no value can be told new.
+        let values = if unknown {
+            div().child("–").into_any_element()
+        } else {
+            // One number, as it opens one line; the referenced count is no
+            // longer drawn apart in blue.
+            let value = t!(
+                "tools.of",
+                "ref" => format::count(u64::from(sum.referenced)),
+                "new" => format::count(u64::from(sum.new_values))
+            )
+            .to_string();
+            let req = request("tools.o_values", &title, value.clone(), &line);
+            div()
+                .whitespace_nowrap()
+                .child(number(("tools-o-values", k), value, Some(req), false, t))
+                .into_any_element()
+        };
+        let mark = outcome_index(sum.outcome);
+        let outcome = if unknown {
+            div()
+                .flex()
+                .child(unknown_tag(outcome_text(sum.outcome), t))
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_color(if mark < 2 { t.hint } else { t.ink })
+                .child(outcome_mark(mark, t).size(px(10.)).flex_none())
+                .child(div().flex_1().min_w_0().child(outcome_text(sum.outcome)))
+        };
+        let key = OutputKey::of(o);
+        let selected = self.selected.as_ref() == Some(&key);
+        let view = self.view.clone();
+        let line = output_cols(
+            run.into_any_element(),
+            size,
+            values,
+            outcome.into_any_element(),
+        )
+        .id(("tools-o-row", k))
+        .w_full()
+        .group(ROW_GROUP)
+        .h(px(OUTPUT_H))
+        .overflow_hidden()
+        .border_b_1()
+        .border_color(t.rule)
+        .px(px(8.))
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, _, cx| {
+            let double = e.click_count >= 2;
+            view.update(cx, |v, cx| v.press_output(key.clone(), double, cx))
+                .ok();
+        });
+        if selected { line.bg(t.soft_hl) } else { line }.into_any_element()
+    }
+}
+
 impl ToolOutputsView {
     /// The selected output's Lifetime page.
     pub(crate) fn output_page(&self, s: &Shown, row: &ToolRow) -> Option<Page> {
-        let &i = row.outputs.get(self.detail.output?)?;
-        let o = &s.read.outputs[i];
+        let key = self.detail.output.as_ref()?;
+        let k = key.position(&row.outputs, &s.read.outputs)?;
+        let o = &s.read.outputs[row.outputs[k]];
         let title = self
             .scope
             .titles
@@ -166,7 +340,7 @@ impl ToolOutputsView {
 
     pub(crate) fn render_detail(
         &self,
-        s: &Shown,
+        s: &Arc<Shown>,
         row: &ToolRow,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -176,39 +350,29 @@ impl ToolOutputsView {
             .clone()
             .unwrap_or_else(|| t!("tools.all_tools").to_string());
         let subject = format!("{}, {}", self.scope.group, name);
-        let sources = row.sources(&s.read.outputs);
-        let req = |what: &str, value: String| SourceRequest {
-            occurrences: Default::default(),
-            what: t!(what).to_string(),
-            subject: subject.clone(),
-            value,
-            sources: sources.clone(),
-            marks: &[],
+        let lines = s.lines_for(&row.tool);
+        let req = |what: &str, value: String, sources: &Arc<[Source]>| {
+            Some(request(what, &subject, value, sources))
         };
-        let json = row.json_outputs > 0;
-        let kind = row.tool.as_ref().map(|_| {
-            tag(
-                t!(if json {
-                    "tools.kind_json"
-                } else {
-                    "tools.kind_text"
-                })
-                .to_string(),
-                t,
-            )
-        });
+        let kind = kind_of(row);
+        let kind_tag = match (&row.tool, kind) {
+            (None, _) | (_, Kind::Unknown) => None,
+            (_, Kind::Json) => Some(tag(t!("tools.kind_json").to_string(), t)),
+            (_, Kind::Text) => Some(tag(t!("tools.kind_text").to_string(), t)),
+        };
         let title = div()
             .flex()
             .items_center()
             .gap(px(10.))
             .child(div().text(Text::Title).truncate().child(name.clone()))
-            .children(kind);
+            .children(kind_tag);
         let n = row.outputs.len();
         let count = format::count(n as u64);
         let outputs = match n {
             1 => t!("tools.d_output_one").to_string(),
             _ => t!("tools.d_outputs", count = count.clone()).to_string(),
         };
+        let median = format::count(row.median_chars);
         let facts = div()
             .flex()
             .gap(px(18.))
@@ -217,33 +381,26 @@ impl ToolOutputsView {
             .child(number(
                 "tools-d-outputs",
                 outputs,
-                Some(req("tools.col_outputs", count)),
+                req("tools.col_outputs", count, &lines.all),
                 false,
                 t,
             ))
             .child(number(
                 "tools-d-chars",
                 t!("tools.d_chars", chars = format::count(row.chars)).to_string(),
-                Some(req("tools.col_size", format::count(row.chars))),
+                req("tools.col_size", format::count(row.chars), &lines.all),
                 false,
                 t,
             ))
-            .child(t!("tools.d_median", chars = format::count(row.median_chars)).to_string());
+            .child(number(
+                "tools-d-median",
+                t!("tools.d_median", chars = median.clone()).to_string(),
+                req("tools.col_median", median, &lines.median),
+                false,
+                t,
+            ));
         let share = row.share();
-        let share_line = match share {
-            Share::Known(v) => t!(
-                "tools.d_share",
-                "pct" => share_text(Share::Known(v)),
-                "ref" => format::count(row.referenced),
-                "new" => format::count(row.new_values)
-            )
-            .to_string(),
-            Share::NotKnown => t!("tools.d_share_unknown").to_string(),
-            Share::NothingNew => t!("tools.oc_nothing").to_string(),
-        };
-        let share_line = if share == Share::NotKnown {
-            div().flex().child(unknown_tag(share_line, t))
-        } else {
+        let hinted = || {
             div()
                 .flex()
                 .items_center()
@@ -251,7 +408,28 @@ impl ToolOutputsView {
                 .text(Text::Data)
                 .text_color(t.hint)
                 .child(diamond_icon(t))
-                .child(share_line)
+        };
+        let share_line = match share {
+            Share::Known(v) => {
+                let text = t!(
+                    "tools.d_share",
+                    "pct" => share_text(Share::Known(v)),
+                    "ref" => format::count(row.referenced),
+                    "new" => format::count(row.new_values)
+                )
+                .to_string();
+                hinted().child(number(
+                    "tools-d-share",
+                    text,
+                    req("tools.col_share", share_text(share), &lines.all),
+                    false,
+                    t,
+                ))
+            }
+            Share::NotKnown => div()
+                .flex()
+                .child(unknown_tag(t!("tools.d_share_unknown").to_string(), t)),
+            Share::NothingNew => hinted().child(t!("tools.oc_nothing").to_string()),
         };
         // Only a share that is known comes from somewhere.
         let small = (n > 0 && n < FEW && matches!(share, Share::Known(_))).then(|| {
@@ -278,6 +456,7 @@ impl ToolOutputsView {
             .flex_wrap()
             .gap_y(px(4.))
             .children((0..4).map(|i| {
+                let c = format::count(counts[i] as u64);
                 div()
                     .w(gpui::relative(0.5))
                     .pr(px(24.))
@@ -292,7 +471,13 @@ impl ToolOutputsView {
                             .text_color(if i < 2 { t.hint } else { t.ink })
                             .child(t!(labels[i]).to_string()),
                     )
-                    .child(format::count(counts[i] as u64))
+                    .child(number(
+                        ("tools-d-oc", i),
+                        c.clone(),
+                        req(labels[i], c, &lines.outcome[i]),
+                        false,
+                        t,
+                    ))
             }));
         let week_head = div()
             .flex()
@@ -305,8 +490,16 @@ impl ToolOutputsView {
             .flex_col()
             .gap(px(6.))
             .child(week_head)
-            .child(week_chart(&row.weeks, &s.marks, known, t));
-        let list = self.render_list(s, row, json, cx);
+            .child(week_chart(
+                &row.weeks,
+                &s.marks,
+                known,
+                self.week_width.clone(),
+                cx.entity_id(),
+                t,
+            ))
+            .child(self.week_counts(row, &subject, &lines.weeks, t));
+        let list = self.render_list(s, row, kind, cx);
         div()
             .id("tools-detail")
             .size_full()
@@ -332,11 +525,49 @@ impl ToolOutputsView {
             .into_any_element()
     }
 
+    /// The outputs of each week, under its place in the chart. Counts that
+    /// would touch are left out.
+    fn week_counts(
+        &self,
+        row: &ToolRow,
+        subject: &str,
+        lines: &[Arc<[Source]>],
+        t: &Tokens,
+    ) -> gpui::Div {
+        let n = row.weeks.len().max(1);
+        let plot_w = (self.week_width.get() - Y_LABELS).max(1.);
+        let every = ((COUNT_GAP * n as f32 / plot_w).ceil() as usize).max(1);
+        let cells = row.weeks.iter().enumerate().map(|(i, wk)| {
+            let c = format::count(wk.outputs.len() as u64);
+            let week = format!("{subject}, {}", format::day_utc(wk.start));
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .justify_center()
+                .children((i % every == 0).then(|| {
+                    let req = request("tools.week_outputs", &week, c.clone(), &lines[i]);
+                    number(("tools-w-n", i), c, Some(req), false, t)
+                }))
+        });
+        div()
+            .flex()
+            .text(Text::Data)
+            .child(
+                div()
+                    .w(px(Y_LABELS))
+                    .flex_none()
+                    .text_color(t.ink_muted)
+                    .child(t!("tools.week_outputs").to_string()),
+            )
+            .child(div().flex_1().flex().children(cells))
+    }
+
     fn render_list(
         &self,
-        s: &Shown,
+        s: &Arc<Shown>,
         row: &ToolRow,
-        json: bool,
+        kind: Kind,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = tokens(cx);
@@ -363,35 +594,38 @@ impl ToolOutputsView {
                 .child(div().flex_1())
                 .child(open)
         };
-        if row.tool.is_none() {
-            return div()
+        // The list fills what is left of the pane; the pane scrolls when that
+        // is less than a few rows.
+        let column = || {
+            div()
+                .flex_1()
+                .min_h(px(OUTPUT_H * 2. + 70.))
                 .flex()
                 .flex_col()
                 .gap(px(8.))
+        };
+        if row.tool.is_none() {
+            return column()
                 .child(head(heading(t!("tools.largest"), t).into_any_element()))
                 .child(self.render_outputs(s, row, true, cx))
                 .into_any_element();
         }
-        if !json {
+        if kind != Kind::Json {
             let name = row.tool.clone().unwrap_or_default();
-            return div()
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(head(
-                    heading(
-                        t!("tools.d_tab_outputs", count = format::count(n as u64)),
-                        t,
-                    )
-                    .into_any_element(),
-                ))
-                .child(self.render_outputs(s, row, false, cx))
-                .child(
+            let title = heading(
+                t!("tools.d_tab_outputs", count = format::count(n as u64)),
+                t,
+            );
+            return column()
+                .child(head(title.into_any_element()))
+                // Said only when an output is known to be text.
+                .children((kind == Kind::Text).then(|| {
                     div()
                         .text(Text::Data)
                         .text_color(t.ink_muted)
-                        .child(t!("tools.no_fields", tool = name).to_string()),
-                )
+                        .child(t!("tools.no_fields", tool = name).to_string())
+                }))
+                .child(self.render_outputs(s, row, false, cx))
                 .into_any_element();
         }
         let this = cx.entity().downgrade();
@@ -423,174 +657,70 @@ impl ToolOutputsView {
             },
         );
         let body = match self.detail.tab {
-            DetailTab::Fields => self.render_fields(row, cx),
+            DetailTab::Fields => self.render_fields(s, row, cx),
             DetailTab::Outputs => self.render_outputs(s, row, false, cx),
         };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
+        column()
             .child(head(tabs.into_any_element()))
             .child(body)
             .into_any_element()
     }
 
+    /// Every output of the row, in a virtual list.
     fn render_outputs(
         &self,
-        s: &Shown,
+        s: &Arc<Shown>,
         row: &ToolRow,
         with_tool: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = tokens(cx);
-        let cols = |a: AnyElement, b: AnyElement, c: AnyElement, d: AnyElement| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .child(div().flex_1().min_w_0().child(a))
-                .child(div().w(px(70.)).flex_none().child(right(b)))
-                .child(div().w(px(84.)).flex_none().child(right(c)))
-                .child(div().w(px(150.)).flex_none().child(d))
-        };
         let caption = |k: &str| {
             div()
                 .text_color(t.ink_muted)
                 .child(t!(k).to_string())
                 .into_any_element()
         };
-        let header = cols(
+        let header = output_cols(
             caption("tools.o_run"),
             caption("tools.o_size"),
             caption("tools.o_values"),
             caption("tools.o_outcome"),
         )
         .py(px(6.))
+        .px(px(8.))
         .border_b_1()
         .border_color(t.rule);
-        let rows = row.outputs.iter().take(LISTED).enumerate().map(|(k, &i)| {
-            let o = &s.read.outputs[i];
-            let sum = &o.summary;
-            let title = self
-                .scope
-                .titles
-                .get(&o.session_id)
-                .cloned()
-                .unwrap_or_else(|| o.session_id.clone());
-            let date = format::day_utc(sum.ts);
-            let step = format::count(sum.step as u64 + 1);
-            let sub = if with_tool {
-                t!(
-                    "tools.o_sub_tool",
-                    date = date,
-                    step = step,
-                    tool = sum.tool.clone()
-                )
-            } else {
-                t!("tools.o_sub", date = date, step = step)
-            };
-            let req = |what: &str, value: String| SourceRequest {
-                occurrences: Default::default(),
-                what: t!(what).to_string(),
-                subject: title.clone(),
-                value,
-                sources: line_of(o),
-                marks: &[],
-            };
-            let run = div()
-                .flex()
-                .flex_col()
-                .child(div().truncate().child(title.clone()))
-                .child(
-                    div()
-                        .truncate()
-                        .text(Text::Caption)
-                        .text_color(t.ink_muted)
-                        .child(sub.to_string()),
-                );
-            let chars = format::count(sum.chars);
-            let size = number(
-                ("tools-o-chars", k),
-                chars.clone(),
-                Some(req("tools.o_size", chars)),
-                false,
-                t,
-            );
-            let (before, referenced, after) =
-                of_parts(u64::from(sum.referenced), u64::from(sum.new_values));
-            let unknown = sum.outcome == OutputOutcome::NotKnown;
-            // Without the context before it, no value can be told new.
-            let values = if unknown {
-                div().child("–")
-            } else {
-                div()
-                    .flex()
-                    .whitespace_nowrap()
-                    .child(before)
-                    .child(div().text_color(t.hint).child(referenced))
-                    .child(after)
-            };
-            let mark = outcome_index(sum.outcome);
-            let outcome = if unknown {
-                div()
-                    .flex()
-                    .child(unknown_tag(outcome_text(sum.outcome), t))
-            } else {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_color(if mark < 2 { t.hint } else { t.ink })
-                    .child(outcome_mark(mark, t).size(px(10.)).flex_none())
-                    .child(div().flex_1().min_w_0().child(outcome_text(sum.outcome)))
-            };
-            let selected = self.detail.output == Some(k);
-            let line = cols(
-                run.into_any_element(),
-                size,
-                values.into_any_element(),
-                outcome.into_any_element(),
-            )
-            .id(("tools-o-row", k))
-            .group(ROW_GROUP)
-            .py(px(6.))
-            .border_b_1()
-            .border_color(t.rule)
-            .px(px(8.))
-            .cursor_pointer()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |v, e: &MouseDownEvent, _, cx| {
-                    v.press_output(k, e.click_count >= 2, cx)
-                }),
-            );
-            if selected { line.bg(t.soft_hl) } else { line }
-        });
-        let more = (row.outputs.len() > LISTED).then(|| {
-            div()
-                .text(Text::Data)
-                .text_color(t.ink_muted)
-                .py(px(6.))
-                .child(
-                    t!(
-                        "tools.more_rows",
-                        count = format::count((row.outputs.len() - LISTED) as u64)
-                    )
-                    .to_string(),
-                )
-        });
+        let rows = OutputRows {
+            shown: s.clone(),
+            tool: row.tool.clone(),
+            with_tool,
+            selected: self.detail.output.clone(),
+            titles: self.scope.titles.clone(),
+            view: cx.entity().downgrade(),
+            t: *t,
+        };
+        let list = uniform_list("tools-o-list", row.outputs.len(), move |range, _, _| {
+            range.map(|k| rows.row(k)).collect::<Vec<_>>()
+        })
+        .track_scroll(&self.outputs_scroll)
+        .w_full()
+        .flex_1()
+        .min_h(px(OUTPUT_H * 2.));
         div()
+            .flex_1()
             .flex()
             .flex_col()
             .text(Text::Data)
             .child(header)
-            .children(rows)
-            .children(more)
+            .child(list)
             .into_any_element()
     }
 
-    fn render_fields(&self, row: &ToolRow, cx: &mut Context<Self>) -> AnyElement {
+    fn render_fields(&self, s: &Arc<Shown>, row: &ToolRow, cx: &mut Context<Self>) -> AnyElement {
         let t = tokens(cx);
+        let lines = s.lines_for(&row.tool);
+        let tool = row.tool.clone().unwrap_or_default();
         let all = &row.fields;
         let n_ref = all.iter().filter(|f| f.referenced > 0).count();
         let this = cx.entity().downgrade();
@@ -623,20 +753,29 @@ impl ToolOutputsView {
                 .ok();
             },
         );
+        let json_n = row.json_outputs.len();
+        let from = match json_n {
+            1 => t!("tools.f_from_one"),
+            n => t!("tools.f_from", count = format::count(n as u64)),
+        };
+        let from_req = request(
+            "tools.f_in",
+            &tool,
+            format::count(json_n as u64),
+            &lines.json,
+        );
         let bar = div()
             .flex()
             .items_center()
             .child(filter)
             .child(div().flex_1())
-            .child(
-                div().text(Text::Data).text_color(t.ink_muted).child(
-                    match row.json_outputs {
-                        1 => t!("tools.f_from_one"),
-                        n => t!("tools.f_from", count = format::count(n as u64)),
-                    }
-                    .to_string(),
-                ),
-            );
+            .child(div().text(Text::Data).text_color(t.ink_muted).child(number(
+                "tools-f-from",
+                from.to_string(),
+                Some(from_req),
+                false,
+                t,
+            )));
         let cols = |a: AnyElement, b: AnyElement, c: AnyElement, d: AnyElement, e: AnyElement| {
             div()
                 .flex()
@@ -664,54 +803,68 @@ impl ToolOutputsView {
             caption("tools.f_ref"),
             caption("tools.f_share"),
         );
-        let rows = fields_for(all, self.detail.filter).into_iter().map(|f| {
-            // Tags go under the name, which needs the room.
-            let tags = key_tags(f.keys);
-            let name = div()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(div().truncate().child(f.field.clone()))
-                .children((!tags.is_empty()).then(|| {
-                    div()
-                        .flex()
-                        .gap(px(6.))
-                        .children(tags.into_iter().map(|k| tag(k, t)))
-                }));
-            let share = match f.share() {
-                Some(v) if f.referenced > 0 => div()
+        let rows = fields_for(all, self.detail.filter)
+            .into_iter()
+            .map(|(k, f)| {
+                let subject = format!("{tool}, {}", f.field);
+                let num = |id: &'static str, what: &str, v: String| {
+                    let req = request(what, &subject, v.clone(), &lines.fields[k]);
+                    number((id, k), v, Some(req), false, t)
+                };
+                // Tags go under the name, which needs the room.
+                let tags = key_tags(f.keys);
+                let name = div()
                     .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(share_bar(Share::Known(v), t))
-                    .child(
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(div().truncate().child(f.field.clone()))
+                    .children((!tags.is_empty()).then(|| {
                         div()
-                            .w(px(44.))
                             .flex()
-                            .justify_end()
-                            .text_color(t.hint)
-                            .child(share_text(Share::Known(v))),
-                    ),
-                // Wraps within the column rather than running into the count.
-                _ => div()
-                    .w(px(150.))
-                    .text_right()
-                    .text_color(t.hint)
-                    .child(t!("tools.oc_none").to_string()),
-            };
-            cols(
-                name.into_any_element(),
-                div()
-                    .child(format::count(f.outputs as u64))
-                    .into_any_element(),
-                div().child(format::count(f.new_values)).into_any_element(),
-                div()
-                    .text_color(t.hint)
-                    .child(format::count(f.referenced))
-                    .into_any_element(),
-                share.into_any_element(),
-            )
-        });
+                            .gap(px(6.))
+                            .children(tags.into_iter().map(|k| tag(k, t)))
+                    }));
+                let share = match f.share() {
+                    Some(v) if f.referenced > 0 => div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(share_bar(Share::Known(v), t))
+                        .child(
+                            div()
+                                .w(px(44.))
+                                .flex()
+                                .justify_end()
+                                .text_color(t.hint)
+                                .child(num(
+                                    "tools-f-share",
+                                    "tools.f_share",
+                                    share_text(Share::Known(v)),
+                                )),
+                        ),
+                    // Wraps within the column rather than running into the count.
+                    _ => div()
+                        .w(px(150.))
+                        .text_right()
+                        .text_color(t.hint)
+                        .child(t!("tools.oc_none").to_string()),
+                };
+                let in_outputs = format::count(f.outputs.len() as u64);
+                cols(
+                    name.into_any_element(),
+                    num("tools-f-in", "tools.f_in", in_outputs),
+                    num("tools-f-new", "tools.f_new", format::count(f.new_values)),
+                    div()
+                        .text_color(t.hint)
+                        .child(num(
+                            "tools-f-ref",
+                            "tools.f_ref",
+                            format::count(f.referenced),
+                        ))
+                        .into_any_element(),
+                    share.into_any_element(),
+                )
+            });
         div()
             .flex()
             .flex_col()
@@ -741,18 +894,14 @@ mod tests {
         FieldRow {
             field: name.into(),
             keys: KeyKinds::default(),
-            outputs: 1,
+            outputs: vec![0],
             new_values: 4,
             referenced,
         }
     }
 
     #[test]
-    fn of_is_cut_around_the_referenced_count() {
-        assert_eq!(
-            of_parts(3, 1_210),
-            (String::new(), "3".into(), " of 1,210".into())
-        );
+    fn the_share_line_reads_as_designed() {
         let share = t!("tools.d_share", "pct" => "7.0%", "ref" => "85", "new" => "1,210");
         assert_eq!(share, "7.0% of new values referenced: 85 of 1,210");
     }
@@ -763,7 +912,7 @@ mod tests {
         let names = |f| {
             fields_for(&rows, f)
                 .iter()
-                .map(|r| r.field.clone())
+                .map(|(_, r)| r.field.clone())
                 .collect::<Vec<_>>()
         };
         assert_eq!(names(FieldFilter::All), ["a", "b", "c"]);
@@ -782,9 +931,32 @@ mod tests {
         );
     }
 
+    fn stored(path: &str, id: &str) -> StoredOutput {
+        let mut o = output();
+        o.path = path.into();
+        o.summary.tool_use_id = id.into();
+        o
+    }
+
     #[test]
-    fn an_output_opens_its_run_at_its_step() {
-        let o = StoredOutput {
+    fn a_selected_output_stays_itself_as_the_list_grows() {
+        let outs = vec![stored("a", "t1"), stored("a", "t2")];
+        let key = OutputKey::of(&outs[1]);
+        assert_eq!(key.position(&[0, 1], &outs), Some(1));
+        // A newer output is summarised and listed first.
+        let mut more = outs.clone();
+        more.push(stored("b", "t3"));
+        assert_eq!(key.position(&[2, 0, 1], &more), Some(2));
+        assert_eq!(key.position(&[2, 0], &more), None);
+        // The same call id in another file is another output.
+        assert_eq!(
+            OutputKey::of(&stored("b", "t2")).position(&[0, 1], &outs),
+            None
+        );
+    }
+
+    fn output() -> StoredOutput {
+        StoredOutput {
             path: "p/s.jsonl".into(),
             project: "p".into(),
             session_id: "s".into(),
@@ -802,7 +974,12 @@ mod tests {
                 outcome: OutputOutcome::NothingNew,
                 fields: Vec::new(),
             },
-        };
+        }
+    }
+
+    #[test]
+    fn an_output_opens_its_run_at_its_step() {
+        let o = output();
         let mut other = crate::agents::tests::row(&[]);
         other.file = "p/t.jsonl".into();
         let mut run = crate::agents::tests::row(&[]);

@@ -8,7 +8,6 @@ use gpui::{
     App, Context, InteractiveElement, IntoElement, ParentElement, Stateful, Styled, Window, div, px,
 };
 use gpui_component::table::{Column, ColumnSort, TableDelegate, TableState};
-use micromanage_core::source::Source;
 use micromanage_core::tool_rollup::{Share, ToolRow};
 use rust_i18n::t;
 
@@ -98,8 +97,6 @@ pub struct ToolRows {
     shown: Option<Arc<Shown>>,
     /// All tools first, then the tools as sorted.
     pub rows: Vec<ToolRow>,
-    /// One line per output, for each row.
-    sources: Vec<Vec<Source>>,
     cols: Vec<Col>,
     sort: Option<(Col, ColumnSort)>,
     /// The tool in the detail pane; `None` for All tools.
@@ -114,7 +111,6 @@ impl ToolRows {
         ToolRows {
             shown: None,
             rows: Vec::new(),
-            sources: Vec::new(),
             cols: columns(ALL_WIDTH),
             sort: None,
             selected: None,
@@ -171,9 +167,6 @@ impl ToolRows {
             });
         }
         self.rows = std::iter::once(r.all.clone()).chain(tools).collect();
-        self.sources = (self.rows.iter())
-            .map(|row| row.sources(&shown.read.outputs))
-            .collect();
     }
 
     /// The row of the selected tool.
@@ -251,12 +244,16 @@ impl TableDelegate for ToolRows {
             .tool
             .clone()
             .unwrap_or_else(|| t!("tools.all_tools").to_string());
+        let Some(shown) = &self.shown else {
+            return div().into_any_element();
+        };
+        let lines = shown.lines_for(&r.tool);
         let req = |what: &str, value: String| SourceRequest {
             occurrences: Default::default(),
             what: t!(what).to_string(),
             subject: format!("{}, {}", self.label, name),
             value,
-            sources: self.sources[row_ix].clone(),
+            sources: lines.all.clone(),
             marks: &[],
         };
         let right = |e: gpui::AnyElement| div().w_full().flex().justify_end().child(e);
@@ -295,12 +292,15 @@ impl TableDelegate for ToolRows {
                 format::count(r.outputs.len() as u64),
             ),
             Col::Size => counted("tools-size", "tools.col_size", format::count(r.chars)),
-            Col::Median => right(
-                div()
-                    .child(format::count(r.median_chars))
-                    .into_any_element(),
-            )
-            .into_any_element(),
+            Col::Median => {
+                let v = format::count(r.median_chars);
+                // The median is one output's size, so it opens that line.
+                let req = SourceRequest {
+                    sources: lines.median.clone(),
+                    ..req("tools.col_median", v.clone())
+                };
+                right(number(("tools-median", row_ix), v, Some(req), false, t)).into_any_element()
+            }
             Col::Share => {
                 let share = r.share();
                 let text = share_text(share);

@@ -58,7 +58,8 @@ pub struct SourceRequest {
     pub subject: String,
     /// The number as it was shown.
     pub value: String,
-    pub sources: Vec<Source>,
+    /// Shared, so a frame that builds a request clones a pointer.
+    pub sources: std::sync::Arc<[Source]>,
     /// JSON keys whose values are marked inside each counted line.
     pub marks: &'static [&'static str],
 }
