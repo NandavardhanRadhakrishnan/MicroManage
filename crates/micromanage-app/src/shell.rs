@@ -12,7 +12,7 @@ use rust_i18n::t;
 use crate::agents::AgentsView;
 use crate::find::{Closed, FindView};
 use crate::format;
-use crate::lifetime_view::LifetimeView;
+use crate::lifetime_view::{LifetimeView, OpenAt};
 use crate::nav::{Nav, NavEvent, Page, Tab};
 use crate::run_view::RunView;
 use crate::runs::RunsView;
@@ -233,10 +233,11 @@ impl Shell {
                 agent,
                 step,
                 flag,
+                item,
             } => {
                 let index = self.store.read(cx).index();
-                let v =
-                    cx.new(|cx| LifetimeView::new(index, session_id, title, agent, step, flag, cx));
+                let at = OpenAt { step, flag, item };
+                let v = cx.new(|cx| LifetimeView::new(index, session_id, title, agent, at, cx));
                 self.stack.push(Shown::Lifetime(v));
             }
             Page::Source(req) => {
@@ -840,11 +841,15 @@ impl Render for Shell {
             .on_action(cx.listener(|v, _: &PrevFlag, _, cx| {
                 if let Some(l) = v.lifetime() {
                     l.update(cx, |l, cx| l.step_flag(-1, cx));
+                } else if v.stack.is_empty() && v.tab == Tab::Agents {
+                    v.agents.update(cx, |a, cx| a.switch_tab(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &NextFlag, _, cx| {
                 if let Some(l) = v.lifetime() {
                     l.update(cx, |l, cx| l.step_flag(1, cx));
+                } else if v.stack.is_empty() && v.tab == Tab::Agents {
+                    v.agents.update(cx, |a, cx| a.switch_tab(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &ZoomIn, _, cx| {

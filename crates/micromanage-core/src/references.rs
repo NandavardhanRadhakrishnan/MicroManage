@@ -13,8 +13,8 @@ use crate::lifetime::{Item, ItemKind, Step};
 use crate::source::LineRef;
 
 /// Which version of the rule made a result. Raise it when the rule changes, so
-/// that stored summaries are redone.
-pub const RULE_VERSION: u32 = 1;
+/// that stored summaries are redone. 2: keys that are data are values (D-34).
+pub const RULE_VERSION: u32 = 2;
 
 /// Fixed, not a setting. In characters.
 const MIN_CHARS: usize = 4;
@@ -67,18 +67,75 @@ fn is_json_value(text: &str) -> bool {
     long_enough(text) && text.contains(is_word) && (text.contains(' ') || has_mark(text))
 }
 
-/// Calls `f` with every string and number, and the field it is in. Keys go in
+/// Whether an object key is data rather than a name (D-34). Such keys are
+/// written `*` in a field path. Data is only digits, or has a slash or
+/// backslash, a dot between two letters or digits, or a digit with a `-` or
+/// `:`, as file paths, dates and ids do. An underscore or a lower-case letter
+/// before an upper-case one marks a name, such as `duration_ms`.
+pub(crate) fn is_data_key(key: &str) -> bool {
+    if key.is_empty() {
+        return false;
+    }
+    if key.bytes().all(|b| b.is_ascii_digit()) || key.contains(['/', '\\']) {
+        return true;
+    }
+    let chars: Vec<char> = key.chars().collect();
+    let dotted = chars
+        .windows(3)
+        .any(|w| w[1] == '.' && letter_or_digit(w[0]) && letter_or_digit(w[2]));
+    let digit = chars.iter().any(|c| c.is_ascii_digit());
+    dotted || digit && key.contains(['-', ':'])
+}
+
+/// The kinds of the keys merged into `*` in one field path.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct KeyKinds(pub u8);
+
+impl KeyKinds {
+    /// Keys made only of digits, such as row numbers.
+    pub const NUMBERS: u8 = 1;
+    /// Other keys that are data, such as file paths.
+    pub const PATHS: u8 = 2;
+
+    pub fn has(self, bit: u8) -> bool {
+        self.0 & bit != 0
+    }
+
+    fn of(key: &str) -> KeyKinds {
+        if key.bytes().all(|b| b.is_ascii_digit()) {
+            KeyKinds(Self::NUMBERS)
+        } else {
+            KeyKinds(Self::PATHS)
+        }
+    }
+}
+
+impl std::ops::BitOrAssign for KeyKinds {
+    fn bitor_assign(&mut self, o: KeyKinds) {
+        self.0 |= o.0;
+    }
+}
+
+/// One string, number or key met by [`visit`].
+enum Visit<'a> {
+    Value(&'a str),
+    /// A key that is data. Its field is the path it makes, ending in `*`.
+    Key(&'a str),
+}
+
+/// Calls `f` with every string and number and every key that is data, the
+/// field it is in and the kinds of keys merged into that field. Keys go in
 /// sorted order, because `serde_json` keeps them sorted in some builds and as
-/// written in others.
-fn walk(v: &Json, field: &mut String, f: &mut impl FnMut(&str, &str)) {
+/// written in others. A key that is data is written `*`.
+fn visit(v: &Json, field: &mut String, kinds: KeyKinds, f: &mut impl FnMut(&str, KeyKinds, Visit)) {
     let end = field.len();
     match v {
-        Json::String(s) => f(field, s),
-        Json::Number(n) => f(field, &n.to_string()),
+        Json::String(s) => f(field, kinds, Visit::Value(s)),
+        Json::Number(n) => f(field, kinds, Visit::Value(&n.to_string())),
         Json::Array(a) => {
             field.push_str("[]");
             for v in a {
-                walk(v, field, f);
+                visit(v, field, kinds, f);
             }
         }
         Json::Object(o) => {
@@ -88,14 +145,46 @@ fn walk(v: &Json, field: &mut String, f: &mut impl FnMut(&str, &str)) {
                 if end > 0 {
                     field.push('.');
                 }
-                field.push_str(k);
-                walk(v, field, f);
+                let mut inner = kinds;
+                if is_data_key(k) {
+                    field.push('*');
+                    inner |= KeyKinds::of(k);
+                    f(field, inner, Visit::Key(k));
+                } else {
+                    field.push_str(k);
+                }
+                visit(v, field, inner, f);
                 field.truncate(end);
             }
         }
         Json::Null | Json::Bool(_) => {}
     }
     field.truncate(end);
+}
+
+/// Calls `f` with every string and number, and the field it is in.
+fn walk(v: &Json, field: &mut String, f: &mut impl FnMut(&str, &str)) {
+    visit(v, field, KeyKinds::default(), &mut |field, _, x| {
+        if let Visit::Value(s) = x {
+            f(field, s)
+        }
+    });
+}
+
+/// The kinds of merged keys of each field that has any.
+pub(crate) fn field_kinds(v: &Json) -> HashMap<String, KeyKinds> {
+    let mut out: HashMap<String, KeyKinds> = HashMap::new();
+    visit(
+        v,
+        &mut String::new(),
+        KeyKinds::default(),
+        &mut |field, kinds, _| {
+            if kinds != KeyKinds::default() {
+                *out.entry(field.to_string()).or_default() |= kinds;
+            }
+        },
+    );
+    out
 }
 
 /// `text` as JSON, when all of it is one object or array.
@@ -110,11 +199,17 @@ pub(crate) fn json(text: &str) -> Option<Json> {
 /// different elements of an array stay in the order of the array.
 fn json_values(v: &Json) -> Vec<(String, String)> {
     let mut out = Vec::new();
-    walk(v, &mut String::new(), &mut |field, v| {
-        if is_json_value(v) {
-            out.push((field.to_string(), v.to_string()));
-        }
-    });
+    visit(
+        v,
+        &mut String::new(),
+        KeyKinds::default(),
+        &mut |field, _, x| {
+            let (Visit::Value(v) | Visit::Key(v)) = x;
+            if is_json_value(v) {
+                out.push((field.to_string(), v.to_string()));
+            }
+        },
+    );
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
@@ -266,6 +361,8 @@ pub struct Part {
     pub place: Place,
     /// Indices into `Trace::values`.
     pub values: Vec<usize>,
+    /// For a field, the kinds of keys merged into its `*`. Empty for lines.
+    pub keys: KeyKinds,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -355,6 +452,8 @@ struct Reading<'a> {
     values: Vec<(Option<Place>, String)>,
     /// Everything that can contain a value.
     texts: Vec<Cow<'a, str>>,
+    /// The kinds of merged keys of each field of a JSON result.
+    kinds: HashMap<String, KeyKinds>,
 }
 
 impl<'a> Reading<'a> {
@@ -413,6 +512,7 @@ impl<'a> Reading<'a> {
         let values = json_values(&v).into_iter();
         self.values
             .extend(values.map(|(f, v)| (Some(Place::Field(f)), v)));
+        self.kinds = field_kinds(&v);
         self.texts.extend(strings(&v).into_iter().map(Cow::from));
         self.keys(&v);
     }
@@ -458,13 +558,29 @@ pub(crate) fn placed_texts(kind: &ItemKind, content: Content) -> Vec<(Option<Pla
         }
     };
     let json = |v: &Json, fields: bool, out: &mut Vec<_>| {
-        walk(v, &mut String::new(), &mut |field, s| {
-            let place = fields.then(|| Place::Field(field.to_string()));
-            out.push((place, s.to_string()));
-        });
+        let mut data = HashSet::new();
+        visit(
+            v,
+            &mut String::new(),
+            KeyKinds::default(),
+            &mut |field, _, x| {
+                let place = fields.then(|| Place::Field(field.to_string()));
+                match x {
+                    Visit::Value(s) => out.push((place, s.to_string())),
+                    Visit::Key(k) => {
+                        data.insert(k.to_string());
+                        out.push((place, k.to_string()));
+                    }
+                }
+            },
+        );
         let mut k = Vec::new();
         keys(v, &mut k);
-        out.extend(k.into_iter().map(|k| (None, k)));
+        out.extend(
+            k.into_iter()
+                .filter(|k| !data.contains(k))
+                .map(|k| (None, k)),
+        );
     };
     match content {
         Content::System(blocks) => {
@@ -516,8 +632,10 @@ pub(crate) fn trace(
     let mut vocabulary = Vocabulary::default();
     let mut texts = Vec::with_capacity(items.len());
     let mut values = Vec::with_capacity(items.len());
+    let mut kinds = Vec::with_capacity(items.len());
     for (i, c) in items.iter().zip(contents) {
         let r = Reading::of(&i.kind, *c);
+        kinds.push(r.kinds);
         let numbered = r
             .values
             .into_iter()
@@ -569,9 +687,14 @@ pub(crate) fn trace(
                 });
                 let Some(place) = place else { continue };
                 if t.parts.last().is_none_or(|p| p.place != place) {
+                    let keys = match &place {
+                        Place::Field(f) => kinds[i].get(f).copied().unwrap_or_default(),
+                        Place::Line(_) => KeyKinds::default(),
+                    };
                     t.parts.push(Part {
                         place,
                         values: Vec::new(),
+                        keys,
                     });
                 }
                 let part = t.parts.len() - 1;
@@ -666,6 +789,68 @@ mod tests {
             values(r#"["src/a.rs"]"#),
             [("[]".to_string(), "src/a.rs".to_string())]
         );
+    }
+
+    #[test]
+    fn keys_that_are_data() {
+        for k in [
+            "100",
+            "7",
+            "src/a.ts",
+            "C:\\work",
+            "keys.ts",
+            "v2.1",
+            "2026-12-01",
+            "12:30",
+            "a1b2-c3d4",
+        ] {
+            assert!(is_data_key(k), "{k}");
+        }
+        for k in [
+            "files",
+            "lines",
+            "Notice period",
+            "by_file",
+            "duration_ms",
+            "retryAfter",
+            "run_77",
+            "sha256",
+            "x-forwarded-for",
+            "",
+        ] {
+            assert!(!is_data_key(k), "{k}");
+        }
+    }
+
+    #[test]
+    fn data_keys_are_merged_and_counted() {
+        let v = json(
+            r#"{"files":{"src/a.ts":{"pct":71.4},"src/b.ts":{"pct":12.5}},"rows":{"100":["x_11"],"7":["y_22"]}}"#,
+        )
+        .unwrap();
+        let want = [
+            ("files.*", "src/a.ts"),
+            ("files.*", "src/b.ts"),
+            ("files.*.pct", "71.4"),
+            ("files.*.pct", "12.5"),
+            ("rows.*[]", "x_11"),
+            ("rows.*[]", "y_22"),
+        ];
+        assert_eq!(
+            json_values(&v),
+            want.map(|(f, v)| (f.to_string(), v.to_string()))
+        );
+    }
+
+    #[test]
+    fn merged_fields_know_their_key_kinds() {
+        let v = json(r#"{"files":{"src/a.ts":{"rows":{"100":"x_11"}}},"id":"y_22"}"#).unwrap();
+        let kinds = field_kinds(&v);
+        assert!(kinds["files.*"].has(KeyKinds::PATHS));
+        assert!(!kinds["files.*"].has(KeyKinds::NUMBERS));
+        let both = kinds["files.*.rows.*"];
+        assert!(both.has(KeyKinds::PATHS) && both.has(KeyKinds::NUMBERS));
+        assert!(!kinds.contains_key("id"));
     }
 
     #[test]
@@ -786,6 +971,7 @@ mod tests {
         let v = json(r#"{"zeta":"z_11","b.c":"y_22","b":{"c":"x_11"}}"#).unwrap();
         assert_eq!(strings(&v), ["x_11", "y_22", "z_11"]);
         let values: Vec<String> = json_values(&v).into_iter().map(|(_, v)| v).collect();
-        assert_eq!(values, ["x_11", "y_22", "z_11"]);
+        // `b.c` is a key that is data, so its value sorts under `*`.
+        assert_eq!(values, ["y_22", "x_11", "z_11"]);
     }
 }

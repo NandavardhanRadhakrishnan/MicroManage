@@ -769,7 +769,7 @@ impl RowList {
             what: name.clone(),
             subject: self.subject.clone(),
             value: size_text.clone(),
-            sources: r.sources.clone(),
+            sources: r.sources.clone().into(),
             marks: &[],
         };
         // The size opens its lines, so only the name and the bar select.
@@ -836,7 +836,7 @@ impl RowList {
 }
 
 /// Says that references are hints, and what a hint is.
-fn hint_note(t: &Tokens) -> impl IntoElement + use<> {
+pub(crate) fn hint_note(t: &Tokens) -> impl IntoElement + use<> {
     div()
         .id("life-hint")
         .ml_auto()

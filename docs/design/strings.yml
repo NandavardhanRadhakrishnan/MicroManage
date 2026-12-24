@@ -1136,10 +1136,6 @@ life:
     en: "%{k} of %{n} values referenced"
   ref_at_least:
     en: "At least %{share}"
-  ref_lines:
-    en: "%{k} of %{n} lines with new values referenced"
-  ref_fields:
-    en: "%{k} of %{n} fields with new values referenced"
   ref_steps:
     en: "%{count} steps"
   ref_step_list:
@@ -1431,3 +1427,149 @@ life:
   ho_not_sent:
     en: "The step of %{agent} that sent %{msg} could not be paired with it, so its context is not shown. The pair is made by order and checked by text."
 # <<< life
+
+# >>> tools
+tools:
+  tab:
+    en: "Tool outputs"
+  runs:
+    en: "Runs"
+  scope_all:
+    en: "All %{count}"
+  scope_sel:
+    en: "Selected %{count}"
+  done:
+    en: "All %{count} transcripts summarised"
+  progress:
+    en: "%{done} of %{total} transcripts summarised"
+  failed:
+    en: "%{count} failed"
+  failed_one:
+    en: "1 failed"
+  partial:
+    en: "These numbers cover %{runs} of %{total} %{agent} runs. The rest are not summarised yet."
+  failed_h:
+    en: "Could not be read, so counted as done"
+  rule:
+    en: "A value is a path, an ID, a number or a code name of 4 or more characters, including an object key that is data, such as a file path. It is new if the context did not hold it yet, and referenced when the agent writes it again later."
+  col_tool:
+    en: "Tool"
+  col_format:
+    en: "Format"
+  col_outputs:
+    en: "Outputs"
+  col_size:
+    en: "Size, chars"
+  col_median:
+    en: "Median"
+  col_share:
+    en: "Referenced"
+  col_outcomes:
+    en: "Outcomes"
+  col_weeks:
+    en: "By week"
+  all_tools:
+    en: "All tools"
+  n_tools:
+    en: "%{count} tools"
+  n_tools_one:
+    en: "1 tool"
+  o_sub:
+    en: "%{date} · step %{step}"
+  o_sub_tool:
+    en: "%{date} · step %{step} · %{tool}"
+  nothing_new:
+    en: "Nothing new"
+  not_known:
+    en: "Not known"
+  oc_ref:
+    en: "Referenced"
+  oc_ref_last:
+    en: "Referenced, last at step %{step}"
+  oc_none:
+    en: "No visible reference"
+  oc_nothing:
+    en: "Nothing new to trace"
+  oc_unknown:
+    en: "Not known"
+  kind_json:
+    en: "JSON"
+  kind_text:
+    en: "Text"
+  d_outputs:
+    en: "%{count} outputs"
+  d_output_one:
+    en: "1 output"
+  d_chars:
+    en: "%{chars} chars in all"
+  d_median:
+    en: "median %{chars}"
+  d_share:
+    en: "%{pct} of new values referenced: %{ref} of %{new}"
+  d_share_unknown:
+    en: "Not known: no run recorded the agent's prompt"
+  week_h:
+    en: "Referenced share by week"
+  week_outputs:
+    en: "Outputs"
+  largest:
+    en: "Largest outputs"
+  d_tab_outputs:
+    en: "Outputs %{count}"
+  d_tab_fields:
+    en: "Fields %{count}"
+  no_fields:
+    en: "%{tool} returns text. Line 5 of one output has nothing to do with line 5 of another, so text tools have no field list."
+  o_run:
+    en: "Run"
+  o_size:
+    en: "Chars"
+  o_outcome:
+    en: "Outcome"
+  o_values:
+    en: "Values"
+  of:
+    en: "%{ref} of %{new}"
+  week_unknown:
+    en: "Not known for any output: no run recorded the agent's prompt."
+  open_lifetime:
+    en: "Open in Lifetime"
+  f_field:
+    en: "Field"
+  f_in:
+    en: "In outputs"
+  f_new:
+    en: "New values"
+  f_ref:
+    en: "Referenced"
+  f_share:
+    en: "Share"
+  f_from:
+    en: "From %{count} JSON outputs"
+  f_from_one:
+    en: "From 1 JSON output"
+  merged_paths:
+    en: "keys are paths"
+  merged_digits:
+    en: "keys are numbers"
+  f_all:
+    en: "All %{count}"
+  f_ref_n:
+    en: "Referenced %{count}"
+  f_none_n:
+    en: "No visible reference %{count}"
+  small_note:
+    en: "The share comes from %{count} outputs and %{values} new values."
+  small_note_one:
+    en: "The share comes from 1 output and %{values} new values."
+  old_title:
+    en: "The agent's prompt was not recorded for these runs"
+  old_body:
+    en: "Claude Code %{version} did not record it. Sizes and counts come from the transcripts and are exact. Whether a value was referenced is not known."
+  empty_title:
+    en: "No tool outputs"
+  empty_body:
+    en: "%{agent} made no tool calls in its %{count} runs, so there is nothing to summarise."
+  drag:
+    en: "Drag to resize"
+# <<< tools

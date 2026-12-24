@@ -102,7 +102,7 @@ Hyphens alone do not qualify, because ordinary words such as "timing-safe" have 
 **Taking values from JSON.** When the whole result parses as an object or array, each string or number is one value, and its field is its path with array positions removed, such as `files[].label`. Keep a value of at least 4 characters that passes the rule above or contains a space, so `Notice period` counts and `true` or `name` do not. It also needs at least one letter, digit or `_`. A value must match as a whole, not inside a longer run.
 
 - This rule is for tool results only. Every other item uses the text rule on each of its texts: text blocks, thinking that has text, and the strings and numbers in tool inputs and tool definitions.
-- A key is not a value, but an item with a value as a key does contain it, so a later item with the same value is not the first.
+- A key is not a value, but an item with a value as a key does contain it, so a later item with the same value is not the first. **Changed by D-34:** a key that is data, by the test under "Across runs" that merges it into `*`, counts as a value in a tool result, at the field of the merged path (`files.*`). A coverage report keyed by file path, followed by an edit to that file, is then a reference. This needs a new `RULE_VERSION`, so every summary is redone.
 - A number is compared as `serde_json` prints it, so `71.40` is `71.4`.
 - Several text blocks in one result are joined with a line break, both to test for JSON and to number the lines.
 
@@ -178,7 +178,9 @@ Every number and match carries its `Source` lines. The app computes nothing.
 - The table is read only by the Tool outputs view. `Index::sessions` and the startup snapshot never touch it.
 - The view shows how many outputs are summarised so far, so a partial result never looks complete.
 - MCP tools are separate tools by full name.
-- The view itself is not designed yet and needs a short design round first.
+- The view is briefed in `docs/design/tool-outputs-brief.md` (T-58). It shows one agent group at a time, using the Agents page's pickers (D-33).
+- A tool's share is the sum of its referenced values over the sum of its new values, over the outputs in view, so large outputs weigh more. Over time, the same share is taken per week.
+- Across outputs, object keys that are data are merged into one field, `*`: keys made only of digits, and keys that look like paths, versions, dates or ids (see "As built (T-60)"). So `files.src/a.ts.lines` and `files.src/b.ts.lines` are one field, `files.*.lines`. Without this, one tool in the sampled transcripts had about 865 fields, most of them row numbers. Line counts are not compared across outputs, because line 5 of one output has nothing to do with line 5 of another.
 
 As built (T-59):
 
@@ -188,6 +190,31 @@ As built (T-59):
 - `Index::output_progress` counts files, not outputs, because the number of outputs in a file is not known until it is read. The view should say "N of M transcripts summarised" and name the failed ones.
 - The pass runs on its own thread after each snapshot is in, one file at a time. After each file it rests as long as the file took, so it uses at most half of one core. A refresh stops it after the file being written, and the next snapshot starts it again.
 - Measured on 4,650 copied fixture files (56 MB): indexed startup had a median of 107–110 ms with full tables and 107–122 ms with empty ones. The pass took 1.4 s without rests and 6.0 s with them, and reading all 3,600 summaries back took 12 ms.
+
+As built (T-60):
+
+- **The key rule.** A key is data, merged into `*` and counted as a value at its merged field, when it is all digits, holds a `/` or `\`, has a dot between two letters or digits (`a.ts`), or holds a digit and a `-` or `:` (dates, times, ids). Plain words, `snake_case` and `camelCase` stay field names, so `by_file` is a field and its keys are values. The merged field records whether its keys were numbers, paths or both, which the Fields tab shows as "keys are numbers" and "keys are paths". `RULE_VERSION` is 2, so every transcript is summarised again once.
+- **Results with no rebuilt context.** An older run's Lifetime has no items, so it used to store nothing. Now each of its tool results gets a summary from the transcript alone: the tool from its call, the step after the call, its size, and Not known. A result whose call is in no step is left out.
+- **The table rebuild.** `output_fields` gained `keys`. A database without it has the three output tables dropped and made again, empty, and the pass fills them.
+- **Status per file.** `Index::output_status` lists every parsed file with whether its summaries are current and its error. The view counts progress over the projects in the picker and names failed files by path, with why.
+- **Runs to outputs.** `RunRow.file` is the agent's transcript, which is what summaries are keyed by, and `RunRow.claude_code` is its newest Claude Code version, for the notice on older runs.
+- **The view** reads the summaries and the status off the UI thread when the tab opens, again every 2 seconds until all are summarised, and when the index changes. A new scope or selection recounts from what was read. A read and a count are separate tasks, so a recount never stops a read under way, and a read is counted for the scope in view when it lands.
+- **Every number opens its lines.** The rollup keeps the outputs behind each count: per outcome, per week, per field, the JSON outputs, and the output whose size is the median (a nearest-rank median is one output). Their lines are made once per count, off the UI thread, with one shared name per file, so a frame only clones pointers.
+- **Text or JSON** is said only when known. A tool is JSON when an output has a field with a new value, and text when an output has new values and no field. When every output had nothing new or is Not known, the pane shows no kind tag and does not say it returns text.
+- **Opened items on the Lifetime page** count values, the same unit as this view: "3 of 5 values referenced", where it counted lines or fields before.
+- **Measured** in release on the fixtures plus one generated 3,000-step session (35 files, 17 MB): startup, timed as `--smoke` runs on an indexed folder, had a median of 889–901 ms before and 890–901 ms after (two rounds of five). With 3,072 outputs, the tab showed its table within 0.9 s of the click. On 60 generated sessions of 500 steps (164 MB, 30,000 outputs), in release: all were summarised in under 2 minutes, the tab showed its table within 0.4 s, building the view's elements took about 0.4 ms a frame, and the app held 157 MB. One generated agent of 25,000 steps (143 MB in one file) was still being summarised after 2 minutes, using 5 GB, because its Lifetime is built whole.
+
+Differences from `docs/design/tool-outputs.md`:
+
+1. **The table has a third width.** Below the width of five columns it keeps Tool, Outputs and Referenced, as the boards with a tool open draw it.
+2. **The notice for older runs sits above the table,** across the view, not under it.
+3. **Tab does not move focus** between the table and the lists. J and K move between outputs once one is selected, and Esc clears it, then goes back to All tools.
+4. **The output list shows every output** in a virtual list that fills the rest of the pane. A selected output is kept by its file and call, so it stays selected as outputs are added.
+5. **Three strings were added** for one: "1 tool", "1 output" in the small-sample note, and "From 1 JSON output".
+6. **An output's values, "1 of 2",** are one number that opens its line, so the referenced count is not drawn apart in blue.
+7. **The week counts under the chart are elements,** not painted, so each opens that week's outputs.
+8. **The JSON or Text tag has its own Format column** in the table, after Tool, not in the detail pane's title, so JSON tools can be found at a glance. It stays at every width. To make room, Tool is 150 px, Outcomes 116 px and By week 74 px, so the columns still drop at the same pane widths.
+9. **The Fields rows scroll under their header** within the space the pane gives them.
 
 ## Differences from the design files
 

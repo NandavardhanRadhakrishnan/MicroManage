@@ -256,16 +256,23 @@ pub struct LifetimeView {
     _load: Task<()>,
 }
 
+/// Where a Lifetime page opens: see [`crate::nav::Page::Lifetime`].
+pub struct OpenAt {
+    pub step: Option<usize>,
+    pub flag: Option<(String, String)>,
+    pub item: Option<String>,
+}
+
 impl LifetimeView {
     pub fn new(
         index: Option<Arc<Mutex<Index>>>,
         session_id: String,
         title: String,
         agent: usize,
-        step: Option<usize>,
-        flag: Option<(String, String)>,
+        at: OpenAt,
         cx: &mut Context<Self>,
     ) -> Self {
+        let OpenAt { step, flag, item } = at;
         let id = session_id.clone();
         let read = cx.background_executor().spawn(async move {
             let missing = || t!("run.missing").to_string();
@@ -293,9 +300,22 @@ impl LifetimeView {
                             .get(&(v.session_id.clone(), agent))
                             .copied();
                         let asked = flag.as_ref().and_then(|(a, b)| find(&d.flags, a, b));
-                        let step = asked.map(|i| d.flags[i].step).or(step);
+                        let wanted = (asked.is_none())
+                            .then_some(item.as_deref())
+                            .flatten()
+                            .and_then(|id| {
+                                let t = &d.session.agents.get(agent)?.transcript;
+                                d.page.row_of_call(t, id)
+                            });
+                        let step = asked
+                            .map(|i| d.flags[i].step)
+                            .or(wanted.map(|r| d.page.rows[r].first))
+                            .or(step);
                         (v.step, v.item) =
                             restored(step, kept, d.page.life.steps.len(), d.page.rows.len());
+                        if wanted.is_some() {
+                            v.item = wanted;
+                        }
                         v.flag = asked;
                         if v.title.is_empty() {
                             v.title = run_title(&d.session);
@@ -523,7 +543,7 @@ impl LifetimeView {
             what: what.into(),
             subject: self.subject(d),
             value: value.into(),
-            sources,
+            sources: sources.into(),
             marks,
         }
     }
@@ -567,6 +587,7 @@ impl LifetimeView {
                 agent: parent,
                 step: d.page.spawned_at.as_ref().map(|s| s.step),
                 flag: None,
+                item: None,
             };
             row = row.child(slash()).child(
                 link("life-parent", d.agent_name(parent))

@@ -37,6 +37,7 @@ use crate::pane::{AGENTS_PANEL, AGENTS_RUNS};
 use crate::scope::{Picker, Scoped};
 use crate::store::{Changed, Snapshot, Store};
 use crate::theme::{Text, TextStyle, Tokens, panel, space, tokens};
+use crate::tool_outputs::{ToolOutputsView, ToolScope};
 use crate::widgets::{
     ButtonKind, ROW_GROUP, button, heading, number, segmented, split_bar, unknown_tag,
 };
@@ -59,6 +60,8 @@ const DAY: i64 = 86_400_000;
 enum Chart {
     Heatmap,
     Trend,
+    /// The Tool outputs view, in place of the charts and the runs.
+    Tools,
 }
 
 /// What a session is called on screen: its first prompt and project.
@@ -276,7 +279,7 @@ impl TableDelegate for AgentRows {
             what: t!(what).to_string(),
             subject: subject.clone(),
             value,
-            sources: sources.to_vec(),
+            sources: sources.into(),
             marks,
         };
         match col_ix {
@@ -389,6 +392,7 @@ pub struct AgentsView {
     layout: Option<Layout>,
     /// The chart's canvas in window coordinates, from the last paint.
     chart_bounds: Rc<Cell<Bounds<Pixels>>>,
+    tools: Entity<ToolOutputsView>,
     table: Entity<TableState<AgentRows>>,
     _subs: Vec<Subscription>,
 }
@@ -483,6 +487,7 @@ impl AgentsView {
                 }
             }),
         ];
+        let tools = cx.new(|cx| ToolOutputsView::new(store.clone(), window, cx));
         let mut v = AgentsView {
             store,
             snap: Arc::new(Snapshot::default()),
@@ -502,6 +507,7 @@ impl AgentsView {
             drag: None,
             layout: None,
             chart_bounds: Rc::new(Cell::new(Bounds::default())),
+            tools,
             table,
             _subs: subs,
         };
@@ -546,6 +552,7 @@ impl AgentsView {
             cx,
         );
         self.refresh_agents(window, cx);
+        self.tools.update(cx, |v, cx| v.refresh(cx));
         self.refilter(cx);
     }
 
@@ -618,6 +625,23 @@ impl AgentsView {
             .cloned()
             .collect();
         let (selected, names, label) = (self.selected.clone(), self.names.clone(), self.label());
+        let shown = self.rows_shown();
+        let titles: HashMap<String, String> = (self.names.iter())
+            .map(|(id, n)| (id.clone(), n.title.clone()))
+            .collect();
+        let scope = ToolScope {
+            titles: Arc::new(titles),
+            group: label.clone(),
+            project: self.project.key.clone(),
+            runs: shown.iter().map(|&r| r.clone()).collect(),
+            selected: (!selected.is_empty()).then(|| {
+                (shown.iter())
+                    .filter(|r| selected.contains(&run_id(r)))
+                    .map(|&r| r.clone())
+                    .collect()
+            }),
+        };
+        self.tools.update(cx, |v, cx| v.set_scope(scope, cx));
         self.table.update(cx, |s, cx| {
             let d = s.delegate_mut();
             d.selected = selected;
@@ -639,6 +663,9 @@ impl AgentsView {
     /// Esc, or Clear: clears the selection and any list of runs, which may
     /// have come from it. False when there was neither.
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.chart == Chart::Tools && self.tools.update(cx, |v, cx| v.back(cx)) {
+            return true;
+        }
         if self.selected.is_empty() && self.listed.is_none() {
             return false;
         }
@@ -689,7 +716,18 @@ impl AgentsView {
     }
 
     /// J and K: the next or previous row.
+    /// `[` and `]` on the Tool outputs tab: Fields or Outputs.
+    pub fn switch_tab(&mut self, cx: &mut Context<Self>) {
+        if self.chart == Chart::Tools {
+            self.tools.update(cx, |v, cx| v.switch_tab(cx));
+        }
+    }
+
     pub fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
+        if self.chart == Chart::Tools {
+            self.tools.update(cx, |v, cx| v.step(by, cx));
+            return;
+        }
         self.table.update(cx, |s, cx| {
             let n = s.delegate().rows.len() as isize;
             if n == 0 {
@@ -703,6 +741,10 @@ impl AgentsView {
     }
 
     pub fn open_selected(&mut self, cx: &mut Context<Self>) {
+        if self.chart == Chart::Tools {
+            self.tools.update(cx, |v, cx| v.open(cx));
+            return;
+        }
         let r = {
             let s = self.table.read(cx);
             s.selected_row()
@@ -776,6 +818,8 @@ impl AgentsView {
         };
         let rows: Vec<RunRow> = self.rows_shown().into_iter().cloned().collect();
         match self.chart {
+            // No chart is drawn on this tab.
+            Chart::Tools => {}
             Chart::Heatmap => {
                 let g = &layout.heat;
                 if d.is_click() {
@@ -1023,7 +1067,7 @@ impl AgentsView {
                     what: what.clone(),
                     subject: label.clone(),
                     value: text,
-                    sources: sources.clone(),
+                    sources: sources.clone().into(),
                     marks,
                 }),
                 false,
@@ -1110,7 +1154,8 @@ impl AgentsView {
             .child(metric)
     }
 
-    fn render_chart(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// Heatmap, Trend and Tool outputs.
+    fn render_tabs(&self, cx: &mut Context<Self>) -> gpui::Div {
         let t = tokens(cx);
         let tab = |id: &'static str, key: &str, which: Chart| {
             let on = self.chart == which;
@@ -1130,11 +1175,13 @@ impl AgentsView {
                 .cursor_pointer()
                 .on_click(cx.listener(move |v, _, _, cx| {
                     v.chart = which;
+                    v.tools
+                        .update(cx, |v, cx| v.set_on(which == Chart::Tools, cx));
                     cx.notify();
                 }))
                 .child(t!(key).to_string().to_uppercase())
         };
-        let head = div()
+        div()
             .h(px(36.))
             .flex_none()
             .px(space::PANEL_PAD)
@@ -1149,13 +1196,19 @@ impl AgentsView {
                 Chart::Heatmap,
             ))
             .child(tab("agents-tab-trend", "agents.chart_trend", Chart::Trend))
+            .child(tab("agents-tab-tools", "tools.tab", Chart::Tools))
             .child(div().flex_1())
-            .children((self.chart == Chart::Trend).then(|| trend_legend(t)));
+            .children((self.chart == Chart::Trend).then(|| trend_legend(t)))
+    }
+
+    fn render_chart(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = tokens(cx);
+        let head = self.render_tabs(cx);
 
         self.layout = self.lay_out();
         let painted: Option<(Option<HeatPaint>, Option<TrendPaint>)> =
             self.layout.as_ref().map(|l| match self.chart {
-                Chart::Heatmap => (Some(self.heat_paint(&l.heat)), None),
+                Chart::Heatmap | Chart::Tools => (Some(self.heat_paint(&l.heat)), None),
                 Chart::Trend => (None, Some(self.trend_paint(l.trend))),
             });
         let bounds = self.chart_bounds.clone();
@@ -1577,6 +1630,33 @@ impl Render for AgentsView {
                 .into_any_element();
         }
         let header = self.render_header(cx).into_any_element();
+        if self.chart == Chart::Tools {
+            let tabs = self.render_tabs(cx);
+            return div()
+                .id("agents-page")
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap(space::GAP)
+                .child(self.filter(cx))
+                .child(header)
+                .child(
+                    panel(t)
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(tabs)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .p(space::PANEL_PAD)
+                                .child(self.tools.clone()),
+                        ),
+                )
+                .into_any_element();
+        }
         let chart = self.render_chart(cx).into_any_element();
         let selection = self.render_selection(cx).into_any_element();
         let table = self.render_table(cx).into_any_element();
@@ -1659,6 +1739,8 @@ pub(crate) mod tests {
             agent_type: String::new(),
             session_id: "s".into(),
             agent: 1,
+            file: String::new(),
+            claude_code: None,
             group: "code-reviewer".into(),
             orchestrator: false,
             start: 0,

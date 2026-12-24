@@ -14,7 +14,7 @@ use gpui::{
 use gpui_component::tooltip::Tooltip;
 use micromanage_core::item_text::{ItemText, TextLine, is_changed, item_text};
 use micromanage_core::lifetime_page::{Kind, Name};
-use micromanage_core::references::{Match, Place, Trace, Written};
+use micromanage_core::references::{Match, Trace, Written};
 use micromanage_core::source::{LineRef, Source};
 use rust_i18n::t;
 
@@ -107,17 +107,16 @@ fn cut(line: &TextLine) -> (&str, Vec<Range<usize>>, bool) {
     (text, marks, text.len() < line.text.len())
 }
 
-/// How many of its lines or fields are referenced, of those with a new value.
-/// `None` when nothing in it is new.
+/// How many of its new values are referenced, the unit the Tool outputs view
+/// counts too. `None` when nothing in it is new.
 fn share(d: &Data, row: usize) -> Option<String> {
     let trace = d.page.trace(row)?;
-    let first = trace.parts.first()?;
+    if trace.values.is_empty() {
+        return None;
+    }
     let count = |n: usize| format::count(n as u64);
-    let (k, n) = (count(trace.parts_referenced()), count(trace.parts.len()));
-    let share = match first.place {
-        Place::Line(_) => t!("life.ref_lines", k = k, n = n),
-        Place::Field(_) => t!("life.ref_fields", k = k, n = n),
-    };
+    let (k, n) = (count(trace.referenced()), count(trace.values.len()));
+    let share = t!("life.ref_values", k = k, n = n);
     Some(at_least(trace, share.to_string()))
 }
 
@@ -310,6 +309,7 @@ impl LifetimeView {
                     agent,
                     step: None,
                     flag: None,
+                    item: None,
                 };
                 Some(button(
                     "life-item-agent",
@@ -464,17 +464,12 @@ mod tests {
     }
 
     #[test]
-    fn the_share_counts_lines_or_fields() {
+    fn the_share_counts_values() {
+        // One unit on both pages, as the Tool outputs view counts (T-60).
         let d = data("l-refs", 0);
         let of = |name| share(&d, call(&d, name));
-        assert_eq!(
-            of("Read").unwrap(),
-            "2 of 3 lines with new values referenced"
-        );
-        assert_eq!(
-            of("mcp__ci__report").unwrap(),
-            "1 of 3 fields with new values referenced"
-        );
+        assert_eq!(of("Read").unwrap(), "3 of 4 values referenced");
+        assert_eq!(of("mcp__ci__report").unwrap(), "1 of 5 values referenced");
         assert_eq!(of("Edit"), None);
         assert_eq!(share(&data("s-solo", 0), 0), None);
     }

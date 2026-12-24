@@ -169,7 +169,7 @@ impl TableDelegate for Rows {
             what: t!(what).to_string(),
             subject: subject.clone(),
             value,
-            sources: sources.to_vec(),
+            sources: sources.into(),
             marks: if what == "tokens.total" {
                 MARK_TOKENS
             } else {
@@ -449,7 +449,7 @@ impl RunsView {
                 crate::store::home_dir().as_deref().and_then(|h| h.to_str()),
             ),
             value: t!("runs.unparsed_line", line = u.line).to_string(),
-            sources: vec![src],
+            sources: vec![src].into(),
             marks: &[],
         };
         panel(t)

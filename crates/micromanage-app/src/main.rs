@@ -31,6 +31,10 @@ mod source_view;
 mod store;
 mod theme;
 mod timeline;
+mod tool_charts;
+mod tool_detail;
+mod tool_outputs;
+mod tool_table;
 mod widgets;
 
 use std::borrow::Cow;

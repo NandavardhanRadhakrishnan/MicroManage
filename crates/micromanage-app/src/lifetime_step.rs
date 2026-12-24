@@ -181,7 +181,7 @@ pub(crate) fn call_view(c: &Call, agent: String, subject: String) -> SpanView {
             what: call_title(c),
             subject,
             value: format::duration(c.ms()),
-            sources: c.sources.clone(),
+            sources: c.sources.clone().into(),
             marks: MARK_TIME,
         },
     }

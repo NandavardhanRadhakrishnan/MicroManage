@@ -441,7 +441,7 @@ impl Board {
                         what: frequency.clone(),
                         subject: row.group.clone(),
                         value: value.clone(),
-                        sources: row.finding.sources.clone(),
+                        sources: row.finding.sources.clone().into(),
                         marks: match row.finding.kind {
                             micromanage_core::findings::Kind::Permission => nav::MARK_TIME,
                             micromanage_core::findings::Kind::Error => &["is_error", "timestamp"],

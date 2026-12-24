@@ -243,11 +243,11 @@ pub struct TrendPaint {
     pub live: Option<(Point<f32>, Point<f32>)>,
 }
 
-fn at(o: Point<Pixels>, x: f32, y: f32) -> Point<Pixels> {
+pub(crate) fn at(o: Point<Pixels>, x: f32, y: f32) -> Point<Pixels> {
     point(o.x + px(x), o.y + px(y))
 }
 
-fn rect(o: Point<Pixels>, x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
+pub(crate) fn rect(o: Point<Pixels>, x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
     Bounds::new(at(o, x, y), size(px(w.max(0.0)), px(h.max(0.0))))
 }
 
@@ -256,7 +256,7 @@ fn alpha(c: Rgba, a: f32) -> Rgba {
 }
 
 #[derive(Clone, Copy)]
-enum Anchor {
+pub(crate) enum Anchor {
     Left,
     Centre,
     Right,
@@ -264,7 +264,7 @@ enum Anchor {
 
 /// Paints a caption-size text with its middle at `y`.
 #[allow(clippy::too_many_arguments)]
-fn label(
+pub(crate) fn label(
     text: &str,
     o: Point<Pixels>,
     x: f32,
@@ -406,7 +406,13 @@ pub fn paint_heatmap(
     }
 }
 
-fn stroke(points: &[Point<Pixels>], width: f32, dash: bool, colour: Rgba, window: &mut Window) {
+pub(crate) fn stroke(
+    points: &[Point<Pixels>],
+    width: f32,
+    dash: bool,
+    colour: Rgba,
+    window: &mut Window,
+) {
     if points.len() < 2 {
         return;
     }

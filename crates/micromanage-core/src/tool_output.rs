@@ -4,9 +4,10 @@
 //! visible-reference rule of `references` and carries its version.
 
 use crate::lifetime::{self, ItemKind, Lifetime};
-use crate::references::{Outcome, Place, RULE_VERSION, Trace};
+use crate::references::{KeyKinds, Outcome, Place, RULE_VERSION, Trace};
 use crate::run::Session;
 use crate::time::Ts;
+use crate::transcript::Transcript;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutputSummary {
@@ -33,6 +34,8 @@ pub struct FieldCount {
     pub field: String,
     pub new_values: u32,
     pub referenced: u32,
+    /// The kinds of keys merged into the field's `*`, if any (D-34).
+    pub keys: KeyKinds,
 }
 
 /// [`Outcome`], as it is stored.
@@ -99,6 +102,7 @@ fn fields(trace: &Trace) -> Vec<FieldCount> {
                 referenced: (p.values.iter())
                     .filter(|&&v| !trace.values[v].matches.is_empty())
                     .count() as u32,
+                keys: p.keys,
             }),
             Place::Line(_) => None,
         })
@@ -107,9 +111,13 @@ fn fields(trace: &Trace) -> Vec<FieldCount> {
     out
 }
 
-/// The tool outputs of a lifetime, in order of arrival.
-pub fn summaries(life: &Lifetime) -> Vec<OutputSummary> {
-    life.items
+/// The tool outputs of a lifetime, in order of arrival, then line. A result
+/// that is in no rebuilt context, as in an older run, is summarised from the
+/// transcript alone: its size, and Not known. A result whose call is in no
+/// step is left out.
+pub fn summaries(life: &Lifetime, transcript: &Transcript) -> Vec<OutputSummary> {
+    let mut out: Vec<OutputSummary> = life
+        .items
         .iter()
         .filter_map(|item| {
             let ItemKind::ToolResult { tool_use_id, name } = &item.kind else {
@@ -129,12 +137,40 @@ pub fn summaries(life: &Lifetime) -> Vec<OutputSummary> {
                 fields: fields(&item.trace),
             })
         })
-        .collect()
+        .collect();
+    let traced: std::collections::HashSet<String> =
+        out.iter().map(|o| o.tool_use_id.clone()).collect();
+    for r in transcript.tool_results() {
+        if traced.contains(&r.tool_use_id) {
+            continue;
+        }
+        let call = life.steps.iter().enumerate().find_map(|(i, s)| {
+            let u = s.tool_uses.iter().find(|u| u.id == r.tool_use_id)?;
+            Some((i, u.name.clone()))
+        });
+        let Some((at, tool)) = call else { continue };
+        let step = (at + 1).min(life.steps.len() - 1);
+        out.push(OutputSummary {
+            tool,
+            tool_use_id: r.tool_use_id.clone(),
+            step,
+            ts: life.steps[step].start.ts,
+            line: r.at.line.line,
+            chars: r.chars,
+            new_values: 0,
+            referenced: 0,
+            outcome: OutputOutcome::NotKnown,
+            fields: Vec::new(),
+        });
+    }
+    out.sort_by_key(|o| (o.step, o.line));
+    out
 }
 
 /// Reads the agent's transcript and summarises its tool outputs.
 pub fn summarise(session: &Session, agent: usize) -> std::io::Result<Vec<OutputSummary>> {
-    Ok(summaries(&lifetime::load(session, agent)?))
+    let life = lifetime::load(session, agent)?;
+    Ok(summaries(&life, &session.agents[agent].transcript))
 }
 
 #[cfg(test)]
@@ -199,6 +235,89 @@ mod tests {
             let in_fields: u32 = o.fields.iter().map(|f| f.new_values).sum();
             assert!(in_fields >= o.new_values, "{o:?}");
         }
+    }
+
+    /// `by_file` in the report is keyed by path, so the key is a value of
+    /// `by_file.*`. The agent never writes `src/only.rs` afterwards.
+    #[test]
+    fn a_key_that_is_data_is_a_value() {
+        let s = session("l-refs");
+        let life = lifetime::load(&s, 0).unwrap();
+        let item = life
+            .items
+            .iter()
+            .find(|i| matches!(&i.kind, ItemKind::ToolResult { name, .. } if name == "mcp__ci__report"))
+            .unwrap();
+        let part = (item.trace.parts.iter())
+            .find(|p| p.place == Place::Field("by_file.*".into()))
+            .unwrap();
+        assert!(part.keys.has(crate::references::KeyKinds::PATHS));
+        let values: Vec<_> = part.values.iter().map(|&v| &item.trace.values[v]).collect();
+        assert_eq!(values.len(), 1);
+        assert_eq!(values[0].text, "src/only.rs");
+        assert!(values[0].matches.is_empty());
+    }
+
+    /// s-solo is an older run: no request is recorded, so its Lifetime has
+    /// no items.
+    fn solo() -> (crate::transcript::Transcript, Lifetime) {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/claude/projects/-work-alpha/s-solo.jsonl");
+        let crate::parse::ParseOutcome::Parsed(t) = crate::parse::parse_file(&p).unwrap() else {
+            panic!()
+        };
+        let lines = crate::source::read_lines(&p).unwrap();
+        let life = lifetime::build(&t, &crate::context::Requests::read(t.file.clone(), &lines));
+        (t, life)
+    }
+
+    #[test]
+    fn every_tool_result_has_one_summary() {
+        let s = session("l-handoff");
+        for a in 0..s.agents.len() {
+            let got = summarise(&s, a).unwrap();
+            let results: Vec<_> = s.agents[a].transcript.tool_results().collect();
+            assert_eq!(got.len(), results.len(), "agent {a}");
+            for r in &results {
+                let n = got
+                    .iter()
+                    .filter(|o| o.tool_use_id == r.tool_use_id)
+                    .count();
+                assert_eq!(n, 1, "agent {a} {}", r.tool_use_id);
+            }
+            assert!(
+                got.windows(2)
+                    .all(|w| (w[0].step, w[0].line) <= (w[1].step, w[1].line))
+            );
+        }
+        let (t, life) = solo();
+        assert_eq!(summaries(&life, &t).len(), t.tool_results().count());
+    }
+
+    #[test]
+    fn results_without_context_are_not_known() {
+        let (t, life) = solo();
+        assert!(life.items.is_empty());
+        let got = summaries(&life, &t);
+        assert_eq!(got.len(), 1);
+        let (o, r) = (&got[0], t.tool_results().next().unwrap());
+        assert_eq!(o.tool, "Read");
+        assert_eq!(o.outcome, OutputOutcome::NotKnown);
+        assert_eq!((o.new_values, o.referenced), (0, 0));
+        assert!(o.fields.is_empty());
+        assert_eq!((o.chars, o.line), (r.chars, r.at.line.line));
+        // The call is at step 0, so the result arrives at step 1.
+        assert_eq!(o.step, 1);
+        assert_eq!(o.ts, life.steps[1].start.ts);
+    }
+
+    #[test]
+    fn a_result_without_its_call_is_left_out() {
+        let (t, mut life) = solo();
+        for s in &mut life.steps {
+            s.tool_uses.clear();
+        }
+        assert!(summaries(&life, &t).is_empty());
     }
 
     #[test]

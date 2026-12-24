@@ -58,7 +58,8 @@ pub struct SourceRequest {
     pub subject: String,
     /// The number as it was shown.
     pub value: String,
-    pub sources: Vec<Source>,
+    /// Shared, so a frame that builds a request clones a pointer.
+    pub sources: std::sync::Arc<[Source]>,
     /// JSON keys whose values are marked inside each counted line.
     pub marks: &'static [&'static str],
 }
@@ -85,14 +86,16 @@ pub enum Page {
     },
     /// One agent's context, step by step. `step` starts selected; `None`
     /// returns to where the agent was last left. `flag` names a flag's two
-    /// calls, the flagged one first, and opens at its step. An empty title
-    /// is taken from the session.
+    /// calls, the flagged one first, and opens at its step. `item` names a
+    /// call whose result starts selected, at its arrival step; a flag wins
+    /// over it. An empty title is taken from the session.
     Lifetime {
         session_id: String,
         title: String,
         agent: usize,
         step: Option<usize>,
         flag: Option<(String, String)>,
+        item: Option<String>,
     },
     Source(Box<SourceRequest>),
 }

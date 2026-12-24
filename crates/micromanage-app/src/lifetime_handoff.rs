@@ -408,6 +408,7 @@ impl LifetimeView {
                     agent,
                     step: Some(at),
                     flag: None,
+                    item: None,
                 };
                 let open = t!("life.back_parent", agent = name, step = step_no(at)).to_string();
                 let label = t.label;
