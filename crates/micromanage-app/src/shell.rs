@@ -841,11 +841,15 @@ impl Render for Shell {
             .on_action(cx.listener(|v, _: &PrevFlag, _, cx| {
                 if let Some(l) = v.lifetime() {
                     l.update(cx, |l, cx| l.step_flag(-1, cx));
+                } else if v.stack.is_empty() && v.tab == Tab::Agents {
+                    v.agents.update(cx, |a, cx| a.switch_tab(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &NextFlag, _, cx| {
                 if let Some(l) = v.lifetime() {
                     l.update(cx, |l, cx| l.step_flag(1, cx));
+                } else if v.stack.is_empty() && v.tab == Tab::Agents {
+                    v.agents.update(cx, |a, cx| a.switch_tab(cx));
                 }
             }))
             .on_action(cx.listener(|v, _: &ZoomIn, _, cx| {

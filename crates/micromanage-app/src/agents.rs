@@ -626,7 +626,11 @@ impl AgentsView {
             .collect();
         let (selected, names, label) = (self.selected.clone(), self.names.clone(), self.label());
         let shown = self.rows_shown();
+        let titles: HashMap<String, String> = (self.names.iter())
+            .map(|(id, n)| (id.clone(), n.title.clone()))
+            .collect();
         let scope = ToolScope {
+            titles: Arc::new(titles),
             group: label.clone(),
             project: self.project.key.clone(),
             runs: shown.iter().map(|&r| r.clone()).collect(),
@@ -712,6 +716,13 @@ impl AgentsView {
     }
 
     /// J and K: the next or previous row.
+    /// `[` and `]` on the Tool outputs tab: Fields or Outputs.
+    pub fn switch_tab(&mut self, cx: &mut Context<Self>) {
+        if self.chart == Chart::Tools {
+            self.tools.update(cx, |v, cx| v.switch_tab(cx));
+        }
+    }
+
     pub fn step_row(&mut self, by: isize, cx: &mut Context<Self>) {
         if self.chart == Chart::Tools {
             self.tools.update(cx, |v, cx| v.step(by, cx));

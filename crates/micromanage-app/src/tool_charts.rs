@@ -9,7 +9,8 @@ use gpui::{
 use micromanage_core::time::Ts;
 use micromanage_core::tool_rollup::{Outcomes, Share, Week};
 
-use crate::history_chart::stroke;
+use crate::format;
+use crate::history_chart::{Anchor, at, label, rect, stroke};
 use crate::theme::Tokens;
 
 const WEEK: Ts = 7 * 86_400_000;
@@ -50,7 +51,7 @@ pub fn outcome_counts(o: &Outcomes) -> [usize; 4] {
 }
 
 /// The outcomes side by side, each as wide as its share of the outputs.
-pub fn outcome_bar(o: &Outcomes, width: f32, t: &Tokens) -> impl IntoElement {
+pub fn outcome_bar(o: &Outcomes, width: f32, t: &Tokens) -> gpui::Div {
     let counts = outcome_counts(o);
     let total = counts.iter().sum::<usize>().max(1) as f32;
     div().w(px(width)).h(px(10.)).flex_none().flex().children(
@@ -144,4 +145,144 @@ pub fn sparkline(
     )
     .w_full()
     .h(px(16.))
+}
+
+/// The top of the weekly chart's share axis: the first of these at or over
+/// the largest share.
+fn axis_top(max: f64) -> f64 {
+    [0.05, 0.1, 0.2, 0.3, 0.5, 1.0]
+        .into_iter()
+        .find(|&m| m >= max)
+        .unwrap_or(1.0)
+}
+
+const Y_LABELS: f32 = 64.;
+const PLOT_H: f32 = 110.;
+const TOP: f32 = 16.;
+
+/// The referenced share by week, broken where a week had no new values, with
+/// a dashed line and short hash at each definition change, and each week's
+/// output count under the axis. With `share` false the share is not known:
+/// only the counts are drawn.
+pub fn week_chart(
+    weeks: &[Week],
+    marks: &[(Ts, String)],
+    share: bool,
+    t: &Tokens,
+) -> impl IntoElement {
+    let weeks = weeks.to_vec();
+    let marks = marks.to_vec();
+    let t = *t;
+    let outputs_label = rust_i18n::t!("tools.week_outputs").to_string();
+    canvas(
+        |_, _, _| (),
+        move |b: Bounds<Pixels>, _, window, cx| {
+            let o = b.origin;
+            let w = f32::from(b.size.width) - Y_LABELS;
+            let n = weeks.len().max(1);
+            let x = |i: f32| Y_LABELS + w * (i + 0.5) / n as f32;
+            let max = weeks.iter().filter_map(Week::share).fold(0., f64::max);
+            let top = axis_top(max);
+            let y = |v: f64| TOP + PLOT_H * (1. - (v / top) as f32);
+            let base = TOP + PLOT_H;
+            let pct = |v: f64| format!("{:.0}%", v * 100.);
+            for v in [0., top / 2., top] {
+                window.paint_quad(fill(rect(o, Y_LABELS, y(v), w, 1.), t.rule));
+                if share {
+                    label(
+                        &pct(v),
+                        o,
+                        Y_LABELS - 10.,
+                        y(v),
+                        Anchor::Right,
+                        t.ink_muted,
+                        window,
+                        cx,
+                    );
+                }
+            }
+            let first = weeks.first().map_or(0, |w| w.start);
+            let span = (n as i64 * WEEK) as f32;
+            for (ts, hash) in &marks {
+                let mx = Y_LABELS + w * (ts - first) as f32 / span;
+                if !(Y_LABELS..=Y_LABELS + w).contains(&mx) {
+                    continue;
+                }
+                stroke(
+                    &[at(o, mx, TOP), at(o, mx, base)],
+                    1.,
+                    true,
+                    t.ink_muted,
+                    window,
+                );
+                let short: String = hash.chars().take(7).collect();
+                label(
+                    &short,
+                    o,
+                    mx + 4.,
+                    TOP + 6.,
+                    Anchor::Left,
+                    t.ink_muted,
+                    window,
+                    cx,
+                );
+            }
+            // Labels stay about 80 px apart; every count is drawn when it fits.
+            let every = ((80. * n as f32 / w.max(1.)).ceil() as usize).max(1);
+            let counts_every = ((36. * n as f32 / w.max(1.)).ceil() as usize).max(1);
+            label(
+                &outputs_label,
+                o,
+                0.,
+                base + 38.,
+                Anchor::Left,
+                t.ink_muted,
+                window,
+                cx,
+            );
+            for (i, wk) in weeks.iter().enumerate() {
+                let cx_ = x(i as f32);
+                if i % every == 0 {
+                    label(
+                        &format::day_utc(wk.start),
+                        o,
+                        cx_,
+                        base + 14.,
+                        Anchor::Centre,
+                        t.ink_muted,
+                        window,
+                        cx,
+                    );
+                }
+                if i % counts_every == 0 {
+                    label(
+                        &format::count(wk.outputs as u64),
+                        o,
+                        cx_,
+                        base + 38.,
+                        Anchor::Centre,
+                        t.ink,
+                        window,
+                        cx,
+                    );
+                }
+            }
+            if !share {
+                return;
+            }
+            let points: Vec<Option<Point<Pixels>>> = (weeks.iter().enumerate())
+                .map(|(i, wk)| Some(at(o, x(i as f32), y(wk.share()?))))
+                .collect();
+            for run in points.split(Option::is_none) {
+                let line: Vec<Point<Pixels>> = run.iter().flatten().copied().collect();
+                stroke(&line, 2., false, t.hint, window);
+                for p in &line {
+                    let r = Bounds::new(*p - point(px(3.), px(3.)), size(px(6.), px(6.)));
+                    window.paint_quad(fill(r, t.hint).corner_radii(px(3.)));
+                }
+            }
+        },
+    )
+    .w_full()
+    .h(px(TOP + PLOT_H + 50.))
 }

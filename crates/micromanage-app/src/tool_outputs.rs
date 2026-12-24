@@ -7,7 +7,7 @@
 //! the last result on screen until the next is in, and places it.
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,15 +21,17 @@ use gpui_component::table::{DataTable, TableEvent, TableState};
 use micromanage_core::history::{RunRow, version_marks};
 use micromanage_core::index::{OutputStatus, StoredOutput};
 use micromanage_core::time::Ts;
-use micromanage_core::tool_rollup::{Progress, Rollup, covered, progress, rollup};
+use micromanage_core::tool_rollup::{Progress, Rollup, ToolRow, covered, progress, rollup};
 use rust_i18n::t;
 
 use crate::format;
 use crate::lifetime_items::hint_note;
+use crate::nav;
 use crate::pane::TOOLS_DETAIL;
 use crate::store::{Store, home_dir};
 use crate::theme::{Text, TextStyle, Tokens, tokens};
 use crate::tool_charts::outcome_mark;
+use crate::tool_detail::{DetailState, DetailTab, LISTED};
 use crate::tool_table::{ALL_WIDTH, ToolRows, columns};
 use crate::widgets::{segmented, unknown_tag};
 
@@ -46,6 +48,8 @@ pub struct ToolScope {
     pub runs: Vec<RunRow>,
     /// Some while runs are selected on the heatmap.
     pub selected: Option<Vec<RunRow>>,
+    /// Each session's title, its first prompt, by session id.
+    pub titles: Arc<HashMap<String, String>>,
 }
 
 impl ToolScope {
@@ -126,7 +130,9 @@ fn compute(read: Arc<Read>, scope: &ToolScope, use_selected: bool) -> Shown {
 
 pub struct ToolOutputsView {
     store: Entity<Store>,
-    scope: Arc<ToolScope>,
+    pub(crate) scope: Arc<ToolScope>,
+    /// What the detail pane has open.
+    pub(crate) detail: DetailState,
     /// Runs: Selected is on.
     use_selected: bool,
     /// The tab is on screen; only then is the index read.
@@ -165,6 +171,7 @@ impl ToolOutputsView {
         ToolOutputsView {
             store,
             scope: Arc::new(ToolScope::default()),
+            detail: DetailState::default(),
             use_selected: false,
             on: false,
             read: None,
@@ -193,11 +200,56 @@ impl ToolOutputsView {
 
     /// The tool in the detail pane changed.
     fn tool_changed(&mut self, cx: &mut Context<Self>) {
+        self.detail = DetailState::default();
         cx.notify();
     }
 
-    /// J and K: the next or previous tool.
+    /// The tool in the detail pane, or All tools.
+    fn selected_tool(&self, s: &Shown, cx: &Context<Self>) -> ToolRow {
+        let sel = &self.table.read(cx).delegate().selected;
+        (s.rollup.tools.iter())
+            .find(|t| t.tool.as_ref() == sel.as_ref())
+            .unwrap_or(&s.rollup.all)
+            .clone()
+    }
+
+    /// A click on an output selects it; a double click opens it in Lifetime.
+    pub(crate) fn press_output(&mut self, k: usize, double: bool, cx: &mut Context<Self>) {
+        self.detail.output = Some(k);
+        if double {
+            self.open(cx);
+        }
+        cx.notify();
+    }
+
+    /// The list under the detail pane's tabs is shown: Outputs, or a list
+    /// with no tabs.
+    fn outputs_listed(&self, row: &ToolRow) -> bool {
+        row.tool.is_none() || row.json_outputs == 0 || self.detail.tab == DetailTab::Outputs
+    }
+
+    /// `[` and `]`: Fields or Outputs.
+    pub fn switch_tab(&mut self, cx: &mut Context<Self>) {
+        self.detail.tab = match self.detail.tab {
+            DetailTab::Fields => DetailTab::Outputs,
+            DetailTab::Outputs => DetailTab::Fields,
+        };
+        self.detail.output = None;
+        cx.notify();
+    }
+
+    /// J and K: the next or previous output once one is selected, else the
+    /// next or previous tool.
     pub fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        if let (Some(k), Some(s)) = (self.detail.output, self.shown.clone()) {
+            let row = self.selected_tool(&s, cx);
+            if self.outputs_listed(&row) {
+                let n = row.outputs.len().min(LISTED) as isize;
+                self.detail.output = Some((k as isize + by).clamp(0, (n - 1).max(0)) as usize);
+                cx.notify();
+                return;
+            }
+        }
         self.table.update(cx, |s, cx| {
             let d = s.delegate_mut();
             let n = d.rows.len() as isize;
@@ -212,13 +264,23 @@ impl ToolOutputsView {
         self.tool_changed(cx);
     }
 
-    /// Enter: the selected tool is already in the detail pane.
+    /// Enter: the selected output opens in Lifetime. A selected tool is
+    /// already in the detail pane.
     pub fn open(&mut self, cx: &mut Context<Self>) {
-        self.tool_changed(cx);
+        let Some(s) = self.shown.clone() else { return };
+        let row = self.selected_tool(&s, cx);
+        if let Some(page) = self.output_page(&s, &row) {
+            nav::go(page, cx);
+        }
     }
 
-    /// Esc: back to All tools. False when All tools was in view.
+    /// Esc: clears the selected output, then goes back to All tools. False
+    /// when there was neither.
     pub fn back(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.detail.output.take().is_some() {
+            cx.notify();
+            return true;
+        }
         let was = self.table.read(cx).delegate().selected.is_some();
         if was {
             self.table.update(cx, |s, cx| {
@@ -491,7 +553,7 @@ impl ToolOutputsView {
     }
 
     /// The tool table and the detail pane.
-    fn render_body(&self, _: &Arc<Shown>, cx: &mut Context<Self>) -> AnyElement {
+    fn render_body(&self, s: &Arc<Shown>, cx: &mut Context<Self>) -> AnyElement {
         let t = tokens(cx);
         let cols = columns(self.table_width.get());
         self.table.update(cx, |s, cx| {
@@ -534,7 +596,13 @@ impl ToolOutputsView {
                     .text_color(t.ink_muted)
                     .child(t!("tools.rule").to_string()),
             );
-        let right = TOOLS_DETAIL.sized(div(), cx).h_full().min_h_0();
+        let row = self.selected_tool(s, cx);
+        let detail = self.render_detail(s, &row, cx);
+        let right = TOOLS_DETAIL
+            .sized(div(), cx)
+            .h_full()
+            .min_h_0()
+            .child(detail);
         TOOLS_DETAIL
             .track(
                 div()
@@ -675,6 +743,7 @@ mod tests {
             project: None,
             runs: vec![row("a"), row("b"), row("c")],
             selected: Some(vec![row("b")]),
+            titles: Default::default(),
         };
         let all: HashSet<String> = ["a", "b", "c"].map(String::from).into();
         assert_eq!(files_in(&scope, false), all);

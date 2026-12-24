@@ -72,12 +72,18 @@ const ALL: [Col; 7] = [
 /// The width all seven columns take.
 pub const ALL_WIDTH: f32 = 170. + 80. + 110. + 70. + 120. + 124. + 110.;
 
-/// Columns shown for a table this wide: Median and By week go first.
+/// The width the five columns left at [`ALL_WIDTH`] take.
+pub const FIVE_WIDTH: f32 = 170. + 80. + 110. + 120. + 124.;
+
+/// Columns shown for a table this wide: Median and By week go first, then
+/// Size and Outcomes.
 pub fn columns(width: f32) -> Vec<Col> {
-    let narrow = width < ALL_WIDTH;
-    (ALL.into_iter())
-        .filter(|c| !(narrow && matches!(c, Col::Median | Col::Weeks)))
-        .collect()
+    let keep = |c: &Col| match c {
+        Col::Median | Col::Weeks => width >= ALL_WIDTH,
+        Col::Size | Col::Outcomes => width >= FIVE_WIDTH,
+        Col::Tool | Col::Outputs | Col::Share => true,
+    };
+    ALL.into_iter().filter(keep).collect()
 }
 
 fn share_key(s: Share) -> f64 {
@@ -348,6 +354,16 @@ mod tests {
         assert_eq!(share_text(Share::Known(1.0)), "100%");
         assert_eq!(share_text(Share::NothingNew), "Nothing new");
         assert_eq!(share_text(Share::NotKnown), "Not known");
+    }
+
+    /// With a tool open, the mockups keep Tool, Outputs and Referenced.
+    #[test]
+    fn the_narrowest_tables_keep_three_columns() {
+        assert_eq!(
+            columns(FIVE_WIDTH - 1.),
+            [Col::Tool, Col::Outputs, Col::Share]
+        );
+        assert_eq!(columns(FIVE_WIDTH).len(), 5);
     }
 
     #[test]

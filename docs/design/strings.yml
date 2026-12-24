@@ -1548,6 +1548,8 @@ tools:
     en: "Share"
   f_from:
     en: "From %{count} JSON outputs"
+  f_from_one:
+    en: "From 1 JSON output"
   merged_paths:
     en: "keys are paths"
   merged_digits:
@@ -1560,6 +1562,8 @@ tools:
     en: "No visible reference %{count}"
   small_note:
     en: "The share comes from %{count} outputs and %{values} new values."
+  small_note_one:
+    en: "The share comes from 1 output and %{values} new values."
   old_title:
     en: "The agent's prompt was not recorded for these runs"
   old_body:
