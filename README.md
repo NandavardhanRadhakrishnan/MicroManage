@@ -73,7 +73,7 @@ the output tokens of those responses. The list stays sorted by count.
 ## Install
 
 Choose an archive matching your system and CPU from
-[GitHub Releases](https://github.com/NandavardhanRadhakrishnan/MicroManage/releases).
+[GitHub Releases](https://github.com/ndavrs/MicroManage/releases).
 Windows uses ZIP. macOS and Linux use tar.gz. Compare the download's SHA-256
 digest with the entry in `SHA256SUMS`, then extract it. Run `micromanage.exe`
 on Windows or `./micromanage` on macOS and Linux. Keep the two font license
@@ -100,7 +100,7 @@ For a tagged release, substitute a tag from GitHub Releases for `v0.1.0`.
 Cargo builds the app and its local core dependency from the same checkout.
 
 ```sh
-cargo install --locked --git https://github.com/NandavardhanRadhakrishnan/MicroManage.git --tag v0.1.0 micromanage-app
+cargo install --locked --git https://github.com/ndavrs/MicroManage.git --tag v0.1.0 micromanage-app
 micromanage --version
 ```
 
